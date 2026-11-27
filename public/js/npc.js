@@ -134,6 +134,7 @@ export class NpcManager {
       s.combatT = Math.max(0, (s.combatT || 0) - dt);
       if (def.hostile && !g.dead && toP < def.aggro) s.combatT = Math.max(s.combatT, 1.5);
       av.showHp(def.attackable && toP < 7 && (s.combatT > 0 || g.lock === s));
+      av.nameOn = settings.showNames && toP < settings.nameDistance;
       let tx = null, tz = null, speed = def.speed;
       s.wait -= dt; s.atkCd -= dt;
       const homeD = Math.hypot(av.x - def.x, av.z - def.z);
@@ -148,14 +149,16 @@ export class NpcManager {
         if (toP < 0.6) tx = null;
       } else if (def.behavior === 'follow' && toP < 10 && toP > 1.6) {
         tx = p.x; tz = p.z;
-      } else if (def.behavior === 'wander' || (def.hostile && homeD > def.radius + 0.5)) {
+      } else if (def.behavior === 'wander' || (def.hostile && homeD > def.radius + 0.5) || (def.behavior === 'idle' && def.speed > 0 && toP > 3)) {
+        // NPCs "parados" também dão uma voltinha de vez em quando (raio curto, pausas longas)
+        const idle = def.behavior === 'idle';
         if (!s.target && s.wait <= 0) {
-          const a = Math.random() * Math.PI * 2, r = Math.random() * def.radius;
+          const a = Math.random() * Math.PI * 2, r = Math.random() * (idle ? Math.min(1.5, def.radius) : def.radius);
           s.target = { x: def.x + Math.cos(a) * r, z: def.z + Math.sin(a) * r };
         }
         if (s.target) {
           tx = s.target.x; tz = s.target.z;
-          if (Math.hypot(tx - av.x, tz - av.z) < 0.3) { s.target = null; s.wait = 1 + Math.random() * 3; tx = null; }
+          if (Math.hypot(tx - av.x, tz - av.z) < 0.3) { s.target = null; s.wait = idle ? 5 + Math.random() * 8 : 1 + Math.random() * 3; tx = null; }
         }
       } else if (def.behavior === 'idle' && toP < 3 && s.wait <= 0) {
         // vira para o jogador quando perto

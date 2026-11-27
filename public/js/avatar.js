@@ -288,7 +288,9 @@ export class Avatar {
     const far = Math.abs(this.z - c.z) > Math.min(settings.fogFar * 0.7, kz > 1e-5 ? 0.9 / kz : 1e9)
       || Math.abs(this.x - c.x) > Math.min(settings.fogFar * 0.7, kx > 1e-5 ? 0.9 / kx : 1e9);
     const vis = this.group.visible && !far && p.z < 1 && p.z > -1;
-    this.label.style.display = vis && (this.name || this.hpBar) ? '' : 'none';
+    const showName = this.nameOn !== false && !!this.name, showHp = !!(this.hpBar && this._hpOn);
+    if (this._nameShown !== showName) { this._nameShown = showName; this.nameEl.style.display = showName ? '' : 'none'; }
+    this.label.style.display = vis && (showName || showHp) ? '' : 'none';
     const tr = `translate(${(p.x * 0.5 + 0.5) * w}px, ${(-p.y * 0.5 + 0.5) * h}px)`;
     if (vis) this.label.style.transform = `${tr} translate(-50%,-100%)`;
     if (this.bubble && !this.bubble.hidden) this.bubble.style.transform = `${tr} translate(-50%, calc(-100% - 26px))`;
@@ -357,7 +359,7 @@ export class PlayerController {
     const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw); // frente da câmera no chão
     const rx = Math.cos(camYaw), rz = -Math.sin(camYaw);  // direita
     const wx = rx * move.x + fx * move.y, wz = rz * move.x + fz * move.y;
-    const target = (move.run ? settings.runSpeed : settings.walkSpeed) * move.mag;
+    const target = settings.walkSpeed * move.mag;
     const wm = Math.hypot(wx, wz) || 1;
     const tvx = wx / wm * target, tvz = wz / wm * target;
     const k = 1 - Math.exp(-(move.mag > 0.01 ? settings.accel : settings.friction) * dt);

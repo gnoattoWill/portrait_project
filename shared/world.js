@@ -23,10 +23,14 @@ export function mulberry32(seed) {
   };
 }
 
-export function createRoom({ id = makeId('r'), name = 'Cômodo', w = 10, h = 8, floor = 'wood', wall = 'wallpaper', outdoor = false } = {}) {
+// kind: 'outdoor' (área externa), 'indoor' (interior), 'cave' (caverna — config própria)
+export const ROOM_KINDS = [['indoor', 'Interior'], ['cave', 'Caverna'], ['outdoor', 'Área externa']];
+export function createRoom({ id = makeId('r'), name = 'Cômodo', w = 10, h = 8, floor = 'wood', wall = 'wallpaper', outdoor = false, kind } = {}) {
   w = clampInt(w, 4, 256); h = clampInt(h, 4, 256);
+  if (!ROOM_KINDS.some(k => k[0] === kind)) kind = outdoor ? 'outdoor' : 'indoor';
+  outdoor = kind === 'outdoor';
   return {
-    id, name, w, h, outdoor, floor, wall: outdoor ? null : wall,
+    id, name, w, h, outdoor, kind, floor, wall: outdoor ? null : wall,
     ground: new Array(w * h).fill(floor),
     objects: {},
     npcs: {},
@@ -45,7 +49,7 @@ export function sanitizeNpc(n) {
     sprite: typeof n.sprite === 'string' ? n.sprite.slice(0, 48) : 'person',
     behavior: NPC_BEHAVIORS.some(b => b[0] === n.behavior) ? n.behavior : 'wander',
     speed: num(n.speed, 1.4, 0, 12), radius: num(n.radius, 3, 0, 50),
-    dummy: !!n.dummy,
+    dummy: !!n.dummy, stress: !!n.stress,
     hostile: !!n.hostile, attackable: n.attackable === undefined ? !!n.hostile : !!n.attackable,
     hp: num(n.hp, 3, 1, 999), damage: num(n.damage, 1, 0, 99), aggro: num(n.aggro, 5, 0, 50),
     drop: typeof n.drop === 'string' ? n.drop.slice(0, 32) : '', dropChance: num(n.dropChance, 0.7, 0, 1),
@@ -111,7 +115,7 @@ export function portalRoomOps(world, srcRoomId, portalObj, opts = {}) {
   const room = createRoom({
     name: opts.name || nextRoomName(world, pe?.name || 'Cômodo'),
     w: opts.w || 10, h: opts.h || 8,
-    floor: opts.floor || 'wood', wall: 'wall' in opts ? opts.wall : 'wallpaper', outdoor: !!opts.outdoor,
+    floor: opts.floor || 'wood', wall: 'wall' in opts ? opts.wall : 'wallpaper', outdoor: !!opts.outdoor, kind: opts.kind,
   });
   const p = portalPoint(portalObj, pe);
   const ex = Math.floor(room.w / 2);
@@ -206,6 +210,7 @@ export function applyOp(world, op) {
       }
       if (p.w || p.h) resizeRoom(r, p.w || r.w, p.h || r.h);
       if (p.spawn) r.spawn = { x: +p.spawn.x, z: +p.spawn.z };
+      if (p.kind && ROOM_KINDS.some(k => k[0] === p.kind) && op.id !== 'main') { r.kind = p.kind; r.outdoor = p.kind === 'outdoor'; if (r.outdoor) r.wall = null; }
       return true;
     }
     case 'roomDelete': {
@@ -275,6 +280,7 @@ function sanitizeObj(o) {
   const r = { id: String(o.id), t: String(o.t), x: Math.round(+o.x || 0), z: Math.round(+o.z || 0) };
   if (o.flip) r.flip = true;
   if (o.label) r.label = String(o.label).slice(0, 60);
+  if (o.stress) r.stress = true;
   if (o.link && o.link.room) r.link = { room: String(o.link.room), x: +o.link.x || 0, z: +o.link.z || 0 };
   if (Array.isArray(o.items)) r.items = sanitizeItems(o.items);
   return r;
@@ -309,7 +315,7 @@ export function sanitizeEntry(e) {
 }
 
 function normalizeRoom(r) {
-  const room = createRoom({ id: r.id, name: r.name, w: r.w, h: r.h, floor: r.floor || 'grass', wall: r.wall, outdoor: !!r.outdoor });
+  const room = createRoom({ id: r.id, name: r.name, w: r.w, h: r.h, floor: r.floor || 'grass', wall: r.wall, outdoor: !!r.outdoor, kind: r.kind || (r.outdoor ? 'outdoor' : (r.floor === 'rock' && r.wall === 'cavewall' ? 'cave' : 'indoor')) });
   if (!r.outdoor && r.wall === null) room.wall = null;
   if (Array.isArray(r.ground) && r.ground.length === room.w * room.h) room.ground = r.ground.map(String);
   if (r.objects) for (const o of Object.values(r.objects)) if (o && o.id) room.objects[o.id] = sanitizeObj(o);
@@ -393,7 +399,7 @@ export function createDefaultWorld(seed = 1234, W = 56, H = 56) {
   place('chest', 41, 30, { items: [{ id: 'shell', n: 2 }, { id: 'fruit', n: 1 }] });
 
   // caverna: entrada -> salão -> câmara da escada -> nível 2
-  const rockRoom = { floor: 'rock', wall: 'cavewall' };
+  const rockRoom = { floor: 'rock', wall: 'cavewall', kind: 'cave' };
   const caveDoor = place('cave', 38, 14);
   if (caveDoor) {
     delete main.objects[caveDoor.id];
@@ -443,6 +449,7 @@ export function createDefaultWorld(seed = 1234, W = 56, H = 56) {
   npc(main, { name: 'Téo', x: 30.5, z: 33.5, behavior: 'wander', radius: 4, look: { skin: '#8a5a3c', hair: 'long', hairColor: '#d6b26a', shirt: 'open', shirtColor: '#3f8fa0', pantsColor: '#d0614a', hat: 'none' },
     dialog: ['O mar tá bom hoje.', 'Os coqueiros com cocos às vezes deixam cair um. Vai lá olhar.'] });
   npc(main, { name: 'Boneco de treino', sprite: 'dummy', x: 32.5, z: 27.5, behavior: 'idle', speed: 0, dummy: true, attackable: true, hostile: false, hp: 30, damage: 0, drop: '', respawn: 3, dialog: [] });
+  npc(main, { name: 'Boneco móvel', sprite: 'dummy', x: 34.5, z: 33.5, behavior: 'wander', radius: 3, speed: 0.9, dummy: true, attackable: true, hostile: false, hp: 30, damage: 0, drop: '', respawn: 4, dialog: [] });
   npc(main, { name: 'Tartaruga', sprite: 'bunny', x: 40.5, z: 44.5, behavior: 'wander', radius: 4, speed: 0.6, dialog: ['...'] });
   for (const [x, z] of [[8, 14], [46, 12], [9, 44], [47, 42]])
     npc(main, { name: 'Caranguejo', sprite: 'slime', x: x + 0.5, z: z + 0.5, behavior: 'wander', radius: 3, speed: 1.5, hostile: true, attackable: true, hp: 3, damage: 1, drop: 'shell', dropChance: 0.7, respawn: 25 });

@@ -21,8 +21,9 @@ export class Game extends EventTarget {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 400);
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0xb8a888, 2.1));
-    const sun = new THREE.DirectionalLight(0xfff2dc, 1.2);
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0xb8a888, 2.1);
+    this.scene.add(this.hemi);
+    const sun = this.sun = new THREE.DirectionalLight(0xfff2dc, 1.2);
     sun.position.set(-0.5, 1, 0.7);
     this.scene.add(sun);
     this.scene.fog = new THREE.Fog(0xa9d8e6, 22, 55);
@@ -144,20 +145,29 @@ export class Game extends EventTarget {
 
   get room() { return this.world?.rooms[this.roomId]; }
 
+  // aparência por tipo de cômodo: área externa, interior ou caverna (cada um com suas configurações)
   applyLook() {
     const r = this.room;
-    const indoor = r && !r.outdoor;
-    const sky = indoor ? new THREE.Color(0x1a2228) : new THREE.Color(settings.skyColor);
+    const kind = r?.kind || (r?.outdoor ? 'outdoor' : 'indoor');
+    const far = settings.fogFar;
+    let bg, fogNear, fogFar, curve, light = 1;
+    if (kind === 'cave') { bg = settings.caveBg; fogNear = settings.caveFog * 0.35; fogFar = settings.caveFog; curve = settings.curveCave / 100; light = settings.caveLight / 100; }
+    else if (kind === 'indoor') { bg = settings.indoorBg; fogNear = far * 2; fogFar = far * 3; curve = settings.curveIndoor / 100; }
+    else { bg = settings.skyColor; fogNear = far * 0.45; fogFar = far; curve = 1; }
+    const sky = new THREE.Color(bg);
     this.scene.background = sky;
     this.scene.fog.color.copy(sky);
-    const far = settings.fogFar;
-    this.scene.fog.near = indoor ? far * 2 : far * 0.45;
-    this.scene.fog.far = indoor ? far * 3 : far;
-    const f = indoor ? settings.curveIndoor / 100 : 1;
-    curveUniforms.uCurveKz.value = settings.curveForward * f;
-    curveUniforms.uCurveKx.value = settings.curveSide * f;
+    this.scene.fog.near = fogNear; this.scene.fog.far = fogFar;
+    curveUniforms.uCurveKz.value = settings.curveForward * curve;
+    curveUniforms.uCurveKx.value = settings.curveSide * curve;
+    this.hemi.intensity = 2.1 * light; this.sun.intensity = 1.2 * light;
     this.camera.fov = settings.camFov;
     this.camera.updateProjectionMatrix();
+  }
+
+  camDistanceFor(room) {
+    const kind = room?.kind || (room?.outdoor ? 'outdoor' : 'indoor');
+    return kind === 'cave' ? settings.camCaveDistance : kind === 'indoor' ? settings.camIndoorDistance : settings.camDistance;
   }
 
   onSetting(k) {
@@ -336,6 +346,9 @@ export class Game extends EventTarget {
     inp.on('panelStep', a => this.emit('panel', { step: a.d, side: a.side }));
     inp.on('panelTap', a => this.emit('panel', { tap: a.side }));
     inp.on('panelSwipe', a => this.emit('panel', { swipe: a.dir }));
+    inp.on('contStep', d => this.emit('container', { step: d }));
+    inp.on('contTap', () => this.emit('container', { tap: true }));
+    inp.on('contClose', () => this.closeContainer());
     inp.on('swipeV', d => { if (ok() && !this.talk) this.swipeV(d); });
     // construção
     const paint = (e, click) => {
@@ -447,11 +460,6 @@ export class Game extends EventTarget {
     let move = inp.getMove();
     if (this.talk) move = { x: 0, y: 0, mag: 0, run: false };
     if (this.lockTarget()) move.mag *= settings.lockStrafe / 100;
-    // correr gasta stamina
-    if (move.run && move.mag > 0.1) {
-      if (this.exhausted) move.run = false;
-      else { this.stamina -= settings.runDrain * dt; this.staminaWait = Math.max(this.staminaWait, 0.2); if (this.stamina <= 0) { this.stamina = 0; this.exhausted = true; } this.emit('stamina'); }
-    }
     this.ctrl.step(this.player, dt, move, this.camYaw, this.view);
     this.updateLock(move);
     this.player.update(dt, this.camYaw, (x, z) => this.view.heightAt(x, z));
@@ -488,7 +496,7 @@ export class Game extends EventTarget {
     this.camTarget.z += (fz - this.camTarget.z) * sm;
     this.camTarget.y += (this.player.y - this.camTarget.y) * sm;
     this.camFocus.z += ((offset * this.talkZoomCur) - this.camFocus.z) * sm;
-    const dist = (indoor ? settings.camIndoorDistance : settings.camDistance) * this.zoom * this.talkZoomCur;
+    const dist = this.camDistanceFor(this.room) * this.zoom * this.talkZoomCur;
     const pitch = THREE.MathUtils.degToRad(this.talk ? settings.camPitch * 0.8 : settings.camPitch);
     const ty = this.camTarget.y + 0.7;
     const lz = this.camTarget.z + this.camFocus.z; // desloca o olhar para o personagem ficar mais acima na tela
@@ -505,11 +513,12 @@ export class Game extends EventTarget {
     this.renderer.render(this.scene, this.camera);
 
     const w = innerWidth, h = innerHeight;
+    this.player.nameOn = settings.showOwnName;
     this.player.updateLabel(this.camera, w, h);
     this.npcs.updateLabels(this.camera, w, h);
     this.updateReticle();
     this.updateFloaters(dt);
-    for (const r of this.remotes.values()) if (r.room === this.roomId) r.av.updateLabel(this.camera, w, h);
+    for (const r of this.remotes.values()) if (r.room === this.roomId) { r.av.nameOn = settings.showNames && Math.hypot(r.av.x - this.player.x, r.av.z - this.player.z) < settings.nameDistance; r.av.updateLabel(this.camera, w, h); }
 
     this.sendState(false);
     if (this.mode === 'local' && settings.autosave > 0 && this.dirty && performance.now() - this.lastSave > settings.autosave * 1000) this.save();
@@ -851,6 +860,56 @@ export class Game extends EventTarget {
     }
   }
 
+  // ---------------- teste de desempenho ----------------
+  async runAction(name) {
+    if (!this.running || !this.room) return this.toast('Entre em um mundo primeiro.');
+    const r = this.room, p = this.player, ts = this.view.ts;
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    const free = (x, z) => x > 1 && z > 1 && x < r.w - 1 && z < r.h - 1 && !this.view.isBlocked(Math.floor(x), Math.floor(z));
+    const spot = (rad) => { for (let i = 0; i < 40; i++) { const x = p.x + rnd(-rad, rad), z = p.z + rnd(-rad, rad); if (free(x, z)) return [x, z]; } return [p.x, p.z]; };
+    if (name === 'stressNpcs' || name === 'stressFight') {
+      const fight = name === 'stressFight', ops = [];
+      const looks = ['slime', 'bat', 'bunny', 'dummy', 'person'];
+      for (let i = 0; i < (fight ? 30 : 50); i++) {
+        const [x, z] = spot(fight ? 6 : 14);
+        const sprite = fight ? 'slime' : looks[i % looks.length];
+        ops.push({ type: 'npcAdd', room: this.roomId, npc: { id: makeId('n'), stress: true, name: fight ? 'Inimigo de teste' : 'NPC de teste', sprite, x, z, behavior: 'wander', radius: 4, speed: 1.2, hostile: fight, attackable: true, hp: 3, damage: fight ? 1 : 0, respawn: 10, dialog: fight ? [] : ['Teste!'] } });
+      }
+      await this.doOps(ops);
+      this.toast(`${ops.length} NPCs de teste criados.`);
+    } else if (name === 'stressObjects') {
+      const ids = [...ts.values()].filter(e => e.cat === 'object' && !e.flat && footprint(e).fw === 1 && footprint(e).fd === 1).map(e => e.id);
+      const ops = [];
+      for (let i = 0; i < 300; i++) {
+        const [x, z] = spot(20);
+        ops.push({ type: 'place', room: this.roomId, obj: { id: makeId('o'), t: ids[i % ids.length], x: Math.floor(x), z: Math.floor(z), stress: true } });
+      }
+      await this.doOps(ops);
+      this.toast(`${Object.values(r.objects).filter(o => o.stress).length} objetos de teste no mapa.`);
+    } else if (name === 'stressClear') {
+      const ops = [];
+      for (const [rid, room] of Object.entries(this.world.rooms)) {
+        for (const o of Object.values(room.objects)) if (o.stress) ops.push({ type: 'remove', room: rid, id: o.id });
+        for (const n of Object.values(room.npcs)) if (n.stress) ops.push({ type: 'npcRemove', room: rid, id: n.id });
+      }
+      await this.doOps(ops);
+      this.toast(`${ops.length} itens de teste removidos.`);
+    } else if (name === 'benchmark') {
+      this.toast('Medindo FPS por 5 segundos...');
+      let frames = 0, worst = 0, last = performance.now();
+      const t0 = last;
+      await new Promise(res => {
+        const tick = () => {
+          const now = performance.now(); frames++; worst = Math.max(worst, now - last); last = now;
+          if (now - t0 < 5000) requestAnimationFrame(tick); else res();
+        };
+        requestAnimationFrame(tick);
+      });
+      const avg = frames / 5;
+      this.toast(`Média: ${avg.toFixed(1)} FPS · pior quadro: ${worst.toFixed(0)} ms · ${this.npcs.list.size} NPCs · ${Object.keys(r.objects).length} objetos`);
+    }
+  }
+
   // ---------------- baús e pilhagem ----------------
   containerItems(c = this.container) {
     if (!c) return [];
@@ -858,14 +917,17 @@ export class Game extends EventTarget {
   }
 
   openContainer(kind, ref) {
+    this.emit('panel', { swipe: 'right' }); // fecha o inventário lateral, se aberto
     this.container = { kind, ref };
-    this.emit('panel', { open: 'container' });
+    this.input.contOpen = true;
+    this.emit('container', { open: true });
   }
 
   closeContainer() {
     if (!this.container) return;
     this.container = null;
-    this.emit('panel', { closeContainer: true });
+    this.input.contOpen = false;
+    this.emit('container', { open: false });
   }
 
   async takeFromContainer(idx) {
@@ -886,12 +948,13 @@ export class Game extends EventTarget {
 
   async storeInContainer(id) {
     const c = this.container;
-    if (!c || c.kind !== 'chest') { this.toast('Não dá para guardar itens aqui.'); return; }
+    if (!c) return;
     if (!this.inv.remove(id, 1)) return;
     const list = this.containerItems().map(i => ({ ...i }));
     const ex = list.find(i => i.id === id);
     if (ex) ex.n++; else list.push({ id, n: 1 });
-    await this.doOps([{ type: 'updateObj', room: this.roomId, id: c.ref.id, patch: { items: list } }]);
+    if (c.kind === 'chest') await this.doOps([{ type: 'updateObj', room: this.roomId, id: c.ref.id, patch: { items: list } }]);
+    else { c.ref.loot.length = 0; c.ref.loot.push(...list); }
     if (ITEMS[id]?.kind === 'hat') this.setLook(this.look);
     this.dirty = true;
     this.updateWeapon();
@@ -1050,7 +1113,6 @@ export class Game extends EventTarget {
     this.atkCd -= dt; this.invulnT -= dt;
     this.staminaWait -= dt;
     if (this.staminaWait <= 0 && this.stamina < settings.staminaMax) { this.stamina = Math.min(settings.staminaMax, this.stamina + settings.staminaRegen * dt); this.emit('stamina'); }
-    if (this.exhausted && this.stamina > settings.staminaMax * 0.25) this.exhausted = false;
     this.player.group.visible = !(this.invulnT > 0 && Math.floor(this.invulnT * 12) % 2);
     const inp = this.input;
     if (this.talk) {

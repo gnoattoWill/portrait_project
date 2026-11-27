@@ -5,7 +5,7 @@ import { listSaves, loadGame, deleteSave, downloadJson, pickFile, renameSave } f
 import { drawEntry, svgToDataUrl } from './textures.js';
 import { hashStr } from './renderer.js';
 import { DEFAULT_TILESET } from '/shared/tileset.js';
-import { makeId, clone, normalizeWorld, sanitizeEntry, NPC_BEHAVIORS } from '/shared/world.js';
+import { makeId, clone, normalizeWorld, sanitizeEntry, NPC_BEHAVIORS, ROOM_KINDS } from '/shared/world.js';
 import { LOOK_OPTIONS, DEFAULT_LOOK, lookSvg, normalizeLook, randomLook } from './character.js';
 import { ITEMS } from './items.js';
 
@@ -55,6 +55,7 @@ export class UI {
     this.modal.addEventListener('pointerdown', e => { if (e.target === this.modal) this.closeModal(); });
     this.buildCat = 'ground';
     this.invP = { open: false, idx: 0 }; this.contP = { open: false, idx: 0 };
+    this.cb = { open: false, side: 'cont', idx: 0 };
     this.bindHud();
     this.bindGame();
     this.showStart();
@@ -219,14 +220,14 @@ export class UI {
   bindGame() {
     const g = this.game;
     g.addEventListener('toast', e => this.toast(e.detail));
-    g.addEventListener('room', e => { $('#roomname').textContent = (e.detail.outdoor ? '🏝 ' : '🏠 ') + e.detail.name; if (g.build.active) this.renderBuildbar(); });
+    g.addEventListener('room', e => { this.setRoomName(e.detail); if (g.build.active) this.renderBuildbar(); });
     g.addEventListener('fade', e => $('#fade').classList.toggle('on', e.detail));
     g.addEventListener('players', () => this.updateBadge());
     g.addEventListener('world', () => { this.updateBadge(); if (g.build.active) this.renderBuildbar(); });
     g.addEventListener('saved', e => this.toast(g.mode === 'online' ? 'Mundo salvo no servidor' : `Jogo salvo (${Math.round(e.detail / 1024)} KB)`));
     g.addEventListener('togglebuild', () => this.toggleBuild());
     g.addEventListener('hp', () => this.renderHearts());
-    g.addEventListener('focus', e => { const d = e.detail; const h = $('#hint'); h.textContent = d ? (d.kind === 'lock' ? '🎯 ' : d.kind === 'unlock' ? '🔓 ' : '👆 ') + d.label : ''; h.classList.toggle('lockhint', d?.kind === 'lock' || d?.kind === 'unlock'); });
+    g.addEventListener('focus', e => { const d = settings.showHints ? e.detail : null; const h = $('#hint'); h.textContent = d ? (d.kind === 'lock' ? '🎯 ' : d.kind === 'unlock' ? '🔓 ' : '👆 ') + d.label : ''; h.classList.toggle('lockhint', d?.kind === 'lock' || d?.kind === 'unlock'); });
     g.addEventListener('lock', e => { $('#hint').dataset.lock = e.detail || ''; });
     let stRaf = 0;
     g.addEventListener('stamina', () => {
@@ -236,14 +237,15 @@ export class UI {
         const f = Math.max(0, g.stamina / settings.staminaMax);
         const el = $('#stamina');
         el.firstChild.style.width = (f * 100) + '%';
-        el.classList.toggle('low', f < 0.3 || g.exhausted);
+        el.classList.toggle('low', f < 0.3);
         el.title = `Stamina ${Math.round(g.stamina)}/${settings.staminaMax} · chance de acerto ${Math.round(g.hitChance() * 100)}%`;
         el.dataset.chance = Math.round(g.hitChance() * 100) + '%';
       });
     });
     g.addEventListener('panel', e => this.panel(e.detail));
-    g.addEventListener('inventory', () => { if (this.invP.open) this.renderList('inv'); if (this.contP.open) this.renderList('cont'); });
-    g.addEventListener('ops', () => { if (this.contP.open) this.renderList('cont'); });
+    g.addEventListener('container', e => this.containerUi(e.detail));
+    g.addEventListener('inventory', () => { if (this.invP.open) this.renderList('inv'); if (this.cb.open) this.renderContainer(); });
+    g.addEventListener('ops', () => { if (this.cb.open) this.renderContainer(); });
     const tb = $('#talkbox');
     tb.addEventListener('pointerdown', e => { e.preventDefault(); g.advanceTalk(); });
     g.addEventListener('talk', e => {
@@ -324,7 +326,7 @@ export class UI {
     const d = h('input', { type: 'number', value: 8, min: 4, max: 64 });
     const floor = h('select', {}, floors.map(f => h('option', { value: f.id, selected: f.id === 'wood' }, f.name)));
     const wall = h('select', {}, h('option', { value: '' }, '(sem paredes)'), walls.map(f => h('option', { value: f.id, selected: f.id === 'wallpaper' }, f.name)));
-    const outdoor = h('input', { type: 'checkbox' });
+    const kind = h('select', {}, ROOM_KINDS.map(([v, l]) => h('option', { value: v, selected: v === 'indoor' }, l)));
     const sel = h('select', {}, rooms.map(r => h('option', { value: r.id, selected: obj.link?.room === r.id }, r.name)));
     const content = h('div', {},
       obj.link ? h('p', { class: 'muted' }, 'Leva atualmente para: ', h('b', {}, g.world.rooms[obj.link.room]?.name || '?')) : null,
@@ -332,9 +334,9 @@ export class UI {
       h('label', { class: 'field' }, 'Nome', name),
       h('div', { class: 'split' }, h('label', { class: 'field' }, 'Largura', w), h('label', { class: 'field' }, 'Profundidade', d)),
       h('div', { class: 'split' }, h('label', { class: 'field' }, 'Piso', floor), h('label', { class: 'field' }, 'Paredes', wall)),
-      h('label', { class: 'field inline' }, 'Área externa (sem teto/paredes, com curvatura)', outdoor),
+      h('label', { class: 'field' }, 'Tipo (cada tipo tem sua configuração em ⚙️)', kind),
       h('button', { class: 'btn primary', onclick: async () => {
-        const r = await g.createRoomForPortal(obj, { name: name.value.trim() || undefined, w: +w.value, h: +d.value, floor: floor.value, wall: wall.value || null, outdoor: outdoor.checked });
+        const r = await g.createRoomForPortal(obj, { name: name.value.trim() || undefined, w: +w.value, h: +d.value, floor: floor.value, wall: wall.value || null, kind: kind.value, outdoor: kind.value === 'outdoor' });
         this.toast(`Cômodo "${r.name}" criado!`);
         this.closeModal();
       } }, '✨ Criar e ligar'),
@@ -354,7 +356,7 @@ export class UI {
       const list = h('div', { class: 'rooms' }, Object.values(g.world.rooms).map(r => {
         const doors = Object.values(g.world.rooms).flatMap(rr => Object.values(rr.objects).filter(o => o.link?.room === r.id).map(() => rr.name));
         return h('div', { class: 'roomrow' },
-          h('div', { class: 'n' }, (r.outdoor ? '🏝 ' : '🏠 ') + r.name + (r.id === g.roomId ? ' (aqui)' : ''),
+          h('div', { class: 'n' }, ({ outdoor: '🏝 ', cave: '🪨 ', indoor: '🏠 ' }[r.kind] || '🏠 ') + r.name + (r.id === g.roomId ? ' (aqui)' : ''),
             h('small', {}, `${r.w}×${r.h} · ${Object.keys(r.objects).length} objetos` + (doors.length ? ` · entradas: ${[...new Set(doors)].join(', ')}` : r.id === 'main' ? '' : ' · sem entrada'))),
           h('button', { class: 'btn primary', onclick: () => { this.closeModal(); g.enterRoom(r.id, r.spawn.x, r.spawn.z); } }, 'Ir'),
           h('button', { class: 'btn', onclick: () => this.editRoom(r, render) }, 'Editar'),
@@ -382,7 +384,9 @@ export class UI {
     const d = h('input', { type: 'number', value: 8, min: 4, max: 128 });
     const floor = h('select', {}, floors.map(f => h('option', { value: f.id, selected: f.id === 'wood' }, f.name)));
     const wall = h('select', {}, h('option', { value: '' }, '(sem paredes)'), walls.map(f => h('option', { value: f.id }, f.name)));
+    const kind = h('select', {}, ROOM_KINDS.map(([v, l]) => h('option', { value: v, selected: v === 'indoor' }, l)));
     this.openModal('Novo cômodo', h('div', {},
+      h('label', { class: 'field' }, 'Tipo', kind),
       h('label', { class: 'field' }, 'Nome', name),
       h('div', { class: 'split' }, h('label', { class: 'field' }, 'Largura', w), h('label', { class: 'field' }, 'Profundidade', d)),
       h('div', { class: 'split' }, h('label', { class: 'field' }, 'Piso', floor), h('label', { class: 'field' }, 'Paredes', wall)),
@@ -390,7 +394,7 @@ export class UI {
     ), [
       ['Cancelar', back],
       ['Criar e entrar', async () => {
-        const r = await g.createRoom({ name: name.value.trim() || 'Cômodo', w: +w.value, h: +d.value, floor: floor.value, wall: wall.value || null });
+        const r = await g.createRoom({ name: name.value.trim() || 'Cômodo', w: +w.value, h: +d.value, floor: floor.value, wall: wall.value || null, kind: kind.value, outdoor: kind.value === 'outdoor' });
         this.closeModal();
         g.enterRoom(r.id, r.spawn.x, r.spawn.z);
       }, 'primary'],
@@ -407,8 +411,11 @@ export class UI {
     const floor = h('select', {}, floors.map(f => h('option', { value: f.id, selected: f.id === r.floor }, f.name)));
     const repaint = h('input', { type: 'checkbox', checked: true });
     const wall = h('select', { disabled: r.outdoor }, h('option', { value: '' }, '(sem paredes)'), walls.map(f => h('option', { value: f.id, selected: f.id === r.wall }, f.name)));
+    const kind = h('select', {}, ROOM_KINDS.map(([v, l]) => h('option', { value: v, selected: v === (r.kind || (r.outdoor ? 'outdoor' : 'indoor')) }, l)));
+    if (r.id === 'main') kind.disabled = true;
     this.openModal('Editar: ' + r.name, h('div', {},
       h('label', { class: 'field' }, 'Nome', name),
+      h('label', { class: 'field' }, 'Tipo (cada tipo tem sua configuração em ⚙️)', kind),
       h('div', { class: 'split' }, h('label', { class: 'field' }, 'Largura', w), h('label', { class: 'field' }, 'Profundidade', d)),
       h('div', { class: 'split' }, h('label', { class: 'field' }, 'Piso padrão', floor), h('label', { class: 'field' }, 'Paredes', wall)),
       h('label', { class: 'field inline' }, 'Repintar o piso antigo com o novo', repaint),
@@ -420,8 +427,9 @@ export class UI {
         if (+w.value !== r.w) patch.w = +w.value;
         if (+d.value !== r.h) patch.h = +d.value;
         if (!r.outdoor) patch.wall = wall.value || null;
+        if (r.id !== 'main') patch.kind = kind.value;
         await g.doOps([{ type: 'roomUpdate', id: r.id, patch }]);
-        if (r.id === g.roomId) $('#roomname').textContent = (r.outdoor ? '🏝 ' : '🏠 ') + g.world.rooms[r.id].name;
+        if (r.id === g.roomId) { g.applyLook(); this.setRoomName(g.world.rooms[r.id]); }
         back();
       }, 'primary'],
     ]);
@@ -636,6 +644,66 @@ export class UI {
     }
   }
 
+  setRoomName(r) { $('#roomname').textContent = ({ outdoor: '🏝 ', cave: '🪨 ', indoor: '🏠 ' }[r.kind] || '🏠 ') + r.name; }
+
+  // ---------- container (baú ou corpo): itens do container à esquerda, seus itens à direita ----------
+  containerUi(cmd) {
+    const g = this.game, el = $('#contbar');
+    if (cmd.open === true) {
+      this.cb.open = true; this.cb.side = g.containerItems().length ? 'cont' : 'inv'; this.cb.idx = 0;
+      el.hidden = false; requestAnimationFrame(() => el.classList.add('open'));
+      $('#hint').classList.add('dim');
+      this.renderContainer();
+    } else if (cmd.open === false) {
+      this.cb.open = false; el.classList.remove('open');
+      $('#hint').classList.remove('dim');
+      setTimeout(() => { if (!this.cb.open) el.hidden = true; }, 200);
+    } else if (cmd.step && this.cb.open) {
+      const seq = this.contSeq(), cur = seq.findIndex(s => s.side === this.cb.side && s.idx === this.cb.idx);
+      const n = Math.max(0, Math.min(seq.length - 1, (cur < 0 ? 0 : cur) + cmd.step));
+      if (seq[n]) { this.cb.side = seq[n].side; this.cb.idx = seq[n].idx; }
+      this.renderContainer();
+    } else if (cmd.tap && this.cb.open) {
+      const { side, idx } = this.cb;
+      const p = side === 'cont' ? g.takeFromContainer(idx) : (g.inv.slots[idx] && g.storeInContainer(g.inv.slots[idx].id));
+      Promise.resolve(p).then(() => {
+        // mantém o cursor do mesmo lado; se acabou, pula para o outro
+        const len = side === 'cont' ? g.containerItems().length : g.inv.slots.length;
+        if (len) this.cb.idx = Math.min(idx, len - 1);
+        else { this.cb.side = side === 'cont' ? 'inv' : 'cont'; this.cb.idx = 0; }
+        this.renderContainer();
+      });
+    }
+  }
+
+  contSeq() {
+    const g = this.game;
+    return [...g.containerItems().map((_, i) => ({ side: 'cont', idx: i })), ...g.inv.slots.map((_, i) => ({ side: 'inv', idx: i }))];
+  }
+
+  renderContainer() {
+    const g = this.game, c = g.container, el = $('#contbar');
+    if (!c) return;
+    const left = g.containerItems(), right = g.inv.slots;
+    const { side } = this.cb;
+    const list = side === 'cont' ? left : right;
+    if (!list.length) { const o = side === 'cont' ? right : left; if (o.length) { this.cb.side = side === 'cont' ? 'inv' : 'cont'; this.cb.idx = 0; } }
+    else this.cb.idx = Math.min(this.cb.idx, list.length - 1);
+    const slot = (it, i, sd) => {
+      const def = ITEMS[it.id] || { name: it.id, svg: '<svg xmlns="http://www.w3.org/2000/svg"/>' };
+      const on = this.cb.side === sd && this.cb.idx === i;
+      return h('div', { class: 'cslot' + (on ? ' on' : '') }, h('img', { src: svgToDataUrl(def.svg), alt: def.name }), it.n > 1 ? h('b', {}, it.n) : null);
+    };
+    const title = c.kind === 'chest' ? 'Baú' : (c.ref.def?.name || 'Corpo');
+    const leftEl = h('div', { class: 'cside left' }, h('div', { class: 'ctitle' }, title), h('div', { class: 'crow' }, left.length ? left.map((it, i) => slot(it, i, 'cont')) : h('span', { class: 'cempty' }, 'vazio')));
+    const rightEl = h('div', { class: 'cside right' }, h('div', { class: 'ctitle' }, 'Seus itens'), h('div', { class: 'crow' }, right.length ? right.map((it, i) => slot(it, i, 'inv')) : h('span', { class: 'cempty' }, 'vazio')));
+    const curList = this.cb.side === 'cont' ? left : right, cur = curList[this.cb.idx];
+    const def = cur && (ITEMS[cur.id] || { name: cur.id });
+    const info = h('div', { class: 'cinfo' }, cur ? [h('b', {}, def.name + (cur.n > 1 ? ` ×${cur.n}` : '')), h('small', {}, this.cb.side === 'cont' ? 'toque: pegar →' : `toque: ← guardar no ${c.kind === 'chest' ? 'baú' : 'corpo'}`)] : h('small', {}, 'nada aqui'), h('small', { class: 'chelp' }, '← → escolher · ↓ sair'));
+    el.replaceChildren(h('div', { class: 'cbar' }, leftEl, h('div', { class: 'cdiv' }, '⇄'), rightEl), info);
+    el.querySelector('.cslot.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  }
+
   renderList(key, dir = 0) {
     const g = this.game, isInv = key === 'inv';
     const P = isInv ? this.invP : this.contP;
@@ -845,6 +913,7 @@ export class UI {
       return h('label', { class: 'field' }, h('span', {}, it.label + ' ', val),
         h('input', { type: 'range', min: it.min, max: it.max, step: it.step, value: v, oninput: e => { setSetting(it.key, +e.target.value); val.textContent = fmt(+e.target.value, it); } }));
     }
+    if (it.type === 'action') return h('button', { class: 'btn', style: 'margin:3px 4px 3px 0', onclick: () => this.game.runAction(it.action) }, it.label);
     if (it.type === 'bool') return h('label', { class: 'field inline' }, it.label, h('input', { type: 'checkbox', checked: !!v, onchange: e => setSetting(it.key, e.target.checked) }));
     if (it.type === 'color') return h('label', { class: 'field inline' }, it.label, h('input', { type: 'color', value: v, oninput: e => setSetting(it.key, e.target.value) }));
     if (it.type === 'select') return h('label', { class: 'field inline' }, it.label, h('select', { onchange: e => setSetting(it.key, e.target.value) }, it.options.map(([o, l]) => h('option', { value: o, selected: String(v) === o }, l))));

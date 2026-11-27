@@ -60,7 +60,7 @@ export class Input {
     if (e.button === 2) return;
     this.canvas.setPointerCapture?.(e.pointerId);
     const zone = this.zoneOf(e.clientY);
-    const p = { zone, x0: e.clientX, y0: e.clientY, t0: performance.now(), moved: 0, lastY: e.clientY, stepped: false };
+    const p = { zone, x0: e.clientX, y0: e.clientY, t0: e.timeStamp || performance.now(), moved: 0, lastY: e.clientY, stepped: false };
     this.pointers.set(e.pointerId, p);
     if (zone === 'move' && !this.joy.active) {
       this.joy.active = true; this.joy.id = e.pointerId;
@@ -86,7 +86,7 @@ export class Input {
       this.joy.x = dx; this.joy.y = dy;
       this.knob.style.transform = `translate(${dx * R * 0.6}px, ${dy * R * 0.6}px)`;
     } else if (p.zone === 'act' && this.buildMode) this.fire('buildMove', e);
-    else if (p.zone === 'act' && this.invOpen) {
+    else if (p.zone === 'act' && this.invOpen && !this.contOpen) {
       // deslizar para cima/baixo percorre a lista do inventário
       const STEP = 46;
       const side = p.x0 < innerWidth / 2 ? 'left' : 'right';
@@ -100,14 +100,22 @@ export class Input {
     const p = this.pointers.get(e.pointerId);
     if (!p) return;
     this.pointers.delete(e.pointerId);
-    const quick = !cancel && performance.now() - p.t0 < settings.tapTime * 1000 && p.moved < 14;
+    // usa o horário do próprio evento: com FPS baixo o processamento atrasa e o toque pareceria longo
+    const quick = ((e.timeStamp || performance.now()) - p.t0) < settings.tapTime * 1000 && p.moved < 24;
     if (this.joy.active && e.pointerId === this.joy.id) this.endJoy();
     if (p.zone === 'act' && this.buildMode) { this.fire('buildUp', e); return; }
-    if (cancel) return;
+    if (cancel && !(p.zone === 'move' && quick)) return;
     if (p.zone === 'move' && quick) { this.fire(this.buildMode ? 'buildTap' : 'attackTap', e); return; }
     if (p.zone !== 'act') return;
     const dx = e.clientX - p.x0, dy = e.clientY - p.y0;
     const horiz = Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.3;
+    if (this.contOpen) {
+      // container aberto: ← → escolhe o item ativo, toque troca de lado, ↓ sai
+      if (horiz) this.fire('contStep', dx < 0 ? -1 : 1);
+      else if (dy > 50 && Math.abs(dy) > Math.abs(dx) * 1.3) this.fire('contClose');
+      else if (p.moved < 30) this.fire('contTap');
+      return;
+    }
     if (this.invOpen) {
       // algum painel aberto (inventário à direita, baú/saque à esquerda)
       const side = p.x0 < innerWidth / 2 ? 'left' : 'right';
@@ -130,8 +138,8 @@ export class Input {
 
   // Vetor de movimento no espaço da tela: x = direita, y = para frente (cima).
   getMove() {
-    let x = 0, y = 0, run = this.keys.has('shift');
-    if (!this.enabled) return { x: 0, y: 0, mag: 0, run: false };
+    let x = 0, y = 0;
+    if (!this.enabled) return { x: 0, y: 0, mag: 0 };
     const k = this.keys;
     if (k.has('w') || k.has('arrowup')) y += 1;
     if (k.has('s') || k.has('arrowdown')) y -= 1;
@@ -145,7 +153,6 @@ export class Input {
       if (jm > dz) {
         const s = Math.min(1, (jm - dz) / (1 - dz)) / jm;
         x = this.joy.x * s; y = -this.joy.y * s; m = Math.hypot(x, y);
-        if (settings.autoRunStick && jm > 0.97) run = true;
       }
     }
     const gp = navigator.getGamepads ? [...navigator.getGamepads()].find(g => g && g.connected) : null;
@@ -156,11 +163,10 @@ export class Input {
         const s = Math.min(1, (gm - dz) / (1 - dz)) / gm;
         x = gx * s; y = -gy * s; m = Math.hypot(x, y);
       }
-      if (gp.buttons[1]?.pressed) run = true;
       if (gp.buttons[0]?.pressed && !this._gpA) this.actions.add('attack');
       this._gpA = gp.buttons[0]?.pressed;
     }
-    return { x, y, mag: Math.min(1, m), run };
+    return { x, y, mag: Math.min(1, m) };
   }
 
   consume(name) {
