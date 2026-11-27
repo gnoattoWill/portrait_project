@@ -304,3 +304,9 @@ body:has(#start:not(.hidden)) #invlist { display: none; }
 #death p { margin: 0; font-size: 17px; max-width: 34ch; }
 #death small { opacity: .8; }
 .irow { max-width: 40vw !important; } @media (max-width: 520px) { .irow.cur { padding: 5px 10px 5px 6px !important; } .irow.cur img { width: 32px !important; height: 32px !important; } }
+body.building #invlist, body.building #hint { display: none !important; }
+
+.floater.heal { color: #3f9a4a; -webkit-text-stroke: 1.5px #ffffff; font-size: 22px; }
+#death .dtap { margin-top: 18px; font-weight: 700; padding: 10px 18px; border: 2px solid rgba(255,255,255,.7); border-radius: 12px; animation: dpulse 1.2s ease-in-out infinite alternate; }
+#death.wait { pointer-events: auto; cursor: pointer; }
+@keyframes dpulse { from { opacity: .55; } to { opacity: 1; } }

@@ -171,6 +171,52 @@ export class Avatar {
   }
 
   flash() { this.flashT = 0.18; }
+
+  // animação de usar item: o ícone aparece acima da cabeça e é "mordido" (comida),
+  // gira (arma) ou brilha (chapéu); o corpo dá uma espremidinha
+  playUse(kind, svg) {
+    if (!this.useMesh) {
+      this.useMat = curved(new THREE.MeshBasicMaterial({ alphaTest: 0.4, side: THREE.DoubleSide, transparent: true }));
+      this.useMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), this.useMat);
+      this.useMesh.frustumCulled = false; this.useMesh.renderOrder = 8;
+      this.group.add(this.useMesh);
+      this.crumbs = Array.from({ length: 6 }, () => { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.06), curved(new THREE.MeshBasicMaterial({ color: 0x7a5c3a, transparent: true }))); m.frustumCulled = false; this.group.add(m); return m; });
+    }
+    this.useKind = kind; this.useT = kind === 'food' ? 0.9 : 0.6; this.useDur = this.useT;
+    this.useMesh.visible = false;
+    svgCanvas(svg, 96, 96).then(c => { this.useMat.map = canvasTexture(c); this.useMat.needsUpdate = true; this.useMesh.visible = this.useT > 0; });
+    for (const c of this.crumbs) { c.userData = { vx: (Math.random() - 0.5) * 1.2, vy: 0.6 + Math.random() * 0.8, t: -Math.random() * 0.4 }; c.visible = false; }
+  }
+
+  updateUse(dt, camYaw) {
+    if (!(this.useT > 0)) return 1;
+    this.useT -= dt;
+    const t = 1 - Math.max(0, this.useT) / this.useDur; // 0 → 1
+    const m = this.useMesh, h = this.h + 0.15;
+    m.rotation.set(0, camYaw, 0);
+    let squash = 1;
+    if (this.useKind === 'food') {
+      // sobe até a boca e é mordido 3 vezes (encolhe em degraus)
+      const bite = Math.min(3, Math.floor(t * 4));
+      const s = Math.max(0, 1 - bite * 0.3) * (1 + Math.sin(t * Math.PI * 8) * 0.06);
+      m.position.set(0, this.h * 0.62 + Math.sin(Math.min(1, t * 3) * Math.PI / 2) * 0.1, 0.06);
+      m.scale.setScalar(Math.max(0.05, s));
+      squash = 1 + Math.sin(t * Math.PI * 8) * 0.04;
+      for (const c of this.crumbs) {
+        const u = c.userData; u.t += dt;
+        if (u.t < 0 || t > 0.85) { c.visible = false; continue; }
+        c.visible = true; c.rotation.set(0, camYaw, 0);
+        c.position.set(u.vx * u.t, this.h * 0.6 + u.vy * u.t - 4 * u.t * u.t, 0.08);
+      }
+    } else if (this.useKind === 'weapon') {
+      m.position.set(0, h + t * 0.25, 0.05); m.scale.setScalar(0.9); m.rotation.z = t * Math.PI * 2;
+    } else {
+      m.position.set(0, h + Math.sin(t * Math.PI) * 0.2, 0.05); m.scale.setScalar(0.8 + Math.sin(t * Math.PI * 3) * 0.15);
+    }
+    this.useMat.opacity = t > 0.8 ? (1 - t) / 0.2 : 1;
+    if (this.useT <= 0) { m.visible = false; for (const c of this.crumbs) c.visible = false; }
+    return squash;
+  }
   // style: 'swing' (varre), 'swingBack' (varre ao contrário), 'thrust' (estocada), 'spin' (giro), 'punch'
   attack(dirRot, arc, style = 'swing') {
     this.style = style;
@@ -296,6 +342,8 @@ export class Avatar {
     this.faceMat.color.copy(this.mat.color); this.handMat.color.copy(this.mat.color);
     this.slash.visible = false;
     this.updateTrail(dt);
+    const sq2 = this.updateUse(dt, camYaw);
+    if (sq2 !== 1) this.sprite.scale.y *= sq2;
     this.shadow.visible = settings.shadows;
     this.shadow.scale.setScalar(Math.max(0.6, this.w / SPR_W));
     this.applyTex(false);

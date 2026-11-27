@@ -9,9 +9,10 @@ import { settings, onSettings, setSetting } from './settings.js';
 import { saveGame } from './storage.js';
 import { NpcManager, Pickups, Projectiles } from './npc.js';
 import { InkLayer } from './ink.js';
+import { pushDefaults } from './defaults-sync.js';
 import { Inventory, ITEMS, weaponSvg } from './items.js';
 import { loadLook, saveLook, normalizeLook } from './character.js';
-import { applyOp, createDefaultWorld, normalizeWorld, makeId, canPlace, portalPoint, footprint, portalRoomOps, clone, objCenter, testRoomOps } from '/shared/world.js';
+import { applyOp, createDefaultWorld, normalizeWorld, makeId, canPlace, portalPoint, footprint, portalRoomOps, clone, objCenter } from '/shared/world.js';
 
 export class Game extends EventTarget {
   constructor(canvas) {
@@ -151,8 +152,7 @@ export class Game extends EventTarget {
     const kind = r?.kind || (r?.outdoor ? 'outdoor' : 'indoor');
     const far = settings.fogFar;
     let bg, fogNear, fogFar, curve, light = 1;
-    if (kind === 'test') { bg = settings.testBg; fogNear = 200; fogFar = 400; curve = settings.curveTest / 100; light = 1.05; }
-    else if (kind === 'cave') { bg = settings.caveBg; fogNear = settings.caveFog * 0.35; fogFar = settings.caveFog; curve = settings.curveCave / 100; light = settings.caveLight / 100; }
+    if (kind === 'cave') { bg = settings.caveBg; fogNear = settings.caveFog * 0.35; fogFar = settings.caveFog; curve = settings.curveCave / 100; light = settings.caveLight / 100; }
     else if (kind === 'indoor') { bg = settings.indoorBg; fogNear = far * 2; fogFar = far * 3; curve = settings.curveIndoor / 100; }
     else { bg = settings.skyColor; fogNear = far * 0.45; fogFar = far; curve = 1; }
     const sky = new THREE.Color(bg);
@@ -168,7 +168,7 @@ export class Game extends EventTarget {
 
   camDistanceFor(room) {
     const kind = room?.kind || (room?.outdoor ? 'outdoor' : 'indoor');
-    return kind === 'test' ? settings.camTestDistance : kind === 'cave' ? settings.camCaveDistance : kind === 'indoor' ? settings.camIndoorDistance : settings.camDistance;
+    return kind === 'cave' ? settings.camCaveDistance : kind === 'indoor' ? settings.camIndoorDistance : settings.camDistance;
   }
 
   onSetting(k) {
@@ -863,18 +863,8 @@ export class Game extends EventTarget {
 
   // ---------------- teste de desempenho ----------------
   async runAction(name) {
+    if (name === 'publishDefaults') return this.toast(await pushDefaults() ? 'Configurações enviadas: viram o padrão no próximo build.' : 'Não foi possível enviar (só funciona no artifact publicado, como dono).');
     if (!this.running || !this.room) return this.toast('Entre em um mundo primeiro.');
-    if (name === 'testRoom' || name === 'resetTestRoom') {
-      const back = { room: this.roomId === 'testroom' ? 'main' : this.roomId, x: this.player.x, z: this.player.z };
-      if (name === 'resetTestRoom' && this.world.rooms.testroom) { if (this.roomId === 'testroom') { const m = this.world.rooms.main; await this.enterRoom('main', m.spawn.x, m.spawn.z); } await this.doOps([{ type: 'roomDelete', id: 'testroom' }]); }
-      if (!this.world.rooms.testroom) await this.doOps(testRoomOps(this.world, back));
-      this.emit('closemodal');
-      const r = this.world.rooms.testroom;
-      // kit de testes no inventário (substitui o antigo baú)
-      for (const [id, n] of [['sword_wood', 1], ['sword_iron', 1], ['bow', 1], ['arrow', 99], ['fruit', 20]]) { const have = this.inv.count(id); if (have < n) this.inv.add(id, n - have); }
-      this.emit('inventory');
-      return this.enterRoom('testroom', r.spawn.x, r.spawn.z);
-    }
     const r = this.room, p = this.player, ts = this.view.ts;
     const rnd = (a, b) => a + Math.random() * (b - a);
     const free = (x, z) => x > 1 && z > 1 && x < r.w - 1 && z < r.h - 1 && !this.view.isBlocked(Math.floor(x), Math.floor(z));
@@ -1059,6 +1049,8 @@ export class Game extends EventTarget {
     if (this.hp <= 0) this.die();
   }
 
+  continueAfterDeath() { const r = this._deathContinue; this._deathContinue = null; r?.(); }
+
   heal(n) { this.hp = Math.min(settings.playerMaxHp, this.hp + n); this.emit('hp'); }
 
   async die() {
@@ -1066,6 +1058,7 @@ export class Game extends EventTarget {
     this.setLock(null);
     this.emit('death', true);
     await sleep(settings.deathDelay * 1000);
+    if (settings.deathTapToContinue) { this.emit('death', 'wait'); await new Promise(res => { this._deathContinue = res; }); }
     if (settings.deathRespawn === 'room' && this.room) await this.enterRoom(this.roomId, this.room.spawn.x, this.room.spawn.z);
     else { const r = this.world.rooms.main; await this.enterRoom('main', r.spawn.x, r.spawn.z); }
     this.emit('death', false);
@@ -1076,9 +1069,11 @@ export class Game extends EventTarget {
   useItem(id) {
     const it = ITEMS[id];
     if (!it || !this.inv.count(id)) return;
+    if (settings.useAnim && (it.kind !== 'food' || this.hp < settings.playerMaxHp)) this.player.playUse(it.kind, it.svg);
     if (it.kind === 'food') {
       if (this.hp >= settings.playerMaxHp) return this.toast('Sua vida já está cheia.');
-      this.inv.remove(id); this.heal(it.heal); this.toast(`Usou ${it.name} (+${it.heal} vida)`);
+      this.inv.remove(id); this.heal(it.heal);
+      this.floatText(this.player.x, this.player.z, `+${it.heal} ♥`, 'heal', 1.5);
     } else if (it.kind === 'weapon') {
       this.inv.weapon = this.inv.weapon === id ? null : id;
       this.toast(this.inv.weapon ? `Equipou ${it.name}` : `Guardou ${it.name}`);

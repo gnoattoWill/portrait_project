@@ -56,7 +56,7 @@ export class UI {
     this.modal.addEventListener('pointerdown', e => { if (!e.target.closest('.box')) this.closeModal(); });
     this.buildCat = 'ground';
     this.invIdx = 0;
-    onSettings(() => this.renderInv());
+    onSettings(() => { this.renderInv(); this.applyTitle(); });
     this.bindHud();
     this.bindGame();
     this.showStart();
@@ -117,7 +117,14 @@ export class UI {
   }
 
   // ---------- tela inicial ----------
+  applyTitle() {
+    document.title = settings.gameTitle || 'Mundo Cilíndrico';
+    const h1 = $('#start h1'); if (h1) h1.textContent = settings.gameTitle || 'Mundo Cilíndrico';
+    const sub = $('#start .sub'); if (sub) sub.textContent = settings.gameSubtitle || '';
+  }
+
   showStart() {
+    this.applyTitle();
     $('#start').classList.remove('hidden');
     $('#hud').classList.add('hidden');
     $('#buildbar').classList.add('hidden');
@@ -287,7 +294,8 @@ export class UI {
     const g = this.game;
     g.setBuild(!g.build.active);
     $('#buildbar').classList.toggle('hidden', !g.build.active);
-    document.querySelector('[data-act=build]').classList.toggle('on', g.build.active);
+    document.querySelector('[data-act=build]')?.classList.toggle('on', g.build.active);
+    document.body.classList.toggle('building', g.build.active);
     if (g.build.active) this.renderBuildbar();
   }
 
@@ -646,6 +654,14 @@ export class UI {
   // ---------- mensagem de morte ----------
   deathScreen(on) {
     const el = $('#death');
+    if (on === 'wait') {
+      const t = h('div', { class: 'dtap' }, settings.deathTapText);
+      el.append(t);
+      el.classList.add('wait');
+      const go = e => { e.preventDefault(); el.removeEventListener('pointerdown', go); removeEventListener('keydown', go); el.classList.remove('wait'); this.game.continueAfterDeath(); };
+      setTimeout(() => { el.addEventListener('pointerdown', go); addEventListener('keydown', go); }, 150);
+      return;
+    }
     if (!on) { el.classList.remove('on'); setTimeout(() => { if (!el.classList.contains('on')) el.hidden = true; }, 400); return; }
     const c = settings.deathColor, a = settings.deathOpacity / 100;
     const n = parseInt(c.slice(1), 16);
@@ -827,7 +843,6 @@ export class UI {
       tile('🚪', 'Cômodos', () => this.openRooms()),
       tile('🎨', 'Tileset', () => this.openTileset()),
       tile('⚙️', 'Configurações', () => this.openSettings()),
-      tile('🧪', 'Sala de testes', () => g.runAction('testRoom')),
       tile(settings.godMode ? '🛡️' : '💔', settings.godMode ? 'Invencível: ligado' : 'Invencível: desligado', () => { setSetting('godMode', !settings.godMode); this.toast(settings.godMode ? 'Invencibilidade ligada' : 'Invencibilidade desligada'); }),
     );
     const sTabs = h('div', { class: 'mtabs' }, SETTINGS_DEF.map((grp, i) => h('button', { class: 'btn', onclick: () => this.openSettings(i) }, grp.group)));

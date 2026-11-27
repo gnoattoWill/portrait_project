@@ -42,6 +42,8 @@ export const SETTINGS_DEF = [
     { key: 'deathColor', label: 'Cor do fundo', type: 'color', def: '#24323a' },
     { key: 'deathOpacity', label: 'Opacidade do fundo (%)', type: 'range', min: 0, max: 100, step: 5, def: 80 },
     { key: 'deathShowKiller', label: 'Mostrar quem derrotou você', type: 'bool', def: true },
+    { key: 'deathTapToContinue', label: 'Tocar para continuar (senão continua sozinho)', type: 'bool', def: true },
+    { key: 'deathTapText', label: 'Texto do “tocar para continuar”', type: 'text', def: 'Toque para continuar' },
     { key: 'deathRespawn', label: 'Renascer em', type: 'select', def: 'main', options: [['main', 'Início do mapa'], ['room', 'Entrada do cômodo atual']] },
   ] },
   { group: 'Inventário', items: [
@@ -91,14 +93,6 @@ export const SETTINGS_DEF = [
     { key: 'caveBg', label: 'Cor da escuridão', type: 'color', def: '#0c0a08' },
     { key: 'caveLight', label: 'Luz nas cavernas (%)', type: 'range', min: 10, max: 150, step: 5, def: 55 },
   ] },
-  { group: 'Sala de testes', items: [
-    { key: 'godMode', label: 'Invencibilidade (para testes)', type: 'bool', def: false },
-    { key: 'goTestRoom', label: 'Ir para a sala de testes', type: 'action', action: 'testRoom' },
-    { key: 'resetTestRoom', label: 'Recriar a sala de testes', type: 'action', action: 'resetTestRoom' },
-    { key: 'testBg', label: 'Cor do fundo', type: 'color', def: '#eeeeea' },
-    { key: 'curveTest', label: 'Curvatura na sala de testes (%)', type: 'range', min: 0, max: 150, step: 5, def: 0 },
-    { key: 'camTestDistance', label: 'Distância da câmera', type: 'range', min: 3, max: 30, step: 0.5, def: 11 },
-  ] },
   { group: 'Câmera', items: [
     { key: 'camDistance', label: 'Distância', type: 'range', min: 3, max: 30, step: 0.5, def: 10 },
     { key: 'camPitch', label: 'Inclinação (graus)', type: 'range', min: 10, max: 85, step: 1, def: 38 },
@@ -140,6 +134,10 @@ export const SETTINGS_DEF = [
     { key: 'showGrid', label: 'Grade no modo construção', type: 'bool', def: true },
   ] },
   { group: 'Jogo', items: [
+    { key: 'publishDefaults', label: 'Enviar configurações atuais como padrão do jogo (próximo build)', type: 'action', action: 'publishDefaults' },
+    { key: 'gameTitle', label: 'Título do jogo', type: 'text', def: 'Mundo Cilíndrico' },
+    { key: 'gameSubtitle', label: 'Subtítulo da tela inicial', type: 'text', def: 'uma praia num mundo que se curva' },
+    { key: 'useAnim', label: 'Animação ao usar itens', type: 'bool', def: true },
     { key: 'autosave', label: 'Salvamento automático (s, 0 = off)', type: 'range', min: 0, max: 300, step: 5, def: 30, unit: 's' },
     { key: 'netRate', label: 'Atualizações de rede por segundo', type: 'range', min: 2, max: 30, step: 1, def: 12 },
   ] },
@@ -148,6 +146,11 @@ export const SETTINGS_DEF = [
 const KEY = 'cw.settings';
 const defaults = {};
 for (const g of SETTINGS_DEF) for (const it of g.items) if (it.type !== 'action') defaults[it.key] = it.def;
+// padrões gravados no build (config/defaults.json → window.__GAME_DEFAULTS__): suas alterações viram o padrão do jogo
+{
+  const bd = globalThis.__GAME_DEFAULTS__;
+  if (bd && typeof bd === 'object') for (const [k, v] of Object.entries(bd)) if (k in defaults && typeof v === typeof defaults[k]) { defaults[k] = v; for (const g of SETTINGS_DEF) for (const it of g.items) if (it.key === k) it.def = v; }
+}
 
 export const settings = { ...defaults };
 const listeners = new Set();

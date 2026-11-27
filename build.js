@@ -23,13 +23,24 @@ const css = fs.readFileSync(path.join(root, 'public/style.css'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
 const body = html.slice(html.indexOf('<body>') + 6, html.indexOf('<script type="module"'));
 
-const out = `<title>Mundo Cilíndrico</title>
+// padrões vindos das configurações que você ajustou no jogo (lidos do banco do artifact antes do build)
+let gameDefaults = '';
+try {
+  const d = JSON.parse(fs.readFileSync(path.join(root, 'config/defaults.json'), 'utf8'));
+  const set = d.settings || d;
+  gameDefaults = `<script>window.__GAME_DEFAULTS__ = ${JSON.stringify(set).replace(/</g, '\\u003c')};</script>`;
+  console.log('padrões do jogo: config/defaults.json (' + Object.keys(set).length + ' valores)');
+} catch { /* sem padrões personalizados */ }
+const title = (() => { try { return JSON.parse(fs.readFileSync(path.join(root, 'config/defaults.json'), 'utf8')).settings?.gameTitle; } catch { return null; } })() || 'Mundo Cilíndrico';
+
+const out = `<title>${title.replace(/</g, '')}</title>
 <meta name="theme-color" content="#9fd8f5">
 <style>
 ${css}
 </style>
 ${body}
 <script>window.__STANDALONE__ = true;</script>
+${gameDefaults}
 <script>
 ${js}
 </script>

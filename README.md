@@ -14,6 +14,13 @@ npm start -- --port 9000 --world minhailha
 O terminal mostra o endereço LAN (ex.: `http://192.168.0.10:8080`). Outros
 dispositivos na mesma rede abrem esse endereço e clicam em **Entrar** (Multijogador LAN).
 
+### Padrões do jogo vindos das suas configurações
+
+No artifact publicado, cada alteração nas configurações é gravada no banco do artifact
+(documento `config/defaults`). Antes de compilar, salve esse documento em
+`config/defaults.json`: o `build.js` embute esses valores como os novos padrões
+(inclusive o título do jogo).
+
 ### Versão em arquivo único
 
 `npm run build` gera `dist/mundo-cilindrico.html`, com Three.js e todo o jogo embutidos.
@@ -56,7 +63,6 @@ A câmera é fixa. Portas só abrem tocando nelas.
   Editor por cômodo: aparência, movimento, velocidade, hostil/atacável, vida, dano, visão, item que solta e tempo para renascer.
 - **IA de action RPG**: inimigos percebem ("!"), avisam o golpe no chão, avançam, investem ou atiram, ficam vulneráveis depois, andam em círculos, não se empilham e fogem com pouca vida. Chefe (Polvo Gigante, no nível 2 da caverna) com golpe em área, leque de tinta, fúria com rajada circular e invocação de filhotes. Tudo ajustável em ⚙️ → IA dos inimigos.
 - **Arco e flechas**: arma à distância (Cabana tem um no baú); cada tiro gasta uma flecha.
-- **Sala de testes**: piso branco quadriculado, bonecos, um inimigo de cada tipo, chefe e baú com todas as armas e 99 flechas. ⚙️ → Sala de testes → "Ir para a sala de testes" (cria a sala também em saves antigos).
 - **Seus padrões**: em ⚙️, "Usar atuais como padrão" grava as configurações atuais; "Meus padrões" volta a elas e "Padrões de fábrica" volta ao original.
 - **Tipos de cômodo**: área externa, interior e caverna, cada um com seu grupo em ⚙️ (curvatura, câmera, fundo/escuridão, luz).
 - **Teste de desempenho** (⚙️): cria 50 NPCs, 300 objetos ou 30 inimigos, mede o FPS por 5 s e limpa tudo depois.
