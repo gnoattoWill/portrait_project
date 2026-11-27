@@ -1,0 +1,77 @@
+// Variáveis de jogabilidade ajustáveis pelo menu de configurações.
+// Cada definição gera automaticamente um controle na interface.
+
+export const SETTINGS_DEF = [
+  { group: 'Jogador', items: [
+    { key: 'playerName', label: 'Nome', type: 'text', def: 'Aldeão' },
+    { key: 'playerColor', label: 'Cor', type: 'color', def: '#f08a3a' },
+  ] },
+  { group: 'Movimento', items: [
+    { key: 'walkSpeed', label: 'Velocidade andando', type: 'range', min: 0.5, max: 10, step: 0.1, def: 3.2, unit: 'u/s' },
+    { key: 'runSpeed', label: 'Velocidade correndo', type: 'range', min: 1, max: 20, step: 0.1, def: 6.0, unit: 'u/s' },
+    { key: 'accel', label: 'Aceleração', type: 'range', min: 1, max: 60, step: 0.5, def: 18 },
+    { key: 'friction', label: 'Frenagem', type: 'range', min: 1, max: 60, step: 0.5, def: 14 },
+    { key: 'turnSpeed', label: 'Velocidade de giro', type: 'range', min: 1, max: 40, step: 0.5, def: 14 },
+    { key: 'playerRadius', label: 'Raio de colisão', type: 'range', min: 0.1, max: 0.6, step: 0.01, def: 0.28 },
+    { key: 'collision', label: 'Colisão', type: 'bool', def: true },
+    { key: 'autoRunStick', label: 'Correr com joystick no máximo', type: 'bool', def: true },
+  ] },
+  { group: 'Mundo cilíndrico', items: [
+    { key: 'curveForward', label: 'Curvatura frontal (1/raio)', type: 'range', min: 0, max: 0.12, step: 0.002, def: 0.04 },
+    { key: 'curveSide', label: 'Curvatura lateral (1/raio)', type: 'range', min: 0, max: 0.08, step: 0.002, def: 0.0 },
+    { key: 'curveIndoor', label: 'Curvatura em interiores (%)', type: 'range', min: 0, max: 100, step: 5, def: 0 },
+    { key: 'fogFar', label: 'Distância da neblina', type: 'range', min: 15, max: 150, step: 1, def: 48 },
+    { key: 'skyColor', label: 'Cor do céu', type: 'color', def: '#9fd8f5' },
+  ] },
+  { group: 'Câmera', items: [
+    { key: 'camDistance', label: 'Distância', type: 'range', min: 3, max: 30, step: 0.5, def: 10 },
+    { key: 'camPitch', label: 'Inclinação (graus)', type: 'range', min: 10, max: 85, step: 1, def: 38 },
+    { key: 'camFov', label: 'Campo de visão', type: 'range', min: 25, max: 100, step: 1, def: 45 },
+    { key: 'camSmooth', label: 'Suavidade do seguimento', type: 'range', min: 1, max: 30, step: 0.5, def: 8 },
+    { key: 'camRotate', label: 'Permitir girar câmera (Q/E, botão direito)', type: 'bool', def: true },
+    { key: 'camRotateSpeed', label: 'Sensibilidade de giro', type: 'range', min: 0.2, max: 5, step: 0.1, def: 1.6 },
+    { key: 'camIndoorDistance', label: 'Distância em interiores', type: 'range', min: 3, max: 30, step: 0.5, def: 9 },
+  ] },
+  { group: 'Controles', items: [
+    { key: 'joystickMode', label: 'Joystick virtual', type: 'select', def: 'auto', options: [['auto', 'Automático (toque)'], ['always', 'Sempre visível'], ['never', 'Nunca']] },
+    { key: 'joystickSize', label: 'Tamanho do joystick', type: 'range', min: 70, max: 220, step: 5, def: 130, unit: 'px' },
+    { key: 'joystickDeadzone', label: 'Zona morta', type: 'range', min: 0, max: 0.5, step: 0.01, def: 0.12 },
+    { key: 'joystickFloating', label: 'Joystick flutuante (nasce onde tocar)', type: 'bool', def: true },
+    { key: 'joystickSide', label: 'Lado do joystick', type: 'select', def: 'left', options: [['left', 'Esquerda'], ['right', 'Direita']] },
+  ] },
+  { group: 'Gráficos', items: [
+    { key: 'renderScale', label: 'Escala de resolução', type: 'range', min: 0.3, max: 2, step: 0.05, def: 1 },
+    { key: 'shadows', label: 'Sombras (bolhas)', type: 'bool', def: true },
+    { key: 'spriteRes', label: 'Resolução dos sprites SVG', type: 'select', def: '128', options: [['64', 'Baixa'], ['128', 'Média'], ['256', 'Alta']] },
+    { key: 'showGrid', label: 'Grade no modo construção', type: 'bool', def: true },
+  ] },
+  { group: 'Jogo', items: [
+    { key: 'autosave', label: 'Salvamento automático (s, 0 = off)', type: 'range', min: 0, max: 300, step: 5, def: 30, unit: 's' },
+    { key: 'netRate', label: 'Atualizações de rede por segundo', type: 'range', min: 2, max: 30, step: 1, def: 12 },
+  ] },
+];
+
+const KEY = 'cw.settings';
+const defaults = {};
+for (const g of SETTINGS_DEF) for (const it of g.items) defaults[it.key] = it.def;
+
+export const settings = { ...defaults };
+const listeners = new Set();
+
+export function loadSettings() {
+  try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}
+  return settings;
+}
+export function saveSettings() { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch {} }
+export function setSetting(k, v) {
+  settings[k] = v; saveSettings();
+  for (const f of listeners) f(k, v);
+}
+export function resetSettings() {
+  const keep = { playerName: settings.playerName, playerColor: settings.playerColor };
+  Object.assign(settings, defaults, keep); saveSettings();
+  for (const f of listeners) f('*');
+}
+export function onSettings(f) { listeners.add(f); }
+export function exportSettings() { return JSON.stringify(settings, null, 2); }
+export function importSettings(json) { Object.assign(settings, JSON.parse(json)); saveSettings(); for (const f of listeners) f('*'); }

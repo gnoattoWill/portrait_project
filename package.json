@@ -1,0 +1,15 @@
+{
+  "name": "cylinder-world",
+  "version": "1.0.0",
+  "description": "Engine 3D com mundo cilíndrico (estilo 'rolling log'), objetos SVG, salas, salvamento e multijogador LAN",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/run.js"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "license": "MIT"
+}

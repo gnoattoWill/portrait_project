@@ -1,0 +1,360 @@
+// Modelo do mundo compartilhado entre cliente e servidor.
+// O mundo é uma coleção de cômodos (rooms). O cômodo "main" é a ilha externa;
+// os demais são interiores (casas, lojas, cavernas...). Toda alteração é feita
+// via operações (applyOp) para que possam ser replicadas na rede.
+
+import { DEFAULT_TILESET, tilesetMap } from './tileset.js';
+
+export const WORLD_VERSION = 1;
+
+export function makeId(prefix = '') {
+  // crypto.randomUUID não existe em contextos http (LAN), então usamos Math.random
+  return prefix + Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 9);
+}
+
+export function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+export function mulberry32(seed) {
+  return function () {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function createRoom({ id = makeId('r'), name = 'Cômodo', w = 10, h = 8, floor = 'wood', wall = 'wallpaper', outdoor = false } = {}) {
+  w = clampInt(w, 4, 256); h = clampInt(h, 4, 256);
+  return {
+    id, name, w, h, outdoor, floor, wall: outdoor ? null : wall,
+    ground: new Array(w * h).fill(floor),
+    objects: {},
+    spawn: { x: w / 2, z: h / 2 },
+  };
+}
+
+function clampInt(v, a, b) { v = Math.round(Number(v) || 0); return Math.max(a, Math.min(b, v)); }
+
+// ---------- Geometria dos objetos ----------
+export function footprint(entry) {
+  return { fw: Math.max(1, entry?.fw | 0 || 1), fd: Math.max(1, entry?.fd | 0 || 1) };
+}
+
+// Células ocupadas: (x..x+fw-1, z-fd+1..z). (x,z) é a célula frontal-esquerda.
+export function objCells(obj, entry) {
+  const { fw, fd } = footprint(entry);
+  const cells = [];
+  for (let i = 0; i < fw; i++) for (let j = 0; j < fd; j++) cells.push([obj.x + i, obj.z - j]);
+  return cells;
+}
+
+export function objCenter(obj, entry) {
+  const { fw, fd } = footprint(entry);
+  return { x: obj.x + fw / 2, z: obj.z + 1 - fd / 2 };
+}
+
+// Ponto de ativação de um portal (porta). Sólidos: logo à frente; não sólidos: centro.
+export function portalPoint(obj, entry) {
+  const { fw } = footprint(entry);
+  if (entry?.solid) return { x: obj.x + fw / 2, z: obj.z + 1.15 };
+  return { x: obj.x + fw / 2, z: obj.z + 0.5 };
+}
+
+export function buildOccupancy(room, tsMap) {
+  const occ = new Map();
+  for (const o of Object.values(room.objects)) {
+    const e = tsMap.get(o.t);
+    for (const [x, z] of objCells(o, e)) occ.set(x + ',' + z, o.id);
+  }
+  return occ;
+}
+
+export function canPlace(room, obj, tsMap, occ = buildOccupancy(room, tsMap)) {
+  const e = tsMap.get(obj.t);
+  if (!e) return false;
+  for (const [x, z] of objCells(obj, e)) {
+    if (x < 0 || z < 0 || x >= room.w || z >= room.h) return false;
+    const other = occ.get(x + ',' + z);
+    if (other && other !== obj.id) return false;
+  }
+  return true;
+}
+
+// ---------- Criação de cômodos a partir de um portal ----------
+// Retorna as operações para criar um cômodo interior ligado a um portal.
+export function portalRoomOps(world, srcRoomId, portalObj, opts = {}) {
+  const ts = tilesetMap(world.tileset);
+  const pe = ts.get(portalObj.t);
+  const room = createRoom({
+    name: opts.name || nextRoomName(world, pe?.name || 'Cômodo'),
+    w: opts.w || 10, h: opts.h || 8,
+    floor: opts.floor || 'wood', wall: 'wall' in opts ? opts.wall : 'wallpaper', outdoor: !!opts.outdoor,
+  });
+  const p = portalPoint(portalObj, pe);
+  const ex = Math.floor(room.w / 2);
+  const exit = { id: makeId('o'), t: 'exitmat', x: ex, z: room.h - 1, link: { room: srcRoomId, x: p.x, z: p.z + 0.9 } };
+  room.objects[exit.id] = exit;
+  room.spawn = { x: ex + 0.5, z: room.h - 2.2 };
+  const portal = { ...portalObj, link: { room: room.id, x: room.spawn.x, z: room.spawn.z } };
+  return [
+    { type: 'roomCreate', room },
+    { type: 'place', room: srcRoomId, obj: portal },
+  ];
+}
+
+export function nextRoomName(world, base) {
+  const names = new Set(Object.values(world.rooms).map(r => r.name));
+  if (!names.has(base)) return base;
+  for (let i = 2; ; i++) if (!names.has(`${base} ${i}`)) return `${base} ${i}`;
+}
+
+// ---------- Operações ----------
+// Retorna true se a operação alterou o mundo.
+export function applyOp(world, op) {
+  if (!op || typeof op !== 'object') return false;
+  const room = op.room && world.rooms[op.room];
+  switch (op.type) {
+    case 'ground': {
+      if (!room || !Array.isArray(op.cells)) return false;
+      let changed = false;
+      for (const [x, z, t] of op.cells) {
+        if (x < 0 || z < 0 || x >= room.w || z >= room.h || typeof t !== 'string') continue;
+        const i = z * room.w + x;
+        if (room.ground[i] !== t) { room.ground[i] = t; changed = true; }
+      }
+      return changed;
+    }
+    case 'place': {
+      if (!room || !op.obj || !op.obj.id) return false;
+      const ts = tilesetMap(world.tileset);
+      const o = sanitizeObj(op.obj);
+      if (!canPlace(room, o, ts)) return false;
+      room.objects[o.id] = o;
+      return true;
+    }
+    case 'remove': {
+      if (!room || !room.objects[op.id]) return false;
+      delete room.objects[op.id];
+      return true;
+    }
+    case 'updateObj': {
+      if (!room || !room.objects[op.id]) return false;
+      const o = room.objects[op.id];
+      const patch = op.patch || {};
+      if ('flip' in patch) o.flip = !!patch.flip;
+      if ('link' in patch) o.link = patch.link ? { room: String(patch.link.room), x: +patch.link.x, z: +patch.link.z } : undefined;
+      if ('label' in patch) o.label = String(patch.label || '').slice(0, 60);
+      return true;
+    }
+    case 'roomCreate': {
+      if (!op.room || !op.room.id || world.rooms[op.room.id]) return false;
+      world.rooms[op.room.id] = normalizeRoom(op.room);
+      return true;
+    }
+    case 'roomUpdate': {
+      const r = world.rooms[op.id];
+      if (!r) return false;
+      const p = op.patch || {};
+      if (typeof p.name === 'string') r.name = p.name.slice(0, 40) || r.name;
+      if (typeof p.wall === 'string' || p.wall === null) r.wall = r.outdoor ? null : p.wall;
+      if (typeof p.floor === 'string') {
+        const old = r.floor;
+        r.floor = p.floor;
+        if (p.repaint) r.ground = r.ground.map(t => (t === old ? p.floor : t));
+      }
+      if (p.w || p.h) resizeRoom(r, p.w || r.w, p.h || r.h);
+      if (p.spawn) r.spawn = { x: +p.spawn.x, z: +p.spawn.z };
+      return true;
+    }
+    case 'roomDelete': {
+      if (op.id === 'main' || !world.rooms[op.id]) return false;
+      delete world.rooms[op.id];
+      // desfaz links que apontavam para o cômodo removido
+      for (const r of Object.values(world.rooms))
+        for (const o of Object.values(r.objects)) if (o.link && o.link.room === op.id) delete o.link;
+      return true;
+    }
+    case 'tileAdd': {
+      const e = sanitizeEntry(op.entry);
+      if (!e) return false;
+      const i = world.tileset.findIndex(t => t.id === e.id);
+      if (i >= 0) world.tileset[i] = e; else world.tileset.push(e);
+      return true;
+    }
+    case 'tileRemove': {
+      const i = world.tileset.findIndex(t => t.id === op.id);
+      if (i < 0) return false;
+      world.tileset.splice(i, 1);
+      return true;
+    }
+    case 'tilesetReplace': {
+      if (!Array.isArray(op.entries)) return false;
+      world.tileset = op.entries.map(sanitizeEntry).filter(Boolean);
+      if (op.sheets && typeof op.sheets === 'object') world.sheets = { ...op.sheets };
+      return true;
+    }
+    case 'sheetAdd': {
+      if (!op.id || typeof op.data !== 'string') return false;
+      world.sheets = world.sheets || {};
+      world.sheets[op.id] = op.data;
+      return true;
+    }
+    case 'worldReplace': {
+      const w = normalizeWorld(op.world);
+      for (const k of Object.keys(world)) delete world[k];
+      Object.assign(world, w);
+      return true;
+    }
+  }
+  return false;
+}
+
+function resizeRoom(r, w, h) {
+  w = clampInt(w, 4, 256); h = clampInt(h, 4, 256);
+  const g = new Array(w * h).fill(r.floor);
+  for (let z = 0; z < Math.min(h, r.h); z++)
+    for (let x = 0; x < Math.min(w, r.w); x++) g[z * w + x] = r.ground[z * r.w + x];
+  // objetos do capacho de saída acompanham a parede sul
+  for (const o of Object.values(r.objects)) {
+    if (o.t === 'exitmat' && o.z === r.h - 1) { o.z = h - 1; o.x = Math.min(o.x, w - 1); }
+    if (o.x >= w || o.z >= h) delete r.objects[o.id];
+  }
+  r.w = w; r.h = h; r.ground = g;
+  r.spawn = { x: Math.min(r.spawn.x, w - 0.5), z: Math.min(r.spawn.z, h - 0.5) };
+}
+
+function sanitizeObj(o) {
+  const r = { id: String(o.id), t: String(o.t), x: Math.round(+o.x || 0), z: Math.round(+o.z || 0) };
+  if (o.flip) r.flip = true;
+  if (o.label) r.label = String(o.label).slice(0, 60);
+  if (o.link && o.link.room) r.link = { room: String(o.link.room), x: +o.link.x || 0, z: +o.link.z || 0 };
+  return r;
+}
+
+const CATS = ['ground', 'object', 'portal', 'wall'];
+export function sanitizeEntry(e) {
+  if (!e || typeof e !== 'object' || !e.id) return null;
+  const out = {
+    id: String(e.id).replace(/[^\w\-]/g, '_').slice(0, 48),
+    name: String(e.name || e.id).slice(0, 48),
+    cat: CATS.includes(e.cat) ? e.cat : 'object',
+  };
+  if (typeof e.svg === 'string') out.svg = e.svg.slice(0, 400000);
+  if (e.sheet && typeof e.sheet === 'object') {
+    out.sheet = { id: String(e.sheet.id), x: +e.sheet.x || 0, y: +e.sheet.y || 0, w: +e.sheet.w || 1, h: +e.sheet.h || 1 };
+  }
+  if (!out.svg && !out.sheet) return null;
+  if (out.cat === 'ground') {
+    out.walk = e.walk !== false;
+    out.height = Math.max(-2, Math.min(2, +e.height || 0));
+    out.side = typeof e.side === 'string' ? e.side : '#7a5a3a';
+  } else if (out.cat !== 'wall') {
+    out.w = Math.max(0.1, Math.min(20, +e.w || 1));
+    out.h = Math.max(0.1, Math.min(20, +e.h || 1));
+    out.solid = !!e.solid;
+    if (e.flat) out.flat = true;
+    if ((e.fw | 0) > 1) out.fw = Math.min(16, e.fw | 0);
+    if ((e.fd | 0) > 1) out.fd = Math.min(16, e.fd | 0);
+  }
+  return out;
+}
+
+function normalizeRoom(r) {
+  const room = createRoom({ id: r.id, name: r.name, w: r.w, h: r.h, floor: r.floor || 'grass', wall: r.wall, outdoor: !!r.outdoor });
+  if (!r.outdoor && r.wall === null) room.wall = null;
+  if (Array.isArray(r.ground) && r.ground.length === room.w * room.h) room.ground = r.ground.map(String);
+  if (r.objects) for (const o of Object.values(r.objects)) if (o && o.id) room.objects[o.id] = sanitizeObj(o);
+  if (r.spawn) room.spawn = { x: +r.spawn.x || room.w / 2, z: +r.spawn.z || room.h / 2 };
+  return room;
+}
+
+export function normalizeWorld(w) {
+  if (!w || typeof w !== 'object' || !w.rooms || !w.rooms.main) return createDefaultWorld();
+  const out = {
+    version: WORLD_VERSION,
+    name: String(w.name || 'Mundo'),
+    tileset: (Array.isArray(w.tileset) ? w.tileset : clone(DEFAULT_TILESET)).map(sanitizeEntry).filter(Boolean),
+    sheets: w.sheets && typeof w.sheets === 'object' ? { ...w.sheets } : {},
+    rooms: {},
+  };
+  for (const [id, r] of Object.entries(w.rooms)) out.rooms[id] = normalizeRoom({ ...r, id });
+  out.rooms.main.outdoor = true;
+  out.rooms.main.wall = null;
+  return out;
+}
+
+// ---------- Mundo padrão ----------
+export function createDefaultWorld(seed = 1234, W = 64, H = 64) {
+  const rnd = mulberry32(seed);
+  const world = { version: WORLD_VERSION, name: 'Ilha', tileset: clone(DEFAULT_TILESET), sheets: {}, rooms: {} };
+  const main = createRoom({ id: 'main', name: 'Ilha', w: W, h: H, floor: 'grass', outdoor: true });
+  world.rooms.main = main;
+  const set = (x, z, t) => { if (x >= 0 && z >= 0 && x < W && z < H) main.ground[z * W + x] = t; };
+  const get = (x, z) => main.ground[z * W + x];
+
+  for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
+    const d = Math.min(x, z, W - 1 - x, H - 1 - z) + Math.sin(x * 0.4 + z * 0.2) * 0.8;
+    let t = 'grass';
+    if (d < 3) t = 'deepwater';
+    else if (d < 5.2) t = 'sand';
+    else { const r = rnd(); if (r < 0.08) t = 'grass2'; else if (r < 0.13) t = 'grassdark'; }
+    set(x, z, t);
+  }
+  // rio
+  for (let z = 3; z < H - 3; z++) {
+    const cx = Math.round(44 + Math.sin(z * 0.16) * 3.5);
+    for (let x = cx - 1; x <= cx; x++) set(x, z, 'water');
+  }
+  // pontes de pedra
+  for (const bz of [18, 42]) {
+    const cx = Math.round(44 + Math.sin(bz * 0.16) * 3.5);
+    for (let x = cx - 2; x <= cx + 1; x++) { set(x, bz, 'stone'); set(x, bz + 1, 'stone'); }
+  }
+  // praça e trilhas
+  for (let z = 28; z <= 34; z++) for (let x = 20; x <= 28; x++) set(x, z, 'stone');
+  for (let x = 28; x <= 44; x++) { set(x, 18, get(x, 18) === 'water' ? 'stone' : 'path'); }
+  for (let z = 18; z <= 28; z++) set(30, z, 'path');
+  for (let z = 34; z <= 50; z++) set(24, z, 'path');
+
+  const ts = tilesetMap(world.tileset);
+  const place = (t, x, z, extra = {}) => {
+    const o = { id: makeId('o'), t, x, z, ...extra };
+    if (canPlace(main, o, ts)) { main.objects[o.id] = o; return o; }
+    return null;
+  };
+
+  const house = place('house_red', 21, 26);
+  const shop = place('shop', 29, 16);
+  for (const [src, opts] of [[house, { name: 'Minha casa', w: 10, h: 8, floor: 'wood', wall: 'wallpaper' }], [shop, { name: 'Loja', w: 12, h: 8, floor: 'tiles', wall: 'mint' }]]) {
+    if (!src) continue;
+    delete main.objects[src.id];
+    for (const op of portalRoomOps(world, 'main', src, opts)) applyOp(world, op);
+  }
+  // mobília inicial da casa
+  const home = Object.values(world.rooms).find(r => r.name === 'Minha casa');
+  if (home) {
+    const hp = (t, x, z) => { const o = { id: makeId('o'), t, x, z }; if (canPlace(home, o, ts)) home.objects[o.id] = o; };
+    hp('bed', 1, 1); hp('bookshelf', 4, 0); hp('tv', 7, 0); hp('plant', 9, 0); hp('rug', 4, 4); hp('table', 4, 3); hp('chair', 6, 3);
+  }
+
+  place('mailbox', 25, 27); place('sign', 27, 34); place('lamp', 20, 34); place('lamp', 28, 28);
+  place('bench', 22, 35);
+  for (let x = 12; x <= 18; x++) place('fence', x, 40);
+
+  // vegetação
+  const occ = buildOccupancy(main, ts);
+  for (let i = 0; i < 420; i++) {
+    const x = 5 + Math.floor(rnd() * (W - 10)), z = 5 + Math.floor(rnd() * (H - 10));
+    const gt = get(x, z);
+    if (!gt.startsWith('grass')) continue;
+    if (x >= 18 && x <= 32 && z >= 14 && z <= 37) continue; // área central livre
+    if (occ.has(x + ',' + z)) continue;
+    const r = rnd();
+    const t = r < 0.30 ? 'tree' : r < 0.40 ? 'fruittree' : r < 0.52 ? 'pine' : r < 0.6 ? 'bush' : r < 0.7 ? 'rock'
+      : r < 0.8 ? 'flower_red' : r < 0.9 ? 'flower_yellow' : 'flower_blue';
+    const o = place(t, x, z);
+    if (o) for (const [cx, cz] of objCells(o, ts.get(t))) occ.set(cx + ',' + cz, o.id);
+  }
+  main.spawn = { x: 24.5, z: 31.5 };
+  return world;
+}

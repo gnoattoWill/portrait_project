@@ -1,0 +1,369 @@
+// Renderização de um cômodo: chão (com laterais/desníveis), paredes de interior,
+// objetos 2D em billboard ("tapa-buraco") e oceano.
+import * as THREE from 'three';
+import { curved } from './curve.js';
+import { buildGroundAtlas, drawEntry, canvasTexture, entryAspect } from './textures.js';
+import { tilesetMap } from '/shared/tileset.js';
+import { footprint, objCenter, buildOccupancy } from '/shared/world.js';
+import { settings } from './settings.js';
+
+const WALL_H = 2.6;
+
+let blobTex = null;
+export function shadowTexture() {
+  if (blobTex) return blobTex;
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 31);
+  g.addColorStop(0, 'rgba(0,0,0,0.42)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
+  blobTex = canvasTexture(c);
+  return blobTex;
+}
+
+export class WorldView {
+  constructor(scene) {
+    this.scene = scene;
+    this.root = new THREE.Group();
+    scene.add(this.root);
+    this.world = null; this.room = null;
+    this.ts = new Map();
+    this.objMeshes = new Map(); // objId -> group
+    this.entryCache = new Map(); // entryId -> {key, mat, geo, flat}
+    this.billboards = [];
+    this.groundMesh = null; this.wallGroup = null; this.ocean = null; this.grid = null;
+    this.atlas = null; this.atlasKey = '';
+    this.occ = new Map();
+    this.version = 0;
+
+    const sm = curved(new THREE.MeshBasicMaterial({ map: shadowTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    this.shadowMat = sm;
+    this.shadowGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+
+    this.cursor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0.5),
+      curved(new THREE.MeshBasicMaterial({ color: 0x40ff60, transparent: true, opacity: 0.45, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })));
+    this.cursor.visible = false; this.cursor.frustumCulled = false; this.cursor.renderOrder = 5;
+    scene.add(this.cursor);
+  }
+
+  async setWorld(world) {
+    this.world = world;
+    this.ts = tilesetMap(world.tileset);
+    await this.refreshTileset();
+  }
+
+  async refreshTileset() {
+    this.ts = tilesetMap(this.world.tileset);
+    const key = hashStr(JSON.stringify(this.world.tileset.filter(e => e.cat === 'ground').map(e => [e.id, hashStr(e.svg), e.sheet, e.side]))) + settings.spriteRes;
+    if (key !== this.atlasKey) {
+      const a = await buildGroundAtlas(this.world.tileset, this.world.sheets, +settings.spriteRes || 128);
+      if (this.atlas) this.atlas.tex.dispose();
+      this.atlas = a; this.atlasKey = key;
+      if (this.groundMat) this.groundMat.dispose();
+      this.groundMat = curved(new THREE.MeshLambertMaterial({ map: a.tex }));
+    }
+    // invalida cache de objetos cujos dados mudaram
+    for (const [id, c] of this.entryCache) {
+      const e = this.ts.get(id);
+      if (c.pending) { this.entryCache.delete(id); continue; }
+      if (!e || c.key !== entryKey(e)) { c.mat.map?.dispose(); c.mat.dispose(); c.geo.dispose(); this.entryCache.delete(id); }
+    }
+    if (this.room) await this.buildRoom();
+  }
+
+  async setRoom(roomId) {
+    this.room = this.world.rooms[roomId] || this.world.rooms.main;
+    await this.buildRoom();
+  }
+
+  async buildRoom() {
+    const v = ++this.version;
+    // pré-carrega texturas dos objetos usados
+    const used = new Set(Object.values(this.room.objects).map(o => o.t));
+    await Promise.all([...used].map(id => this.entryAssets(id)));
+    if (v !== this.version) return;
+    this.clearRoom();
+    this.occ = buildOccupancy(this.room, this.ts);
+    this.buildGround();
+    this.buildWalls();
+    this.buildOcean();
+    for (const o of Object.values(this.room.objects)) this.addObjSync(o);
+    this.setGrid(this.gridVisible);
+  }
+
+  clearRoom() {
+    for (const g of this.objMeshes.values()) this.root.remove(g);
+    this.objMeshes.clear(); this.billboards = [];
+    for (const k of ['groundMesh', 'wallGroup', 'ocean', 'grid']) {
+      const m = this[k];
+      if (!m) continue;
+      this.root.remove(m);
+      m.traverse?.(n => { if (n.geometry) n.geometry.dispose(); });
+      this[k] = null;
+    }
+  }
+
+  // ---------- chão ----------
+  groundAt(x, z) {
+    const r = this.room;
+    if (x < 0 || z < 0 || x >= r.w || z >= r.h) return null;
+    return this.ts.get(r.ground[z * r.w + x]) || null;
+  }
+  heightAt(x, z) {
+    const e = this.groundAt(Math.floor(x), Math.floor(z));
+    if (!e) return this.room?.outdoor ? -0.5 : -3;
+    return e.height || 0;
+  }
+
+  buildGround() {
+    const r = this.room, uv = this.atlas.uv;
+    const pos = [], nor = [], uvs = [], idx = [];
+    const fallback = uv.values().next().value;
+    const quad = (p, n, u) => {
+      const b = pos.length / 3;
+      for (const v of p) pos.push(...v);
+      for (let i = 0; i < 4; i++) nor.push(...n);
+      uvs.push(u.u0, u.v0, u.u1, u.v0, u.u1, u.v1, u.u0, u.v1);
+      idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    };
+    const bottom = r.outdoor ? -1.5 : -0.6;
+    for (let z = 0; z < r.h; z++) for (let x = 0; x < r.w; x++) {
+      const id = r.ground[z * r.w + x];
+      const e = this.ts.get(id);
+      const t = uv.get(id) || fallback;
+      const y = e?.height || 0;
+      // topo (normal +y). Ordem: (x,z+1) (x+1,z+1) (x+1,z) (x,z) => anti-horário visto de cima
+      quad([[x, y, z + 1], [x + 1, y, z + 1], [x + 1, y, z], [x, y, z]], [0, 1, 0], t.top);
+      // laterais onde o vizinho é mais baixo
+      const nb = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+      for (const [dx, dz] of nb) {
+        const ne = this.groundAt(x + dx, z + dz);
+        const ny = ne ? (ne.height || 0) : bottom;
+        if (ny >= y - 1e-4) continue;
+        const s = t.side;
+        if (dz === 1) quad([[x, ny, z + 1], [x + 1, ny, z + 1], [x + 1, y, z + 1], [x, y, z + 1]], [0, 0, 1], s);
+        else if (dz === -1) quad([[x + 1, ny, z], [x, ny, z], [x, y, z], [x + 1, y, z]], [0, 0, -1], s);
+        else if (dx === -1) quad([[x, ny, z], [x, ny, z + 1], [x, y, z + 1], [x, y, z]], [-1, 0, 0], s);
+        else quad([[x + 1, ny, z + 1], [x + 1, ny, z], [x + 1, y, z], [x + 1, y, z + 1]], [1, 0, 0], s);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(idx);
+    const m = new THREE.Mesh(geo, this.groundMat);
+    m.frustumCulled = false;
+    this.groundMesh = m;
+    this.root.add(m);
+  }
+
+  rebuildGround() {
+    if (!this.groundMesh) return;
+    this.root.remove(this.groundMesh); this.groundMesh.geometry.dispose();
+    this.buildGround();
+  }
+
+  async buildWallsTex(id) {
+    const e = this.ts.get(id);
+    if (!e) return null;
+    const res = +settings.spriteRes || 128;
+    const c = await drawEntry(e, this.world.sheets, res, res * 2.5);
+    return canvasTexture(c);
+  }
+
+  buildWalls() {
+    const r = this.room;
+    if (r.outdoor || !r.wall) return;
+    const g = new THREE.Group();
+    this.wallGroup = g;
+    this.root.add(g);
+    const id = r.wall;
+    const build = tex => {
+      if (this.wallGroup !== g) return;
+      const mat = curved(new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide }));
+      const pos = [], uvs = [], nor = [], idx = [];
+      const quad = (a, b, n) => { // a,b = pontos da base; parede sobe WALL_H
+        const k = pos.length / 3;
+        pos.push(a[0], 0, a[1], b[0], 0, b[1], b[0], WALL_H, b[1], a[0], WALL_H, a[1]);
+        uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
+        for (let i = 0; i < 4; i++) nor.push(...n);
+        idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+      };
+      for (let x = 0; x < r.w; x++) quad([x, 0], [x + 1, 0], [0, 0, 1]);
+      for (let z = 0; z < r.h; z++) quad([0, z + 1], [0, z], [1, 0, 0]);
+      for (let z = 0; z < r.h; z++) quad([r.w, z], [r.w, z + 1], [-1, 0, 0]);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(idx);
+      const m = new THREE.Mesh(geo, mat); m.frustumCulled = false;
+      g.add(m);
+      // rodapé/topo das paredes
+      const capMat = curved(new THREE.MeshLambertMaterial({ color: 0x5a3a24 }));
+      const caps = [[r.w + 0.4, 0.2, r.w / 2, -0.1], [0.2, r.h, -0.1, r.h / 2], [0.2, r.h, r.w + 0.1, r.h / 2]];
+      for (const [sx, sz, cx, cz] of caps) {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.12, sz), capMat);
+        b.position.set(cx, WALL_H, cz); b.frustumCulled = false; g.add(b);
+      }
+    };
+    this.buildWallsTex(id).then(t => t && build(t));
+  }
+
+  buildOcean() {
+    if (!this.room.outdoor) return;
+    const e = this.ts.get('deepwater') || [...this.ts.values()].find(t => t.cat === 'ground' && !t.walk);
+    const size = 320;
+    const geo = new THREE.PlaneGeometry(size, size, 128, 128).rotateX(-Math.PI / 2);
+    const mat = curved(new THREE.MeshLambertMaterial({ color: 0x3d8ad0 }));
+    const m = new THREE.Mesh(geo, mat);
+    m.position.y = (e?.height ?? -0.5) - 0.02;
+    m.frustumCulled = false;
+    this.ocean = m; this.root.add(m);
+    if (e) drawEntry(e, this.world.sheets, 128, 128).then(c => {
+      const t = canvasTexture(c, { repeat: true });
+      t.repeat.set(size, size);
+      mat.map = t; mat.color.set(0xffffff); mat.needsUpdate = true;
+    });
+  }
+
+  followOcean(x, z) {
+    if (this.ocean) this.ocean.position.set(Math.round(x), this.ocean.position.y, Math.round(z));
+  }
+
+  // ---------- grade (modo construção) ----------
+  setGrid(on) {
+    this.gridVisible = on;
+    if (this.grid) { this.root.remove(this.grid); this.grid.geometry.dispose(); this.grid = null; }
+    if (!on || !this.room) return;
+    const r = this.room, p = [];
+    const hy = (x, z) => this.heightAt(x, z) + 0.02;
+    for (let z = 0; z <= r.h; z++) for (let x = 0; x < r.w; x++) { const y = hy(x + 0.5, Math.min(z, r.h - 1) + 0.5); p.push(x, y, z, x + 1, y, z); }
+    for (let x = 0; x <= r.w; x++) for (let z = 0; z < r.h; z++) { const y = hy(Math.min(x, r.w - 1) + 0.5, z + 0.5); p.push(x, y, z, x, y, z + 1); }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    const l = new THREE.LineSegments(geo, curved(new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25 })));
+    l.frustumCulled = false;
+    this.grid = l; this.root.add(l);
+  }
+
+  // ---------- objetos ----------
+  async entryAssets(id) {
+    const e = this.ts.get(id);
+    if (!e) return null;
+    const key = entryKey(e);
+    const c = this.entryCache.get(id);
+    if (c && c.key === key) return c;
+    if (c?.pending) return c.pending;
+    const res = +settings.spriteRes || 128;
+    const aspect = e.w / e.h;
+    const pending = (async () => {
+      const ca = entryAspect(e);
+      const cw = ca >= 1 ? res * 2 : res * 2 * ca, ch = ca >= 1 ? res * 2 / ca : res * 2;
+      const canvas = await drawEntry(e, this.world.sheets, cw, ch);
+      const tex = canvasTexture(canvas, { pixel: !!e.sheet });
+      const mat = curved(new THREE.MeshBasicMaterial({
+        map: tex, transparent: !!e.flat, alphaTest: e.flat ? 0.02 : 0.5, side: THREE.DoubleSide,
+        depthWrite: !e.flat, polygonOffset: !!e.flat, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+      }));
+      let geo;
+      if (e.flat) geo = new THREE.PlaneGeometry(e.w, e.h).rotateX(-Math.PI / 2);
+      else geo = new THREE.PlaneGeometry(e.w, e.h).translate(0, e.h / 2, 0);
+      const out = { key, mat, geo, flat: !!e.flat, aspect };
+      this.entryCache.set(id, out);
+      return out;
+    })();
+    this.entryCache.set(id, { key: '__pending', pending });
+    return pending;
+  }
+
+  addObjSync(o) {
+    const e = this.ts.get(o.t);
+    const a = this.entryCache.get(o.t);
+    if (!e || !a || !a.mat) return false;
+    const c = objCenter(o, e);
+    const g = new THREE.Group();
+    const y = this.heightAt(c.x, c.z);
+    g.position.set(c.x, y, c.z);
+    const m = new THREE.Mesh(a.geo, a.mat);
+    m.frustumCulled = false;
+    if (o.flip) m.scale.x = -1;
+    if (a.flat) m.position.y = 0.015;
+    g.add(m);
+    if (!a.flat && settings.shadows) {
+      const s = new THREE.Mesh(this.shadowGeo, this.shadowMat);
+      const { fw, fd } = footprint(e);
+      s.scale.set(Math.min(e.w, fw * 1.1) * 0.9, 1, Math.min(fd, e.w * 0.6) * 0.8);
+      s.position.y = 0.02; s.frustumCulled = false;
+      g.add(s);
+    }
+    g.userData = { id: o.id, sprite: a.flat ? null : m };
+    if (!a.flat) this.billboards.push(m);
+    this.objMeshes.set(o.id, g);
+    this.root.add(g);
+    for (const [x, z] of cellsFor(o, e)) this.occ.set(x + ',' + z, o.id);
+    return true;
+  }
+
+  async addObj(o) {
+    await this.entryAssets(o.t);
+    if (!this.room.objects[o.id] || this.objMeshes.has(o.id)) return;
+    this.addObjSync(o);
+  }
+
+  removeObj(id) {
+    const g = this.objMeshes.get(id);
+    if (g) {
+      this.root.remove(g); this.objMeshes.delete(id);
+      const s = g.userData.sprite;
+      if (s) this.billboards.splice(this.billboards.indexOf(s), 1);
+    }
+    for (const [k, v] of this.occ) if (v === id) this.occ.delete(k);
+  }
+
+  updateObj(o) { this.removeObj(o.id); this.addObj(o); }
+
+  // atualiza a orientação dos billboards para encarar a câmera
+  update(camYaw) {
+    for (const b of this.billboards) b.rotation.y = camYaw;
+  }
+
+  // ---------- consultas de colisão ----------
+  isBlocked(cx, cz) {
+    const e = this.groundAt(cx, cz);
+    if (!e || e.walk === false) return true;
+    const id = this.occ.get(cx + ',' + cz);
+    if (id) {
+      const o = this.room.objects[id];
+      const oe = o && this.ts.get(o.t);
+      if (oe && oe.solid) return true;
+    }
+    return false;
+  }
+
+  showCursor(x, z, fw, fd, ok) {
+    if (x == null) { this.cursor.visible = false; return; }
+    this.cursor.visible = true;
+    this.cursor.scale.set(fw, 1, fd);
+    this.cursor.position.set(x, this.heightAt(x + 0.5, z + 0.5) + 0.03, z - fd + 1);
+    this.cursor.material.color.set(ok ? 0x40ff60 : 0xff4040);
+  }
+}
+
+function cellsFor(o, e) {
+  const { fw, fd } = footprint(e);
+  const out = [];
+  for (let i = 0; i < fw; i++) for (let j = 0; j < fd; j++) out.push([o.x + i, o.z - j]);
+  return out;
+}
+
+export function hashStr(s = '') {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(36);
+}
+
+function entryKey(e) {
+  return [hashStr(e.svg), JSON.stringify(e.sheet || null), e.w, e.h, e.flat, settings.spriteRes].join('|');
+}
