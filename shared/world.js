@@ -373,8 +373,6 @@ export function testRoomOps(world, back = { room: 'main', x: 28, z: 31 }) {
   room.objects[exit.id] = exit;
   room.spawn = { x: ex + 0.5, z: room.h - 2.5 };
   const ts = tilesetMap(world.tileset);
-  const chest = { id: makeId('o'), t: 'chest', x: 2, z: room.h - 3, items: [{ id: 'sword_wood', n: 1 }, { id: 'sword_iron', n: 1 }, { id: 'bow', n: 1 }, { id: 'arrow', n: 99 }, { id: 'fruit', n: 20 }] };
-  if (canPlace(room, chest, ts)) room.objects[chest.id] = chest;
   const add = n => { const s = sanitizeNpc({ id: makeId('n'), respawn: 5, ...n }); room.npcs[s.id] = s; };
   add({ name: 'Boneco de treino', sprite: 'dummy', x: 7.5, z: 12.5, behavior: 'idle', speed: 0, dummy: true, attackable: true, hp: 30, damage: 0, drop: '', respawn: 3, dialog: [] });
   add({ name: 'Boneco móvel', sprite: 'dummy', x: 14.5, z: 12.5, behavior: 'wander', radius: 2, speed: 0.9, dummy: true, attackable: true, hp: 30, damage: 0, drop: '', respawn: 3, dialog: [] });
@@ -422,10 +420,7 @@ export function createDefaultWorld(seed = 1234, W = 56, H = 56) {
   if (home) {
     const hp = (t, x, z) => { const o = { id: makeId('o'), t, x, z }; if (canPlace(home, o, ts)) home.objects[o.id] = o; };
     hp('bed', 1, 1); hp('plant', 8, 0); hp('table', 4, 3); hp('chair', 6, 3);
-    const c = { id: makeId('o'), t: 'chest', x: 6, z: 0, items: [{ id: 'bow', n: 1 }, { id: 'arrow', n: 15 }, { id: 'straw_hat', n: 1 }, { id: 'fruit', n: 2 }] };
-    if (canPlace(home, c, ts)) home.objects[c.id] = c;
   }
-  place('chest', 41, 30, { items: [{ id: 'arrow', n: 10 }, { id: 'shell', n: 2 }, { id: 'fruit', n: 1 }] });
 
   // caverna: entrada -> salão -> câmara da escada -> nível 2
   const rockRoom = { floor: 'rock', wall: 'cavewall', kind: 'cave' };
@@ -443,8 +438,6 @@ export function createDefaultWorld(seed = 1234, W = 56, H = 56) {
     const [c3, p3] = portalRoomOps(world, chamber.id, stairs, { name: 'Caverna — nível 2', w: 16, h: 12, ...rockRoom });
     applyOp(world, c3); applyOp(world, p3);
     const deep = world.rooms[c3.room.id];
-    const ch = { id: makeId('o'), t: 'chest', x: 13, z: 1, items: [{ id: 'fruit', n: 3 }, { id: 'shell', n: 4 }] };
-    if (canPlace(deep, ch, ts)) deep.objects[ch.id] = ch;
     for (const [x, z] of [[3, 3], [11, 5], [6, 7]]) { const r = { id: makeId('o'), t: 'rock', x, z }; if (canPlace(deep, r, ts)) deep.objects[r.id] = r; }
     const boss = sanitizeNpc({ id: makeId('n'), name: 'Polvo Gigante', sprite: 'kraken', x: 8, z: 4.5, behavior: 'idle', radius: 3, speed: 1.3, hostile: true, attackable: true, ai: 'boss', boss: true, hp: 45, damage: 2, aggro: 9, reach: 2.4, windup: 0.8, projSpeed: 6, projDamage: 1, fireRate: 2.2, drop: 'sword_iron', dropChance: 1, respawn: 180 });
     deep.npcs[boss.id] = boss;

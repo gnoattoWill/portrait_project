@@ -1,6 +1,6 @@
 // Interface: tela inicial, HUD, barra de construção, editor de tileset,
 // gerenciador de cômodos, configurações e salvamentos.
-import { settings, SETTINGS_DEF, setSetting, resetSettings, exportSettings, importSettings, saveAsDefaults, clearUserDefaults, hasUserDefaults } from './settings.js';
+import { settings, SETTINGS_DEF, onSettings, setSetting, resetSettings, exportSettings, importSettings, saveAsDefaults, clearUserDefaults, hasUserDefaults } from './settings.js';
 import { listSaves, loadGame, deleteSave, downloadJson, pickFile, renameSave } from './storage.js';
 import { drawEntry, svgToDataUrl } from './textures.js';
 import { hashStr } from './renderer.js';
@@ -52,10 +52,11 @@ export class UI {
     this.game = game;
     this.modal = $('#modal');
     this.modal.querySelector('.x').onclick = () => this.closeModal();
-    this.modal.addEventListener('pointerdown', e => { if (e.target === this.modal) this.closeModal(); });
+    // tocar em qualquer lugar fora da janela fecha (configurações, menu, etc.)
+    this.modal.addEventListener('pointerdown', e => { if (!e.target.closest('.box')) this.closeModal(); });
     this.buildCat = 'ground';
-    this.invP = { open: false, idx: 0 }; this.contP = { open: false, idx: 0 };
-    this.cb = { open: false, side: 'cont', idx: 0 };
+    this.invIdx = 0;
+    onSettings(() => this.renderInv());
     this.bindHud();
     this.bindGame();
     this.showStart();
@@ -177,6 +178,7 @@ export class UI {
   }
 
   enterGame() {
+    setTimeout(() => this.renderInv(), 0);
     $('#start').classList.add('hidden');
     $('#hud').classList.remove('hidden');
     this.updateBadge();
@@ -190,10 +192,8 @@ export class UI {
       tileset: () => this.openTileset(),
       settings: () => this.openSettings(),
       character: () => this.openCustomizer(this.game.look, l => this.game.setLook(l), 'Seu personagem'),
-      items: () => this.openInventory(),
       npcs: () => this.openNpcs(),
-      save: () => this.openSaves(),
-      menu: () => this.openSaves(),
+      menu: () => this.openMenu(),
     };
     for (const b of document.querySelectorAll('#hud-right button')) b.onclick = () => acts[b.dataset.act]();
     const g = this.game;
@@ -243,10 +243,10 @@ export class UI {
         el.dataset.chance = Math.round(g.hitChance() * 100) + '%';
       });
     });
-    g.addEventListener('panel', e => this.panel(e.detail));
-    g.addEventListener('container', e => this.containerUi(e.detail));
-    g.addEventListener('inventory', () => { if (this.invP.open) this.renderList('inv'); if (this.cb.open) this.renderContainer(); });
-    g.addEventListener('ops', () => { if (this.cb.open) this.renderContainer(); });
+    g.addEventListener('invlist', e => this.invList(e.detail));
+    g.addEventListener('inventory', () => this.renderInv());
+    g.addEventListener('world', () => this.renderInv());
+    g.addEventListener('death', e => this.deathScreen(e.detail));
     const tb = $('#talkbox');
     tb.addEventListener('pointerdown', e => { e.preventDefault(); g.advanceTalk(); });
     g.addEventListener('talk', e => {
@@ -262,8 +262,7 @@ export class UI {
       this._typeT = setInterval(() => { n += 2; txt.textContent = d.text.slice(0, n); if (n >= d.text.length) clearInterval(this._typeT); }, 22);
       tb.querySelector('.more').textContent = d.last ? '✕' : '▼';
     });
-    g.addEventListener('openinventory', () => { if (this.modal.classList.contains('hidden')) this.openInventory(); });
-    g.addEventListener('inventory', () => { if (this._invOpen) this._invRender?.(); });
+
     g.addEventListener('buildchange', () => this.renderBuildbar());
     g.addEventListener('nearportal', e => {
       const p = e.detail;
@@ -601,128 +600,59 @@ export class UI {
   }
 
   // ---------- inventário por gestos (lista vertical que entra pela esquerda) ----------
-  // Painéis por gestos: inventário entra pela DIREITA; baú/saque pela ESQUERDA.
-  // Com os dois abertos, a metade esquerda da tela controla o baú e a direita o inventário.
-  panel(cmd) {
-    const g = this.game;
-    this.invP ||= { open: false, idx: 0 };
-    this.contP ||= { open: false, idx: 0 };
-    const show = (key, on) => {
-      const P = key === 'inv' ? this.invP : this.contP, el = $(key === 'inv' ? '#invwheel' : '#lootwheel');
-      if (P.open === on) { if (on) this.renderList(key); return; }
-      P.open = on;
-      if (on) { el.hidden = false; requestAnimationFrame(() => el.classList.add('open')); this.renderList(key); }
-      else { el.classList.remove('open'); setTimeout(() => { if (!P.open) el.hidden = true; }, 220); }
-      g.input.invOpen = this.invP.open || this.contP.open;
-      $('#hint').classList.toggle('dim', g.input.invOpen);
-    };
-    if (cmd.open === 'inv') return show('inv', true);
-    if (cmd.open === 'container') { this.contP.idx = 0; show('cont', true); show('inv', true); return; }
-    if (cmd.closeContainer) { show('cont', false); show('inv', false); return; }
-    if (cmd.swipe) {
-      // → fecha tudo; ← guarda o item selecionado no baú, ou larga no chão se não houver baú
-      if (cmd.swipe === 'right') { if (this.contP.open) g.closeContainer(); else show('inv', false); return; }
-      const sl = g.inv.slots[this.invP.idx];
-      if (!this.invP.open || !sl) return;
-      if (g.container?.kind === 'chest') g.storeInContainer(sl.id);
-      else { g.dropItem(sl.id); this.toast(`Largou: ${ITEMS[sl.id]?.name || sl.id}`); }
-      return;
-    }
-    const side = cmd.side || (typeof cmd.tap === 'string' ? cmd.tap : null);
-    const key = this.contP.open ? (side === 'right' ? 'inv' : 'cont') : 'inv';
-    if (cmd.step) {
-      const P = key === 'inv' ? this.invP : this.contP;
-      const n = key === 'inv' ? g.inv.slots.length : g.containerItems().length;
-      if (!n) return;
-      const ni = Math.max(0, Math.min(n - 1, P.idx + cmd.step));
-      if (ni !== P.idx) { P.idx = ni; this.renderList(key, cmd.step); }
-      return;
-    }
-    if (cmd.tap) {
-      if (key === 'cont') return g.takeFromContainer(this.contP.idx);
-      const sl = g.inv.slots[this.invP.idx];
-      if (sl) g.useItem(sl.id);
-    }
-  }
-
   setRoomName(r) { $('#roomname').textContent = ({ outdoor: '🏝 ', cave: '🪨 ', indoor: '🏠 ', test: '🧪 ' }[r.kind] || '🏠 ') + r.name; }
 
-  // ---------- container (baú ou corpo): itens do container à esquerda, seus itens à direita ----------
-  // Container (baú ou corpo): lista do container entra pela esquerda, a sua pela direita.
-  // ↑↓ escolhe o item da lista ativa, ← → troca de lista (deslizar para fora fecha), toque passa o item.
-  containerUi(cmd) {
-    const g = this.game;
-    const both = on => {
-      for (const [key, sel] of [['cont', '#lootwheel'], ['inv', '#invwheel']]) {
-        const P = key === 'inv' ? this.invP : this.contP, el = $(sel);
-        P.open = on;
-        if (on) { el.hidden = false; requestAnimationFrame(() => el.classList.add('open')); }
-        else { el.classList.remove('open', 'active'); setTimeout(() => { if (!P.open) el.hidden = true; }, 220); }
-      }
-      $('#hint').classList.toggle('dim', on);
-      g.input.invOpen = false;
-    };
-    if (cmd.open === true) {
-      this.cb.open = true; this.cb.side = g.containerItems().length ? 'cont' : 'inv';
-      this.contP.idx = 0; both(true); this.renderContainer();
-    } else if (cmd.open === false) {
-      this.cb.open = false; both(false);
-    } else if (cmd.side && this.cb.open) {
-      if (cmd.side === 'left') { if (this.cb.side === 'inv') this.cb.side = 'cont'; else return g.closeContainer(); }
-      else { if (this.cb.side === 'cont') this.cb.side = 'inv'; else return g.closeContainer(); }
-      this.renderContainer();
-    } else if (cmd.step && this.cb.open) {
-      const key = this.cb.side, P = key === 'inv' ? this.invP : this.contP;
-      const n = key === 'inv' ? g.inv.slots.length : g.containerItems().length;
-      if (!n) return;
-      const ni = Math.max(0, Math.min(n - 1, P.idx + cmd.step));
-      if (ni !== P.idx) { P.idx = ni; this.renderList(key, cmd.step); this.markActive(); }
-    } else if (cmd.tap && this.cb.open) {
-      const side = this.cb.side;
-      const pr = side === 'cont' ? g.takeFromContainer(this.contP.idx) : (g.inv.slots[this.invP.idx] && g.storeInContainer(g.inv.slots[this.invP.idx].id));
-      Promise.resolve(pr).then(() => this.renderContainer());
-    }
+  // ---------- inventário fixo (lista à esquerda, sempre visível) ----------
+  // ↑↓ escolhe · ← usa · → joga fora. Mostra o item ativo e os vizinhos de cima e de baixo.
+  invList(cmd) {
+    const g = this.game, slots = g.inv.slots;
+    this.invIdx = Math.max(0, Math.min(this.invIdx || 0, slots.length - 1));
+    const sl = slots[this.invIdx];
+    if (cmd.step) { if (!slots.length) return; this.invIdx = Math.max(0, Math.min(slots.length - 1, this.invIdx + cmd.step)); this.renderInv(cmd.step); return; }
+    if (!sl) return;
+    if (cmd.use) { g.useItem(sl.id); this.flashInv('use'); }
+    if (cmd.drop) { g.dropItem(sl.id); this.flashInv('drop'); this.toast(`Jogou fora: ${ITEMS[sl.id]?.name || sl.id}`); }
   }
 
-  renderContainer() {
-    if (!this.cb.open) return;
-    this.renderList('cont'); this.renderList('inv'); this.markActive();
+  flashInv(kind) {
+    const el = $('#invlist');
+    el.classList.remove('use', 'drop'); void el.offsetWidth; el.classList.add(kind);
   }
 
-  markActive() {
-    $('#lootwheel').classList.toggle('active', this.cb.open && this.cb.side === 'cont');
-    $('#invwheel').classList.toggle('active', this.cb.open && this.cb.side === 'inv');
-  }
-
-  renderList(key, dir = 0) {
-    const g = this.game, isInv = key === 'inv';
-    const P = isInv ? this.invP : this.contP;
-    const root = $(isInv ? '#invwheel' : '#lootwheel'), list = root.querySelector('.list');
-    const slots = isInv ? g.inv.slots : g.containerItems();
-    P.idx = Math.max(0, Math.min(P.idx, slots.length - 1));
-    const chest = g.container?.kind === 'chest';
+  renderInv(dir = 0) {
+    const g = this.game, el = $('#invlist');
+    if (!el || !g.inv) return;
+    el.hidden = !settings.showInventory || !g.running;
+    el.style.setProperty('--inv-op', settings.invOpacity / 100);
+    el.style.top = settings.invTop + '%';
+    el.style.setProperty('--inv-scale', settings.invScale / 100);
+    const slots = g.inv.slots;
+    this.invIdx = Math.max(0, Math.min(this.invIdx || 0, slots.length - 1));
     const row = (k, cls) => {
       const sl = slots[k];
-      if (!sl) return h('div', { class: 'wrow ghost ' + cls });
+      if (!sl) return h('div', { class: 'irow ghost ' + cls });
       const it = ITEMS[sl.id] || { name: sl.id, svg: '<svg xmlns="http://www.w3.org/2000/svg"/>' };
-      const eq = isInv && (g.inv.weapon === sl.id || g.inv.hat === sl.id);
-      let act;
-      if (!isInv) act = 'pegar →';
-      else if (this.cb.open) act = '← guardar';
-      else act = it.kind === 'food' ? 'comer' : it.kind === 'weapon' ? (eq ? 'guardar' : 'empunhar') : it.kind === 'hat' ? (eq ? 'tirar' : 'vestir') : 'examinar';
-      return h('div', { class: 'wrow ' + cls + (eq ? ' eq' : '') },
+      const eq = g.inv.weapon === sl.id || g.inv.hat === sl.id;
+      const act = it.kind === 'food' ? 'comer' : it.kind === 'weapon' ? (eq ? 'guardar' : 'empunhar') : it.kind === 'hat' ? (eq ? 'tirar' : 'vestir') : it.kind === 'ammo' ? 'munição' : 'examinar';
+      return h('div', { class: 'irow ' + cls + (eq ? ' eq' : '') },
         h('img', { src: svgToDataUrl(it.svg), alt: '' }),
-        h('div', { class: 'wtxt' }, h('b', {}, it.name + (sl.n > 1 ? ` ×${sl.n}` : '')), cls === 'cur' && act ? h('small', {}, `toque: ${act}` + (isInv && !this.cb.open ? ' · ← largar' : '')) : null));
+        h('div', { class: 'itxt' }, h('b', {}, it.name + (sl.n > 1 ? ` ×${sl.n}` : '')), cls === 'cur' ? h('small', {}, `← ${act} · → jogar fora`) : null));
     };
-    if (!slots.length) list.replaceChildren(h('div', { class: 'wrow cur' }, h('div', { class: 'wtxt' }, h('b', {}, isInv ? 'Inventário vazio' : 'Vazio'))));
-    else list.replaceChildren(row(P.idx - 1, 'prev'), row(P.idx, 'cur'), row(P.idx + 1, 'next'));
-    list.classList.remove('up', 'down');
-    if (dir) { void list.offsetWidth; list.classList.add(dir > 0 ? 'down' : 'up'); }
-    const c = g.container;
-    root.querySelector('.pos').textContent = (isInv ? 'Inventário' : c?.kind === 'chest' ? 'Baú' : `Saque: ${c?.ref?.def?.name || ''}`) + (slots.length ? ` · ${P.idx + 1}/${slots.length}` : '');
-    root.querySelector('.help').textContent = this.cb.open
-      ? (isInv ? '↑↓ escolhe · ← vai ao container · → fecha' : '↑↓ escolhe · → vai aos seus itens · ← fecha')
-      : '↑↓ · toque usa · ← larga · → fecha';
+    const list = slots.length ? [row(this.invIdx - 1, 'prev'), row(this.invIdx, 'cur'), row(this.invIdx + 1, 'next')] : [h('div', { class: 'irow cur empty' }, h('div', { class: 'itxt' }, h('b', {}, 'Sem itens')))];
+    const box = h('div', { class: 'ilist' + (dir ? (dir > 0 ? ' down' : ' up') : '') }, list);
+    el.replaceChildren(box);
+  }
+
+  // ---------- mensagem de morte ----------
+  deathScreen(on) {
+    const el = $('#death');
+    if (!on) { el.classList.remove('on'); setTimeout(() => { if (!el.classList.contains('on')) el.hidden = true; }, 400); return; }
+    const c = settings.deathColor, a = settings.deathOpacity / 100;
+    const n = parseInt(c.slice(1), 16);
+    el.style.background = `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
+    const killer = settings.deathShowKiller && this.game.lastHitBy ? `Derrotado por: ${this.game.lastHitBy}` : '';
+    el.replaceChildren(h('h2', {}, settings.deathTitle), h('p', {}, settings.deathText), killer ? h('small', {}, killer) : null);
+    el.hidden = false; requestAnimationFrame(() => el.classList.add('on'));
   }
 
   // ---------- vida ----------
@@ -760,41 +690,6 @@ export class UI {
       ['Cancelar', () => this.closeModal()],
       ['✔ Salvar', () => { onSave(L); this.closeModal(); }, 'primary'],
     ]);
-  }
-
-  // ---------- inventário ----------
-  openInventory() {
-    const g = this.game;
-    let sel = g.inv.slots[0]?.id || null;
-    const content = h('div', {});
-    const render = () => {
-      if (sel && !g.inv.count(sel)) sel = g.inv.slots[0]?.id || null;
-      const it = sel && ITEMS[sel];
-      const weapon = g.inv.weapon ? ITEMS[g.inv.weapon] : null;
-      const grid = h('div', { class: 'inv-grid' }, g.inv.slots.map(sl => h('button', { class: 'inv-slot' + (sl.id === sel ? ' on' : ''), title: ITEMS[sl.id].name, onclick: () => { sel = sl.id; render(); } },
-        h('img', { src: svgToDataUrl(ITEMS[sl.id].svg), alt: '' }), sl.n > 1 ? h('b', {}, sl.n) : null,
-        (g.inv.weapon === sl.id || g.inv.hat === sl.id) ? h('i', {}, 'E') : null)),
-        ...Array.from({ length: Math.max(0, 12 - g.inv.slots.length) }, () => h('div', { class: 'inv-slot empty' })));
-      content.replaceChildren(
-        h('div', { class: 'inv-stats' },
-          h('span', {}, `♥ ${g.hp}/${settings.playerMaxHp}`),
-          h('span', {}, `⚔ Dano ${settings.attackDamage + (weapon?.damage || 0)}` + (weapon ? ` (${weapon.name})` : ' (mãos)')),
-          h('span', {}, `🏆 ${g.stats.kills || 0} derrotados`)),
-        grid,
-        it ? h('div', { class: 'inv-detail' },
-          h('img', { src: svgToDataUrl(it.svg), alt: '' }),
-          h('div', { style: 'flex:1;min-width:0' }, h('b', {}, it.name, ` ×${g.inv.count(sel)}`), h('p', { class: 'muted', style: 'margin:4px 0' }, it.desc),
-            h('div', { class: 'split', style: 'flex-wrap:wrap' },
-              it.kind === 'food' ? h('button', { class: 'btn primary', onclick: () => { g.useItem(sel); render(); } }, '🍴 Usar') : null,
-              it.kind === 'weapon' || it.kind === 'hat' ? h('button', { class: 'btn primary', onclick: () => { g.useItem(sel); render(); } }, (g.inv.weapon === sel || g.inv.hat === sel) ? 'Desequipar' : '⚔ Equipar') : null,
-              h('button', { class: 'btn', onclick: () => { g.dropItem(sel); render(); } }, '⬇ Largar')))) :
-          h('p', { class: 'muted' }, 'Inventário vazio. Derrote criaturas ou bata em árvores e pedras para conseguir itens.'),
-      );
-    };
-    this._invRender = render; this._invOpen = true;
-    render();
-    this.openModal('🎒 Itens', content, [['Fechar', () => this.closeModal(), 'primary']]);
-    this.onClose = () => { this._invOpen = false; };
   }
 
   // ---------- NPCs ----------
@@ -920,10 +815,24 @@ export class UI {
   }
 
   // ---------- salvamentos / menu ----------
-  openSaves() {
+  // menu único com todos os atalhos (personagem, construção, cômodos, configurações, salvar...)
+  openMenu() {
     const g = this.game;
     const online = g.mode === 'online';
-    this.openModal('Menu', h('div', {},
+    const tile = (icon, label, fn) => h('button', { class: 'mtile', onclick: () => { this.closeModal(); fn(); } }, h('span', {}, icon), label);
+    const grid = h('div', { class: 'mgrid' },
+      tile('👤', 'Personagem', () => this.openCustomizer(g.look, l => g.setLook(l), 'Seu personagem')),
+      tile('🔨', 'Construir', () => this.toggleBuild()),
+      tile('🧑', 'NPCs', () => this.openNpcs()),
+      tile('🚪', 'Cômodos', () => this.openRooms()),
+      tile('🎨', 'Tileset', () => this.openTileset()),
+      tile('⚙️', 'Configurações', () => this.openSettings()),
+      tile('🧪', 'Sala de testes', () => g.runAction('testRoom')),
+      tile(settings.godMode ? '🛡️' : '💔', settings.godMode ? 'Invencível: ligado' : 'Invencível: desligado', () => { setSetting('godMode', !settings.godMode); this.toast(settings.godMode ? 'Invencibilidade ligada' : 'Invencibilidade desligada'); }),
+    );
+    const sTabs = h('div', { class: 'mtabs' }, SETTINGS_DEF.map((grp, i) => h('button', { class: 'btn', onclick: () => this.openSettings(i) }, grp.group)));
+    this.openModal('Menu', h('div', {}, grid, h('h3', {}, 'Configurações'), sTabs, h('h3', {}, 'Jogo salvo'),
+      h('p', { class: 'muted' }, online ? 'No multijogador o mundo é salvo automaticamente no servidor (pasta saves/).' : `Salvamento local no navegador. Salvamento automático: ${settings.autosave ? 'a cada ' + settings.autosave + 's' : 'desligado'}.`),
       h('p', { class: 'muted' }, online ? 'No multijogador o mundo é salvo automaticamente no servidor (pasta saves/).' : `Salvamento local no navegador. Salvamento automático: ${settings.autosave ? 'a cada ' + settings.autosave + 's' : 'desligado'}.`),
       h('label', { class: 'field' }, 'Nome do mundo', h('input', { value: g.world.name, onchange: e => { g.world.name = e.target.value || 'Mundo'; g.dirty = true; } })),
     ), [
@@ -940,7 +849,7 @@ export class UI {
       ['🏠 Sair para o menu', () => {
         if (!online) g.save();
         g.stopOnline(); g.running = false; g.setBuild(false);
-        this.closeModal(); this.showStart();
+        this.closeModal(); this.showStart(); this.renderInv();
       }, 'danger'],
     ].filter(Boolean));
   }

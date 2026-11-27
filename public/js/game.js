@@ -60,7 +60,6 @@ export class Game extends EventTarget {
     this.fps = { frames: 0, t: 0, el: document.getElementById('fps') };
     this.floaters = [];
     this.stamina = settings.staminaMax; this.staminaWait = 0; this.exhausted = false;
-    this.container = null;
     this.focus = null; this.focusKey = null; this.lockCand = null; this.tapNow = null;
 
     addEventListener('resize', () => this.resize());
@@ -106,7 +105,7 @@ export class Game extends EventTarget {
     await this.view.setWorld(world);
     if (!this.player) this.player = new Avatar(this.scene, { name: settings.playerName, look: this.effectiveLook(), labels: this.labels });
     this.pickups.clear();
-    this.inv = new Inventory(playerState?.inv || { slots: [{ id: 'sword_wood', n: 1 }, { id: 'fruit', n: 2 }], weapon: 'sword_wood' });
+    this.inv = new Inventory(playerState?.inv || { slots: [{ id: 'sword_wood', n: 1 }, { id: 'bow', n: 1 }, { id: 'arrow', n: 15 }, { id: 'fruit', n: 2 }], weapon: 'sword_wood' });
     this.hp = Math.min(settings.playerMaxHp, playerState?.hp ?? settings.playerMaxHp);
     this.stats = playerState?.stats || {};
     this.player.setProfile(settings.playerName, this.effectiveLook());
@@ -132,7 +131,6 @@ export class Game extends EventTarget {
     this.npcs.setRoom(r);
     this.setLock(null); if (this.talk) this.endTalk();
     this.projectiles?.clear();
-    this.closeContainer();
     this.player.x = clamp(x, 0.3, r.w - 0.3); this.player.z = clamp(z, 0.3, r.h - 0.3);
     this.ctrl.vx = this.ctrl.vz = 0;
     this.portalArmed = false;
@@ -349,9 +347,10 @@ export class Game extends EventTarget {
     inp.on('panelStep', a => this.emit('panel', { step: a.d, side: a.side }));
     inp.on('panelTap', a => this.emit('panel', { tap: a.side }));
     inp.on('panelSwipe', a => this.emit('panel', { swipe: a.dir }));
-    inp.on('contStep', d => this.emit('container', { step: d }));
-    inp.on('contTap', () => this.emit('container', { tap: true }));
-    inp.on('contSide', d => this.emit('container', { side: d }));
+    // inventário fixo: ↑↓ escolhe, ← usa, → joga fora
+    inp.on('invStep', d => { if (ok()) this.emit('invlist', { step: d }); });
+    inp.on('invUse', () => { if (ok() && !this.talk) this.emit('invlist', { use: true }); });
+    inp.on('invDrop', () => { if (ok() && !this.talk) this.emit('invlist', { drop: true }); });
     inp.on('swipeV', d => { if (ok() && !this.talk) this.swipeV(d); });
     // construção
     const paint = (e, click) => {
@@ -468,7 +467,6 @@ export class Game extends EventTarget {
     this.player.update(dt, this.camYaw, (x, z) => this.view.heightAt(x, z));
     this.checkPortals();
     this.updateFocus();
-    this.checkContainerRange();
     this.combatFrame(dt);
     if (this.input.enabled) { this.npcs.update(dt); this.projectiles.update(dt); }
     this.updateBossBar();
@@ -605,11 +603,6 @@ export class Game extends EventTarget {
       const d = Math.hypot(s.av.x - p.x, s.av.z - p.z) - 0.3;
       if (d <= R) out.push({ kind: 'npc', ref: s, d, x: s.av.x, z: s.av.z, label: `Conversar com ${s.def.name}`, act: () => this.startTalk(s) });
     }
-    for (const s of this.npcs.list.values()) {
-      if (!s.deadUntil || !s.loot) continue;
-      const d = Math.hypot(s.av.x - p.x, s.av.z - p.z) - 0.3;
-      if (d <= R) out.push({ kind: 'loot', ref: s, d, x: s.av.x, z: s.av.z, label: s.loot.length ? `Pilhar: ${s.def.name}` : `${s.def.name} (vazio)`, act: () => this.openContainer('corpse', s) });
-    }
     for (const it of this.pickups.items) {
       if (it.room !== this.roomId) continue;
       const d = Math.hypot(it.x - p.x, it.z - p.z);
@@ -618,11 +611,6 @@ export class Game extends EventTarget {
     for (const o of Object.values(this.room.objects)) {
       const en = this.view.ts.get(o.t);
       if (!en) continue;
-      if (o.t === 'chest') {
-        const d = this.distToObj(o, en), c = objCenter(o, en);
-        if (d <= R) out.push({ kind: 'chest', ref: o, d, x: c.x, z: c.z, label: 'Abrir baú', act: () => this.openContainer('chest', o) });
-        continue;
-      }
       if (en.cat === 'portal') {
         const pp = portalPoint(o, en);
         const d = Math.hypot(pp.x - p.x, pp.z - p.z);
@@ -667,7 +655,6 @@ export class Game extends EventTarget {
     for (const s of this.npcs.list.values()) {
       if (Math.hypot(s.av.x - p.x, s.av.z - p.z) > 16) continue;
       if (!s.deadUntil) consider('npc', s, s.av.x, s.av.z, s.av.h, s.av.w);
-      else if (s.loot) consider('loot', s, s.av.x, s.av.z, 0.5, 1);
     }
     for (const it of this.pickups.items) if (it.room === this.roomId) consider('item', it, it.x, it.z, 0.6, 0.6);
     for (const o of Object.values(this.room.objects)) {
@@ -883,6 +870,9 @@ export class Game extends EventTarget {
       if (!this.world.rooms.testroom) await this.doOps(testRoomOps(this.world, back));
       this.emit('closemodal');
       const r = this.world.rooms.testroom;
+      // kit de testes no inventário (substitui o antigo baú)
+      for (const [id, n] of [['sword_wood', 1], ['sword_iron', 1], ['bow', 1], ['arrow', 99], ['fruit', 20]]) { const have = this.inv.count(id); if (have < n) this.inv.add(id, n - have); }
+      this.emit('inventory');
       return this.enterRoom('testroom', r.spawn.x, r.spawn.z);
     }
     const r = this.room, p = this.player, ts = this.view.ts;
@@ -930,68 +920,6 @@ export class Game extends EventTarget {
       const avg = frames / 5;
       this.toast(`Média: ${avg.toFixed(1)} FPS · pior quadro: ${worst.toFixed(0)} ms · ${this.npcs.list.size} NPCs · ${Object.keys(r.objects).length} objetos`);
     }
-  }
-
-  // ---------------- baús e pilhagem ----------------
-  containerItems(c = this.container) {
-    if (!c) return [];
-    return c.kind === 'chest' ? (c.ref.items || []) : (c.ref.loot || []);
-  }
-
-  openContainer(kind, ref) {
-    this.emit('panel', { swipe: 'right' }); // fecha o inventário lateral, se aberto
-    this.container = { kind, ref };
-    this.input.contOpen = true;
-    this.emit('container', { open: true });
-  }
-
-  closeContainer() {
-    if (!this.container) return;
-    this.container = null;
-    this.input.contOpen = false;
-    this.emit('container', { open: false });
-  }
-
-  async takeFromContainer(idx) {
-    const c = this.container;
-    if (!c) return;
-    const list = this.containerItems().map(i => ({ ...i }));
-    const it = list[idx];
-    if (!it) return;
-    this.inv.add(it.id, it.n); // pega a pilha inteira
-    list.splice(idx, 1);
-    if (c.kind === 'chest') await this.doOps([{ type: 'updateObj', room: this.roomId, id: c.ref.id, patch: { items: list } }]);
-    else { c.ref.loot.length = 0; c.ref.loot.push(...list); }
-    this.dirty = true;
-    this.toast(`+${it.n} ${ITEMS[it.id]?.name || it.id}`);
-    this.updateWeapon();
-    this.emit('inventory');
-  }
-
-  async storeInContainer(id) {
-    const c = this.container;
-    if (!c) return;
-    const n = this.inv.count(id);
-    if (!n || !this.inv.remove(id, n)) return; // guarda a pilha inteira
-    const list = this.containerItems().map(i => ({ ...i }));
-    const ex = list.find(i => i.id === id);
-    if (ex) ex.n += n; else list.push({ id, n });
-    if (c.kind === 'chest') await this.doOps([{ type: 'updateObj', room: this.roomId, id: c.ref.id, patch: { items: list } }]);
-    else { c.ref.loot.length = 0; c.ref.loot.push(...list); }
-    if (ITEMS[id]?.kind === 'hat') this.setLook(this.look);
-    this.dirty = true;
-    this.updateWeapon();
-    this.emit('inventory');
-  }
-
-  checkContainerRange() {
-    const c = this.container;
-    if (!c) return;
-    const p = this.player;
-    let x, z;
-    if (c.kind === 'chest') { if (!this.room.objects[c.ref.id]) return this.closeContainer(); const en = this.view.ts.get(c.ref.t); const cc = objCenter(c.ref, en); x = cc.x; z = cc.z; }
-    else { if (!c.ref.deadUntil) return this.closeContainer(); x = c.ref.av.x; z = c.ref.av.z; }
-    if (Math.hypot(x - p.x, z - p.z) > settings.interactRange + 1.5) this.closeContainer();
   }
 
   updateFps(dt) {
@@ -1076,10 +1004,20 @@ export class Game extends EventTarget {
     this.atkCd = settings.attackCooldown;
     const p = this.player;
     const rot = dirRot ?? p.rot;
-    const arc = settings.attackArc * Math.PI / 180;
+    let arc = settings.attackArc * Math.PI / 180, range = settings.attackRange;
     const weaponDef = this.inv.weapon ? ITEMS[this.inv.weapon] : null;
     if (weaponDef?.ranged) return this.shootArrow(rot, weaponDef);
-    p.attack(rot, arc);
+    // combo: cada arma tem uma sequência de movimentos (como o soco alternado)
+    const now = performance.now();
+    this.combo = now - (this.lastAtk || 0) < settings.comboWindow * 1000 ? (this.combo || 0) + 1 : 0;
+    this.lastAtk = now;
+    const seq = weaponDef?.motions || ['punch'];
+    const style = seq[this.combo % seq.length];
+    if (style === 'thrust') { arc = Math.PI * 40 / 180; range += 0.5; }
+    else if (style === 'spin') { arc = Math.PI * 2; range += 0.2; }
+    else if (style === 'slam') { arc = Math.PI * 140 / 180; }
+    p.attack(rot, arc, style);
+    if (style === 'spin' || style === 'slam') this.atkCd = settings.attackCooldown * 1.6;
     // avanço curto na direção do golpe
     this.ctrl.vx += Math.sin(rot) * settings.lunge;
     this.ctrl.vz += Math.cos(rot) * settings.lunge;
@@ -1089,7 +1027,8 @@ export class Game extends EventTarget {
     this.emit('stamina');
     const weapon = this.inv.weapon ? ITEMS[this.inv.weapon] : null;
     const dmg = settings.attackDamage + (weapon?.damage || 0);
-    const hits = dmg > 0 ? this.npcs.hit(p.x, p.z, rot, settings.attackRange, arc / 2, dmg, chance) : 0;
+    const bonus = style === 'spin' || style === 'slam' ? 1 : 0; // finalizador do combo bate mais forte
+    const hits = dmg > 0 ? this.npcs.hit(p.x, p.z, rot, range, arc / 2, dmg + bonus, chance) : 0;
     if (!hits) this.hitObjects(rot);
   }
 
@@ -1107,8 +1046,9 @@ export class Game extends EventTarget {
     for (const [item, ch] of table) if (Math.random() < ch) { this.pickups.drop(item, o.x + 0.5, o.z + 1.1); break; }
   }
 
-  damagePlayer(dmg, fx, fz) {
+  damagePlayer(dmg, fx, fz, by = '') {
     if (this.invulnT > 0 || this.dead || dmg <= 0) return;
+    if (by) this.lastHitBy = by;
     if (settings.godMode) { this.floatText(this.player.x, this.player.z, 'invencível', 'miss', 1.4); this.invulnT = 0.3; return; }
     this.hp = Math.max(0, this.hp - dmg);
     this.invulnT = settings.invulnTime;
@@ -1123,10 +1063,12 @@ export class Game extends EventTarget {
 
   async die() {
     this.dead = true;
-    this.toast('Você desmaiou! Voltando para o início...');
-    await sleep(1200);
-    const r = this.world.rooms.main;
-    await this.enterRoom('main', r.spawn.x, r.spawn.z);
+    this.setLock(null);
+    this.emit('death', true);
+    await sleep(settings.deathDelay * 1000);
+    if (settings.deathRespawn === 'room' && this.room) await this.enterRoom(this.roomId, this.room.spawn.x, this.room.spawn.z);
+    else { const r = this.world.rooms.main; await this.enterRoom('main', r.spawn.x, r.spawn.z); }
+    this.emit('death', false);
     this.hp = settings.playerMaxHp; this.stamina = settings.staminaMax; this.dead = false; this.invulnT = 2;
     this.emit('hp');
   }
@@ -1151,6 +1093,7 @@ export class Game extends EventTarget {
 
   dropItem(id) {
     if (!this.inv.remove(id)) return;
+    if (this.inv.weapon === id && !this.inv.count(id)) this.inv.weapon = null;
     const p = this.player;
     this.pickups.drop(id, p.x + Math.sin(p.rot) * 1.1, p.z + Math.cos(p.rot) * 1.1);
     this.pickups.items[this.pickups.items.length - 1].t = -1.5;
@@ -1175,7 +1118,11 @@ export class Game extends EventTarget {
     if (inp.consume('key:q') || inp.consume('key:tab')) this.cycleLock();
     if (inp.consume('key:e') && this.tapNow) this.tapNow.act();
     if (inp.consume('key:g')) { setSetting('debugCollision', !settings.debugCollision); this.toast('Marcas de colisão: ' + (settings.debugCollision ? 'ligadas' : 'desligadas')); }
-    if (inp.consume('key:i')) this.emit('openinventory');
+    // teclado: Z/C percorre o inventário, U usa, X joga fora
+    if (inp.consume('key:z')) this.emit('invlist', { step: -1 });
+    if (inp.consume('key:c')) this.emit('invlist', { step: 1 });
+    if (inp.consume('key:u')) this.emit('invlist', { use: true });
+    if (inp.consume('key:x')) this.emit('invlist', { drop: true });
   }
 
   // só mostra a dica; entrar exige tocar na porta (zona de interação)

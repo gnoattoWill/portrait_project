@@ -171,7 +171,10 @@ export class Avatar {
   }
 
   flash() { this.flashT = 0.18; }
-  attack(dirRot, arc) {
+  // style: 'swing' (varre), 'swingBack' (varre ao contrário), 'thrust' (estocada), 'spin' (giro), 'punch'
+  attack(dirRot, arc, style = 'swing') {
+    this.style = style;
+    this.swingDur = style === 'spin' ? 0.38 : style === 'thrust' ? 0.22 : 0.26;
     this.attackT = this.swingDur; if (arc) this.swingArc = arc; if (dirRot != null) this.rot = dirRot;
     this.swingBase = this.rot; this.swingProgress = 0;
     this.punchSide = !this.punchSide; // sem arma: alterna as mãos
@@ -193,6 +196,17 @@ export class Avatar {
     const frame = this.speed > 0.2 ? (Math.floor(this.walkT * 2) % 2 ? 1 : 2) : 0;
     const t = dirSet[frame];
     if (t && (force || this.mat.map !== t)) { this.mat.map = t; this.mat.needsUpdate = true; }
+  }
+
+  // pose da arma num instante t (0..1) do golpe: ângulo no mundo e distância da mão
+  poseAt(t) {
+    const b = this.swingBase;
+    switch (this.style) {
+      case 'swingBack': return { wr: b + (t - 0.5) * this.swingArc, reach: 0.42 };
+      case 'thrust': return { wr: b, reach: 0.25 + Math.sin(Math.min(1, t * 1.15) * Math.PI) * 0.6 };
+      case 'spin': return { wr: b - (t - 0.5) * Math.PI * 2, reach: 0.45 };
+      default: return { wr: b - (t - 0.5) * this.swingArc, reach: 0.42 };
+    }
   }
 
   update(dt, camYaw, heightAt) {
@@ -217,14 +231,21 @@ export class Avatar {
       const t = 1 - (1 - t0) * (1 - t0); // ease-out: arranque rápido, final suave
       this.swingProgress = t;
       rz += Math.sin(t0 * Math.PI) * 0.25 * (side < 0 ? 1 : -1);
-      swing = this.weaponRanged ? 0 : (t - 0.5) * this.swingArc; // varre o arco do ataque (arco não varre)
+      if (this.style === 'spin') rz += Math.sin(t0 * Math.PI * 2) * 0.2;
     }
-    // ângulo da arma suavizado (no golpe acompanha rápido o arco)
-    const target = (this.attackT > 0 ? this.swingBase : Math.atan2(dx, dz)) - swing;
-    let dA = target - this.wAng; dA = Math.atan2(Math.sin(dA), Math.cos(dA));
-    this.wAng += dA * (1 - Math.exp(-(this.attackT > 0 ? 40 : 12) * dt));
+    void swing;
+    // pose da arma: no golpe segue exatamente o movimento; fora dele acompanha o corpo suavemente
+    let reach = 0.3;
+    if (this.attackT > 0 && !this.weaponRanged && this.weaponKey) {
+      const pose = this.poseAt(this.swingProgress);
+      this.wAng = pose.wr; reach = pose.reach;
+    } else {
+      const target = this.attackT > 0 ? this.swingBase : Math.atan2(dx, dz);
+      let dA = target - this.wAng; dA = Math.atan2(Math.sin(dA), Math.cos(dA));
+      this.wAng += dA * (1 - Math.exp(-12 * dt));
+      if (this.attackT > 0 && this.weaponRanged) reach = 0.22; // puxa a corda
+    }
     const wdx = Math.sin(this.wAng), wdz = Math.cos(this.wAng);
-    const reach = 0.3 + (this.attackT > 0 ? 0.12 : 0);
     if (this.weaponKey) {
       this.weapon.position.set(wdx * reach, HAND_Y + bob, wdz * reach);
       // "para cima" do sprite gira até (wdx, -wdz) na tela (afastar-se = subir).
@@ -319,16 +340,15 @@ export class Avatar {
     else if (tr.fade > 0) tr.fade = Math.max(0, tr.fade - dt / 0.16);
     if (tr.fade <= 0) { tr.mesh.visible = false; return; }
     tr.mesh.visible = true;
-    const N = tr.N, arc = this.swingArc, base = this.swingBase;
+    const N = tr.N;
     const head = tr.prog;                                  // até onde o golpe chegou (0..1)
     const tail = Math.max(0, head - 0.6 - (1 - tr.fade) * 0.4) + (1 - tr.fade) * head * 0.6; // cauda que encolhe no fim
-    const reach = 0.3 + 0.12 * tr.fade;
     const pos = tr.pos, col = tr.col;
     for (let i = 0; i < N; i++) {
       const k = i / (N - 1);                               // 0 = cauda, 1 = ponta atual
       const sp = tail + (head - tail) * k;
-      const wr = base - (sp - 0.5) * arc;
-      const g = this.weaponAt(wr, reach, 0);
+      const pose = this.poseAt(sp);
+      const g = this.weaponAt(pose.wr, pose.reach, 0);
       const flare = 1 + Math.sin(k * Math.PI) * 0.28;
       const tx = g.bx + (g.tx - g.bx) * flare, ty = g.by + (g.ty - g.by) * flare;
       const a = Math.pow(k, 1.4) * tr.fade;

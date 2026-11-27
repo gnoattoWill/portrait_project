@@ -7,7 +7,7 @@
 //  objetos: w,h (tamanho em unidades do mundo), solid, flat (deitado no chão),
 //           fw,fd (pegada em tiles: largura x profundidade)
 
-export const TILESET_VERSION = 8;
+export const TILESET_VERSION = 9;
 
 const L = '#24323a'; // traço
 const O = `stroke="${L}" stroke-width="1.8" stroke-linejoin="round"`;
@@ -80,9 +80,6 @@ export const DEFAULT_TILESET = [
   { id: 'plant', name: 'Vaso com planta', cat: 'object', w: 0.7, h: 1.0, solid: true,
     svg: S('0 0 44 64', `<path d="M10 42h24l-4 20h-16z" fill="#c07a52" ${O}/><path d="M22 44q-16 -10 -14 -32q10 8 14 32zM22 44q16 -10 14 -32q-10 8 -14 32zM22 44q-2 -22 0 -40q4 18 0 40z" fill="#4f8a54" ${O}/>`) },
 
-  { id: 'chest', name: 'Baú', cat: 'object', w: 1.0, h: 0.8, solid: true,
-    svg: S('0 0 64 52', `<path d="M6 22q0 -16 26 -16q26 0 26 16z" fill="#a8774e" ${O}/><rect x="6" y="22" width="52" height="26" rx="3" fill="#9a6a44" ${O}/><path d="M6 30h52" stroke="${L}" stroke-width="1.6"/><rect x="28" y="26" width="8" height="10" rx="1.5" fill="#e0a83a" ${O}/><path d="M14 8v40M50 8v40" stroke="#7a5236" stroke-width="2.4"/>`) },
-
   // ---------------- CRIATURAS (sprites para NPCs) ----------------
   { id: 'dummy', name: 'Boneco de treino', cat: 'creature', w: 0.85, h: 1.35,
     svg: S('0 0 54 86', `<rect x="24" y="44" width="6" height="40" fill="#8a6a48" ${O}/><path d="M18 84h18" stroke="${L}" stroke-width="3"/><rect x="6" y="40" width="42" height="6" rx="2" fill="#8a6a48" ${O}/><path d="M12 46q-2 24 15 26q17 -2 15 -26z" fill="#d8c08a" ${O}/><path d="M18 52l18 12M36 52l-18 12" stroke="#b89a62" stroke-width="2"/><circle cx="27" cy="22" r="14" fill="#d8c08a" ${O}/><path d="M21 19l4 4M25 19l-4 4M29 19l4 4M33 19l-4 4" stroke="${L}" stroke-width="1.8"/><path d="M22 29h10" stroke="${L}" stroke-width="1.6"/><circle cx="27" cy="58" r="5" fill="none" stroke="#d0614a" stroke-width="2"/><circle cx="27" cy="58" r="1.6" fill="#d0614a"/>`) },
@@ -120,7 +117,7 @@ export const DEFAULT_TILESET = [
 ];
 
 // ids do tileset antigo que não existem mais (para limpar saves antigos)
-export const RETIRED_IDS = ['grass2', 'grassdark', 'stone', 'tiles', 'carpet', 'brick', 'planks', 'pine', 'flower_red', 'flower_yellow', 'flower_blue', 'bench', 'mailbox', 'bookshelf', 'rug', 'tv', 'ghost', 'house_blue'];
+export const RETIRED_IDS = ['grass2', 'grassdark', 'stone', 'tiles', 'carpet', 'brick', 'planks', 'pine', 'flower_red', 'flower_yellow', 'flower_blue', 'bench', 'mailbox', 'bookshelf', 'rug', 'tv', 'ghost', 'house_blue', 'chest'];
 export const GROUND_REMAP = { grass2: 'grass', grassdark: 'grass', stone: 'path', tiles: 'wood', carpet: 'wood' };
 
 export function tilesetMap(entries) {

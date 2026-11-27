@@ -34,7 +34,7 @@ export class NpcManager {
     if (def.attackable) av.setHp(maxHp, maxHp);
     const dead = this.dead.get(g.roomId + ':' + def.id);
     if (dead && dead.until > performance.now()) {
-      st.deadUntil = dead.until; st.loot = dead.loot;
+      st.deadUntil = dead.until;
       av.x = dead.x; av.z = dead.z;
       av.update(0, g.camYaw, null); av.setCorpse(true);
     }
@@ -117,15 +117,16 @@ export class NpcManager {
     const g = this.game;
     const respawn = s.def.respawn > 0 ? performance.now() + s.def.respawn * 1000 * (s.def.hostile ? settings.enemyRespawnMul / 100 : 1) : Infinity;
     s.deadUntil = respawn;
-    s.loot = [];
-    if (!s.def.dummy) {
-      if (s.def.drop && ITEMS[s.def.drop] && Math.random() < s.def.dropChance * settings.enemyDropMul / 100) s.loot.push({ id: s.def.drop, n: 1 });
-      if (Math.random() < 0.25) s.loot.push({ id: 'fruit', n: 1 });
-    } else s.loot = null; // boneco não tem saque
+    // sem containers: o que o inimigo carregava cai no chão ao lado do corpo
+    s.loot = null;
+    if (!s.def.dummy && !s.def.temp) {
+      if (s.def.drop && ITEMS[s.def.drop] && Math.random() < s.def.dropChance * settings.enemyDropMul / 100) g.pickups.drop(s.def.drop, s.av.x, s.av.z, s.def.drop === 'arrow' ? 3 : 1);
+      if (Math.random() < 0.2 * settings.enemyDropMul / 100) g.pickups.drop('fruit', s.av.x, s.av.z);
+    }
     s.av.setCorpse(true);
     s.kx = s.kz = 0; s.tele = null;
-    if (s.def.temp) { s.loot = null; s.removeAt = performance.now() + 3000; }
-    this.dead.set(g.roomId + ':' + s.def.id, { until: respawn, loot: s.loot, x: s.av.x, z: s.av.z });
+    if (s.def.temp) s.removeAt = performance.now() + 3000;
+    this.dead.set(g.roomId + ':' + s.def.id, { until: respawn, x: s.av.x, z: s.av.z });
     g.stats.kills = (g.stats.kills || 0) + 1;
     g.toast(`${s.def.name} derrotado!`);
   }
@@ -137,8 +138,7 @@ export class NpcManager {
       if (s.removeAt && now > s.removeAt) { s.av.dispose(); this.list.delete(s.def.id); continue; }
       if (s.deadUntil) {
         if (now < s.deadUntil || s.def.temp) continue;
-        s.deadUntil = 0; s.loot = null; this.dead.delete(g.roomId + ':' + def.id);
-        if (g.container?.ref === s) g.closeContainer();
+        s.deadUntil = 0; this.dead.delete(g.roomId + ':' + def.id);
         av.setCorpse(false);
         s.hp = s.maxHp; s.ai = { state: 'idle', t: 0 }; s.phase2 = false; av.x = def.x; av.z = def.z; av.setHp(s.maxHp, def.attackable ? s.maxHp : null);
         av.setVisible(true);
@@ -335,7 +335,7 @@ export class NpcManager {
 
   strike(s, mult = 1) {
     const g = this.game, p = g.player;
-    if (Math.random() * 100 < settings.npcHitChance) g.damagePlayer(Math.max(0, Math.round(s.def.damage * mult * settings.enemyDmgMul / 100)), s.av.x, s.av.z);
+    if (Math.random() * 100 < settings.npcHitChance) g.damagePlayer(Math.max(0, Math.round(s.def.damage * mult * settings.enemyDmgMul / 100)), s.av.x, s.av.z, s.def.name);
     else g.floatText(p.x, p.z, 'Desviou!', 'miss', p.h);
   }
 
@@ -372,19 +372,19 @@ export class Pickups {
   take(it) {
     const g = this.game, i = this.items.indexOf(it);
     if (i < 0) return;
-    g.inv.add(it.id);
-    g.toast(`+1 ${ITEMS[it.id].name}`);
+    g.inv.add(it.id, it.n || 1);
+    g.toast(`+${it.n || 1} ${ITEMS[it.id].name}`);
     g.dirty = true;
     g.scene.remove(it.mesh);
     this.items.splice(i, 1);
     g.emit('inventory');
   }
   clear() { for (const it of this.items) this.game.scene.remove(it.mesh); this.items = []; }
-  drop(id, x, z) {
+  drop(id, x, z, n = 1) {
     const m = new THREE.Mesh(itemGeo, itemMaterial(id));
     m.frustumCulled = false;
     const a = Math.random() * Math.PI * 2;
-    const it = { id, x: x + Math.cos(a) * 0.4, z: z + Math.sin(a) * 0.4, mesh: m, t: 0, room: this.game.roomId };
+    const it = { id, n, x: x + Math.cos(a) * 0.4, z: z + Math.sin(a) * 0.4, mesh: m, t: 0, room: this.game.roomId };
     this.items.push(it);
     this.game.scene.add(m);
   }
@@ -444,7 +444,7 @@ export class Projectiles {
       if (!ge) dead = true;
       else { const oid = g.view.occ.get(cx + ',' + cz), o = oid && g.room.objects[oid], oe = o && g.view.ts.get(o.t); if (oe?.solid) dead = true; }
       if (!dead && p.owner === 'enemy' && !g.dead && Math.hypot(p.x - pl.x, p.z - pl.z) < settings.playerRadius + 0.18) {
-        g.damagePlayer(p.dmg, p.x - p.vx, p.z - p.vz); dead = true;
+        g.damagePlayer(p.dmg, p.x - p.vx, p.z - p.vz, p.from?.def?.name || ''); dead = true;
       }
       if (!dead && p.owner === 'player') for (const s of g.npcs.list.values()) {
         if (s.deadUntil || !s.def.attackable) continue;

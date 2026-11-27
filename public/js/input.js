@@ -86,18 +86,11 @@ export class Input {
       this.joy.x = dx; this.joy.y = dy;
       this.knob.style.transform = `translate(${dx * R * 0.6}px, ${dy * R * 0.6}px)`;
     } else if (p.zone === 'act' && this.buildMode) this.fire('buildMove', e);
-    else if (p.zone === 'act' && this.contOpen) {
-      // container: deslizar ↑↓ percorre a lista ativa
+    else if (p.zone === 'act') {
+      // inventário fixo: deslizar ↑↓ percorre a lista
       const STEP = 46;
-      while (e.clientY - p.lastY > STEP) { p.lastY += STEP; p.stepped = true; this.fire('contStep', 1); }
-      while (e.clientY - p.lastY < -STEP) { p.lastY -= STEP; p.stepped = true; this.fire('contStep', -1); }
-    }
-    else if (p.zone === 'act' && this.invOpen && !this.contOpen) {
-      // deslizar para cima/baixo percorre a lista do inventário
-      const STEP = 46;
-      const side = p.x0 < innerWidth / 2 ? 'left' : 'right';
-      while (e.clientY - p.lastY > STEP) { p.lastY += STEP; p.stepped = true; this.fire('panelStep', { d: 1, side }); }
-      while (e.clientY - p.lastY < -STEP) { p.lastY -= STEP; p.stepped = true; this.fire('panelStep', { d: -1, side }); }
+      while (e.clientY - p.lastY > STEP) { p.lastY += STEP; p.stepped = true; this.fire('invStep', 1); }
+      while (e.clientY - p.lastY < -STEP) { p.lastY -= STEP; p.stepped = true; this.fire('invStep', -1); }
     }
     if (e.pointerType === 'mouse') this.fire('hover', e);
   }
@@ -115,25 +108,10 @@ export class Input {
     if (p.zone !== 'act') return;
     const dx = e.clientX - p.x0, dy = e.clientY - p.y0;
     const horiz = Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.3;
-    if (this.contOpen) {
-      // container aberto: ↑↓ escolhe o item, ← → troca de lista (para fora fecha), toque passa o item
-      if (horiz) this.fire('contSide', dx < 0 ? 'left' : 'right');
-      else if (p.moved < 30) this.fire('contTap');
-      else if (!p.stepped && Math.abs(dy) > 25) this.fire('contStep', dy > 0 ? 1 : -1);
-      return;
-    }
-    if (this.invOpen) {
-      // algum painel aberto (inventário à direita, baú/saque à esquerda)
-      const side = p.x0 < innerWidth / 2 ? 'left' : 'right';
-      if (horiz) this.fire('panelSwipe', { dir: dx > 0 ? 'right' : 'left' });
-      else if (p.moved < 30) this.fire('panelTap', { side });
-      else if (!p.stepped && Math.abs(dy) > 25) this.fire('panelStep', { d: dy > 0 ? 1 : -1, side });
-    } else {
-      const vert = Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx) * 1.3;
-      if (horiz && dx < 0) this.fire('invOpen', e); // deslizar ← abre o inventário (vem da direita)
-      else if (vert) this.fire('swipeV', dy > 0 ? 1 : -1);
-      else if (p.moved < 30 || (!horiz && Math.abs(dy) < 40)) this.fire('interactTap', e);
-    }
+    // 2/3 de cima: ← usa o item ativo, → joga fora, ↑↓ percorre, toque interage/mira
+    if (horiz) this.fire(dx < 0 ? 'invUse' : 'invDrop', e);
+    else if (p.moved < 30 || (!p.stepped && Math.abs(dy) < 40)) this.fire('interactTap', e);
+    else if (!p.stepped && Math.abs(dy) > 25) this.fire('invStep', dy > 0 ? 1 : -1);
   }
 
   endJoy() {

@@ -20,6 +20,7 @@ export const SETTINGS_DEF = [
     { key: 'lockAutoRange', label: 'Distância para destacar inimigo (toque em qualquer lugar trava)', type: 'range', min: 2, max: 20, step: 0.5, def: 8, unit: 'u' },
     { key: 'lockStrafe', label: 'Velocidade andando travado (%)', type: 'range', min: 30, max: 100, step: 5, def: 80 },
     { key: 'attackArc', label: 'Área do ataque (graus)', type: 'range', min: 20, max: 360, step: 5, def: 100, unit: '°' },
+    { key: 'comboWindow', label: 'Tempo para emendar combo', type: 'range', min: 0.2, max: 2, step: 0.05, def: 0.9, unit: 's' },
     { key: 'lunge', label: 'Avanço ao atacar', type: 'range', min: 0, max: 10, step: 0.5, def: 3.5 },
     { key: 'baseHit', label: 'Chance base de acerto', type: 'range', min: 5, max: 100, step: 1, def: 80, unit: '%' },
     { key: 'staminaMax', label: 'Stamina máxima', type: 'range', min: 10, max: 300, step: 5, def: 100 },
@@ -33,6 +34,21 @@ export const SETTINGS_DEF = [
     { key: 'attackCooldown', label: 'Intervalo entre ataques', type: 'range', min: 0.05, max: 2, step: 0.05, def: 0.35, unit: 's' },
     { key: 'knockback', label: 'Empurrão (knockback)', type: 'range', min: 0, max: 15, step: 0.5, def: 5 },
     { key: 'invulnTime', label: 'Invencibilidade após dano', type: 'range', min: 0, max: 3, step: 0.1, def: 0.9, unit: 's' },
+  ] },
+  { group: 'Morte', items: [
+    { key: 'deathTitle', label: 'Título da mensagem', type: 'text', def: 'Você desmaiou' },
+    { key: 'deathText', label: 'Texto abaixo do título', type: 'text', def: 'A maré te levou de volta à praia...' },
+    { key: 'deathDelay', label: 'Tempo da mensagem na tela', type: 'range', min: 0.5, max: 8, step: 0.5, def: 2.5, unit: 's' },
+    { key: 'deathColor', label: 'Cor do fundo', type: 'color', def: '#24323a' },
+    { key: 'deathOpacity', label: 'Opacidade do fundo (%)', type: 'range', min: 0, max: 100, step: 5, def: 80 },
+    { key: 'deathShowKiller', label: 'Mostrar quem derrotou você', type: 'bool', def: true },
+    { key: 'deathRespawn', label: 'Renascer em', type: 'select', def: 'main', options: [['main', 'Início do mapa'], ['room', 'Entrada do cômodo atual']] },
+  ] },
+  { group: 'Inventário', items: [
+    { key: 'showInventory', label: 'Mostrar inventário na tela', type: 'bool', def: true },
+    { key: 'invOpacity', label: 'Transparência dos itens de cima e de baixo (%)', type: 'range', min: 0, max: 100, step: 5, def: 40 },
+    { key: 'invTop', label: 'Posição vertical (% da tela)', type: 'range', min: 10, max: 60, step: 1, def: 17 },
+    { key: 'invScale', label: 'Tamanho (%)', type: 'range', min: 60, max: 150, step: 5, def: 100 },
   ] },
   { group: 'Inimigos', items: [
     { key: 'enemyHpMul', label: 'Vida dos inimigos (%)', type: 'range', min: 10, max: 500, step: 10, def: 100 },
@@ -76,6 +92,7 @@ export const SETTINGS_DEF = [
     { key: 'caveLight', label: 'Luz nas cavernas (%)', type: 'range', min: 10, max: 150, step: 5, def: 55 },
   ] },
   { group: 'Sala de testes', items: [
+    { key: 'godMode', label: 'Invencibilidade (para testes)', type: 'bool', def: false },
     { key: 'goTestRoom', label: 'Ir para a sala de testes', type: 'action', action: 'testRoom' },
     { key: 'resetTestRoom', label: 'Recriar a sala de testes', type: 'action', action: 'resetTestRoom' },
     { key: 'testBg', label: 'Cor do fundo', type: 'color', def: '#eeeeea' },
@@ -99,6 +116,7 @@ export const SETTINGS_DEF = [
     { key: 'joystickOpacity', label: 'Opacidade do joystick', type: 'range', min: 0.05, max: 1, step: 0.05, def: 0.35 },
   ] },
   { group: 'Depuração', items: [
+    { key: 'godMode', label: 'Invencibilidade (para testes)', type: 'bool', def: false },
     { key: 'showHints', label: 'Mostrar descrição da interação na tela', type: 'bool', def: true },
     { key: 'showNames', label: 'Mostrar nomes dos NPCs', type: 'bool', def: true },
     { key: 'showOwnName', label: 'Mostrar seu nome', type: 'bool', def: true },

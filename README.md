@@ -29,8 +29,8 @@ A tela é dividida em duas áreas (a altura é ajustável em ⚙️ → Controle
 | 1/3 de baixo | toque rápido | atacar (na direção do alvo travado, se houver) |
 | 2/3 de cima | tocar em qualquer lugar com um inimigo destacado | travar a mira (estilo Zelda/Souls); travado, tocar destrava e deslizar ↑/↓ troca de alvo |
 | 2/3 de cima | tocar em NPC, objeto ou porta **próximos** | interage (linha rosa mostra o alvo; tocar em qualquer lugar usa o alvo destacado) |
-| 2/3 de cima | deslizar ← | abre o inventário (vem da direita); ↑/↓ percorre, toque usa/equipa, ← de novo guarda no baú (ou larga no chão), → fecha |
-| baú / corpo | tocar para interagir | abre o container: lista dele à esquerda, a sua à direita; ↑/↓ escolhe o item, ←/→ troca de lista (para fora fecha), toque passa a pilha para o outro lado |
+| 2/3 de cima | deslizar ↑/↓ | escolhe o item do inventário (lista fixa à esquerda) |
+| 2/3 de cima | deslizar ← / → | usa o item ativo / joga fora |
 | conversa | tocar em qualquer lugar | próxima fala (a câmera dá zoom) |
 
 No teclado: WASD/setas andam, F/Espaço atacam, Q/Tab travam/alternam a mira, E interage, I abre itens, G liga as marcas de colisão, B construção.
@@ -62,7 +62,9 @@ A câmera é fixa. Portas só abrem tocando nelas.
 - **Teste de desempenho** (⚙️): cria 50 NPCs, 300 objetos ou 30 inimigos, mede o FPS por 5 s e limpa tudo depois.
 - **Caverna**: entrada no mapa → salão → câmara com escada → nível 2 (baú e inimigos).
 - **Boneco de treino**: não se mexe nem revida; reaparece em 3 s.
-- **Pilhagem e baús**: inimigos derrotados deixam o corpo no chão com saque até renascer; baús guardam itens no mundo (salvos e sincronizados). Itens no chão só são pegos ao interagir.
+- **Itens no chão**: inimigos derrotados soltam o que carregavam ao lado do corpo; itens só são pegos ao interagir.
+- **Golpes variados**: facão em combo (vai, volta, estocada), arpão (estocada, estocada, giro), soco alternado e arco puxando a corda.
+- **Mensagem de morte** configurável (título, texto, tempo, cor, quem derrotou, onde renascer).
 - **Combate por chance**: arco de ataque configurável (100° padrão), espada sempre apontando para onde o personagem olha, avanço curto ao golpear; a chance de acerto cai com a stamina, gasta ao atacar e correr.
 - **Depuração**: linhas de tinta grossas e angulares mostram colisões, raios de interação, visão dos inimigos e o arco do golpe.
 - **Combate**: tocar/clicar ataca na direção do toque; inimigos têm barra de vida, recebem empurrão e soltam itens.
