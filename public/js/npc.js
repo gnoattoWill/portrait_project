@@ -103,6 +103,7 @@ export class NpcManager {
     g.floatText(s.av.x, s.av.z, '-' + dmg, 'dmg', s.av.h);
     s.av.flash(); s.av.setHp(s.hp, s.maxHp);
     s.combatT = 5;
+    g.hitFeedback(s.hp <= 0 ? 1.6 : 1, true);
     const ox = s.av.x - fromX, oz = s.av.z - fromZ, d = Math.hypot(ox, oz) || 1;
     // chefes e golpes em andamento não são empurrados (armadura de ataque)
     const armored = s.def.boss || s.ai.state === 'attack' || s.ai.state === 'charge';
@@ -335,7 +336,7 @@ export class NpcManager {
 
   strike(s, mult = 1) {
     const g = this.game, p = g.player;
-    if (Math.random() * 100 < settings.npcHitChance) g.damagePlayer(Math.max(0, Math.round(s.def.damage * mult * settings.enemyDmgMul / 100)), s.av.x, s.av.z, s.def.name);
+    if (Math.random() * 100 < settings.npcHitChance) g.damagePlayer(Math.max(0.5, Math.round(s.def.damage * mult * settings.enemyDmgMul / 100 * 2) / 2), s.av.x, s.av.z, s.def.name);
     else g.floatText(p.x, p.z, 'Desviou!', 'miss', p.h);
   }
 
@@ -427,7 +428,7 @@ export class Projectiles {
     const mesh = new THREE.Mesh(kind === 'arrow' ? projGeo.arrow : projGeo.ball, projMaterial(kind));
     mesh.frustumCulled = false;
     g.scene.add(mesh);
-    if (owner === 'enemy') dmg = Math.max(0, Math.round(dmg * settings.projDmgMul / 100));
+    if (owner === 'enemy') dmg = Math.max(0.5, Math.round(dmg * settings.projDmgMul / 100 * 2) / 2);
     const p = { x: x + Math.sin(dir) * 0.35, z: z + Math.cos(dir) * 0.35, vx: Math.sin(dir) * sp, vz: Math.cos(dir) * sp, dir, dmg, owner, kind, from, chance, life: 3, mesh, spin: 0 };
     this.list.push(p);
     return p;

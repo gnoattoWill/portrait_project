@@ -79,6 +79,12 @@ A câmera é fixa. Portas só abrem tocando nelas.
 - **Configurações** (⚙️): combate (vida máxima, dano, alcance, intervalo, empurrão, invencibilidade), velocidades, aceleração, giro, colisão, curvatura, neblina, câmera,
   joystick (tamanho, zona morta, flutuante, lado), gráficos, salvamento automático e taxa de rede.
 
+### Impacto e desempenho
+- Golpes que acertam fazem a tela tremer e congelam os inimigos por um instante (hit-stop). Em **Configurações → Combate** dá para ligar/desligar, ajustar força, duração, pausa, tremor ao levar dano e vibração.
+- Mira travada mostra só uma seta acima do alvo.
+- Ao morrer o personagem tomba no lugar e levanta ao renascer.
+- **Densidade máxima de pixels** (Gráficos) limita a resolução real para manter o FPS.
+
 ## Estrutura
 
 ```

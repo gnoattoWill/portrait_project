@@ -172,6 +172,9 @@ export class Avatar {
 
   flash() { this.flashT = 0.18; }
 
+  // morte: cai de lado no lugar (e levanta ao renascer)
+  fall(on) { this.fallen = on; this.fallT = 0; if (!on) { this.sprite.rotation.z = 0; } }
+
   // animação de usar item: o ícone aparece acima da cabeça e é "mordido" (comida),
   // gira (arma) ou brilha (chapéu); o corpo dá uma espremidinha
   playUse(kind, svg) {
@@ -292,7 +295,7 @@ export class Avatar {
       if (this.attackT > 0 && this.weaponRanged) reach = 0.22; // puxa a corda
     }
     const wdx = Math.sin(this.wAng), wdz = Math.cos(this.wAng);
-    if (this.weaponKey) {
+    if (this.weaponKey && !this.fallen) {
       this.weapon.position.set(wdx * reach, HAND_Y + bob, wdz * reach);
       // "para cima" do sprite gira até (wdx, -wdz) na tela (afastar-se = subir).
       // Tamanho sempre igual; a mão fica alta o bastante para a lâmina não entrar no chão.
@@ -342,6 +345,14 @@ export class Avatar {
     this.faceMat.color.copy(this.mat.color); this.handMat.color.copy(this.mat.color);
     this.slash.visible = false;
     this.updateTrail(dt);
+    if (this.fallen) {
+      this.fallT = Math.min(1, this.fallT + dt * 2.6);
+      const t = this.fallT, e = t < 0.75 ? Math.pow(t / 0.75, 2) : 1 - Math.sin((t - 0.75) / 0.25 * Math.PI) * 0.08; // tomba e quica de leve
+      this.sprite.rotation.z = (sx < 0 ? -1 : 1) * e * Math.PI / 2;
+      this.sprite.scale.y = this.h; this.sprite.position.y = this.w * 0.48 * Math.min(1, e); // pivô nos pés: levanta meia largura para não afundar no chão
+      this.weapon.visible = false; this.face.visible = !this.facingBack; for (const hm of this.hands) hm.visible = false;
+      this.trail.mesh.visible = false;
+    }
     const sq2 = this.updateUse(dt, camYaw);
     if (sq2 !== 1) this.sprite.scale.y *= sq2;
     this.shadow.visible = settings.shadows;

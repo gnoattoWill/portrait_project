@@ -33,6 +33,12 @@ export const SETTINGS_DEF = [
     { key: 'attackRange', label: 'Alcance do ataque', type: 'range', min: 0.5, max: 4, step: 0.1, def: 1.3, unit: 'u' },
     { key: 'attackCooldown', label: 'Intervalo entre ataques', type: 'range', min: 0.05, max: 2, step: 0.05, def: 0.35, unit: 's' },
     { key: 'knockback', label: 'Empurrão (knockback)', type: 'range', min: 0, max: 15, step: 0.5, def: 5 },
+    { key: 'hitShake', label: 'Tremer a tela ao acertar', type: 'bool', def: true },
+    { key: 'shakeAmount', label: 'Força do tremor', type: 'range', min: 0, max: 0.6, step: 0.01, def: 0.12 },
+    { key: 'shakeDuration', label: 'Duração do tremor (s)', type: 'range', min: 0.05, max: 0.6, step: 0.01, def: 0.16 },
+    { key: 'hitStop', label: 'Pausa de impacto / hit-stop (s)', type: 'range', min: 0, max: 0.2, step: 0.01, def: 0.06 },
+    { key: 'shakeOnHurt', label: 'Tremer quando eu levo dano', type: 'bool', def: true },
+    { key: 'hitVibrate', label: 'Vibrar o celular ao acertar', type: 'bool', def: false },
     { key: 'invulnTime', label: 'Invencibilidade após dano', type: 'range', min: 0, max: 3, step: 0.1, def: 0.9, unit: 's' },
   ] },
   { group: 'Morte', items: [
@@ -53,10 +59,10 @@ export const SETTINGS_DEF = [
     { key: 'invScale', label: 'Tamanho (%)', type: 'range', min: 60, max: 150, step: 5, def: 100 },
   ] },
   { group: 'Inimigos', items: [
-    { key: 'enemyHpMul', label: 'Vida dos inimigos (%)', type: 'range', min: 10, max: 500, step: 10, def: 100 },
+    { key: 'enemyHpMul', label: 'Vida dos inimigos (%)', type: 'range', min: 10, max: 500, step: 10, def: 200 },
     { key: 'bossHpMul', label: 'Vida dos chefes (%)', type: 'range', min: 25, max: 400, step: 25, def: 100 },
-    { key: 'enemyDmgMul', label: 'Dano dos golpes inimigos (%)', type: 'range', min: 0, max: 500, step: 10, def: 100 },
-    { key: 'projDmgMul', label: 'Dano dos projéteis inimigos (%)', type: 'range', min: 0, max: 500, step: 10, def: 100 },
+    { key: 'enemyDmgMul', label: 'Dano dos golpes inimigos (%)', type: 'range', min: 0, max: 500, step: 10, def: 50 },
+    { key: 'projDmgMul', label: 'Dano dos projéteis inimigos (%)', type: 'range', min: 0, max: 500, step: 10, def: 50 },
     { key: 'enemyAggroMul', label: 'Distância de visão (%)', type: 'range', min: 20, max: 300, step: 10, def: 100 },
     { key: 'enemyRespawnMul', label: 'Tempo para renascer (%)', type: 'range', min: 10, max: 500, step: 10, def: 100 },
     { key: 'enemyDropMul', label: 'Chance de soltar itens (%)', type: 'range', min: 0, max: 300, step: 10, def: 100 },
@@ -129,6 +135,7 @@ export const SETTINGS_DEF = [
   ] },
   { group: 'Gráficos', items: [
     { key: 'renderScale', label: 'Escala de resolução', type: 'range', min: 0.3, max: 2, step: 0.05, def: 1 },
+    { key: 'maxPixelRatio', label: 'Densidade máxima de pixels (limite de FPS)', type: 'range', min: 0.5, max: 4, step: 0.25, def: 2 },
     { key: 'shadows', label: 'Sombras (bolhas)', type: 'bool', def: true },
     { key: 'spriteRes', label: 'Resolução dos sprites SVG', type: 'select', def: '128', options: [['64', 'Baixa'], ['128', 'Média'], ['256', 'Alta']] },
     { key: 'showGrid', label: 'Grade no modo construção', type: 'bool', def: true },
@@ -155,13 +162,14 @@ for (const g of SETTINGS_DEF) for (const it of g.items) if (it.type !== 'action'
 export const settings = { ...defaults };
 const listeners = new Set();
 
-const SETTINGS_VERSION = 6;
+const SETTINGS_VERSION = 7;
 export function loadSettings() {
   try {
     const st = JSON.parse(localStorage.getItem(KEY) || '{}');
     if ((st._v || 1) < 2) { delete st.skyColor; delete st.fogFar; }
     if ((st._v || 1) < 3) delete st.lockRange;
     if ((st._v || 1) < 6) delete st.tapTime;
+    if ((st._v || 1) < 7) { delete st.enemyHpMul; delete st.enemyDmgMul; delete st.projDmgMul; } // inimigos mais fortes e menos letais
     if ((st._v || 1) < 5) { delete st.skyColor; delete st.fogFar; delete st.debugCollision; }
     Object.assign(settings, st);
   } catch {}

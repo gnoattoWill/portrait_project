@@ -301,20 +301,23 @@ export class UI {
 
   renderBuildbar() {
     const g = this.game, b = g.build, bar = $('#buildbar');
-    const tools = [['place', '✋ Colocar'], ['erase', '🧽 Apagar'], ['pick', '💧 Conta-gotas'], ['link', '🔗 Ligar portal']];
+    // barra compacta: ferramentas só com ícone (nome no title), pincel e sair na mesma linha
+    const tools = [['place', '✋', 'Colocar'], ['erase', '🧽', 'Apagar'], ['pick', '💧', 'Conta-gotas'], ['link', '🔗', 'Ligar portal']];
     const tb = bar.querySelector('.tools');
     tb.replaceChildren(
-      ...tools.map(([t, l]) => h('button', { class: b.tool === t ? 'on' : '', onclick: () => { b.tool = t; this.renderBuildbar(); } }, l)),
-      h('span', { class: 'muted' }, 'Pincel:'),
-      ...[1, 2, 3, 5].map(s => h('button', { class: b.brush === s ? 'on' : '', onclick: () => { b.brush = s; this.renderBuildbar(); } }, s + '×' + s)),
-      h('button', { class: b.flip ? 'on' : '', onclick: () => { b.flip = !b.flip; this.renderBuildbar(); } }, '↔ Espelhar'),
-      h('button', { onclick: () => this.toggleBuild() }, '✔ Sair'),
+      ...tools.map(([t, i, l]) => h('button', { class: b.tool === t ? 'on' : '', title: l, 'aria-label': l, onclick: () => { b.tool = t; this.renderBuildbar(); } }, i)),
+      h('span', { class: 'sep' }),
+      ...[1, 2, 3, 5].map(s => h('button', { class: b.brush === s ? 'on' : '', title: `Pincel ${s}×${s}`, onclick: () => { b.brush = s; this.renderBuildbar(); } }, String(s))),
+      h('button', { class: b.flip ? 'on' : '', title: 'Espelhar', onclick: () => { b.flip = !b.flip; this.renderBuildbar(); } }, '↔'),
+      h('button', { title: 'Editar tileset', onclick: () => this.openTileset() }, '🎨'),
+      h('button', { class: 'exit', title: 'Sair da construção', onclick: () => this.toggleBuild() }, '✔'),
     );
+    // a aba acompanha o item só quando o item muda (ex.: conta-gotas); tocar numa aba troca de verdade
     const cur = g.view.ts.get(b.entry);
-    if (cur && b.tool === 'place' && BUILD_CATS.includes(cur.cat)) this.buildCat = cur.cat;
+    if (b.entry !== this._lastEntry) { this._lastEntry = b.entry; if (cur && BUILD_CATS.includes(cur.cat)) this.buildCat = cur.cat; }
     const tabs = bar.querySelector('.tabs');
     tabs.replaceChildren(...Object.entries(CAT_LABEL).filter(([c]) => BUILD_CATS.includes(c)).map(([c, l]) => h('button', { class: this.buildCat === c ? 'on' : '', onclick: () => { this.buildCat = c; this.renderBuildbar(); } }, l)),
-      h('button', { onclick: () => this.openTileset() }, '＋ Editar tileset'));
+      );
     const pal = bar.querySelector('.palette');
     const list = g.world.tileset.filter(e => e.cat === this.buildCat && e.id !== 'exitmat' || (this.buildCat === 'portal' && e.id === 'exitmat'));
     pal.replaceChildren(...list.map(e => tileButton(e, g.world.sheets, b.entry === e.id && b.tool === 'place', () => {

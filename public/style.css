@@ -52,11 +52,11 @@ body.touch #chatin { display: none; }
 #zoneline span { font-size: 11px; color: rgba(36,50,58,.55); transform: translateY(-120%); white-space: nowrap; }
 #zoneline span + span { transform: translateY(20%); }
 body:has(#start:not(.hidden)) #zoneline, body.talking #zoneline, body:has(#hud.hidden) #zoneline { display: none; }
-#reticle { position: fixed; left: 0; top: 0; width: 64px; height: 64px; pointer-events: none; z-index: 4; }
-#reticle::before { content: ""; position: absolute; inset: 0; border: 4px solid #d0614a; clip-path: polygon(0 0,30% 0,30% 8%,8% 8%,8% 30%,0 30%, 0 70%,8% 70%,8% 92%,30% 92%,30% 100%,0 100%, 100% 100%,70% 100%,70% 92%,92% 92%,92% 70%,100% 70%, 100% 30%,92% 30%,92% 8%,70% 8%,70% 0,100% 0); animation: lockpulse 0.9s ease-in-out infinite alternate; filter: drop-shadow(0 0 4px #d0614a); }
-#reticle i { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin-left: -11px; transform: translateY(calc(-1 * var(--head, 40px) - 30px)); background: #d0614a; clip-path: polygon(0 0,100% 0,50% 100%); border: none; animation: lockbob 0.6s ease-in-out infinite alternate; filter: drop-shadow(0 2px 0 rgba(36,50,58,.4)); }
+#reticle { position: fixed; left: 0; top: 0; width: 18px; height: 22px; will-change: transform; pointer-events: none; z-index: 4; }
+#reticle::before { display: none; }
+#reticle i { display: block; width: 18px; height: 14px; background: #d0614a; clip-path: polygon(0 0,100% 0,50% 100%); animation: lockbob 0.6s ease-in-out infinite alternate; will-change: transform; }
 @keyframes lockpulse { from { transform: scale(1.12) rotate(0deg); } to { transform: scale(0.94) rotate(8deg); } }
-@keyframes lockbob { to { margin-top: -6px; } }
+@keyframes lockbob { to { transform: translateY(-6px); } }
 @keyframes spin { from { rotate: 0deg; } to { rotate: 360deg; } }
 #talkbox { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(18px, env(safe-area-inset-bottom)); width: min(640px, calc(100vw - 24px)); min-height: 110px; background: rgba(250,247,240,.97); border: 2px solid #2f8a96; border-radius: 26px; padding: 22px 22px 18px; z-index: 8; color: #24323a; font-size: 18px; font-weight: 700; line-height: 1.4; box-shadow: var(--shadow); cursor: pointer; }
 #talkbox .who { position: absolute; top: -16px; left: 22px; background: #2f8a96; color: #fff; padding: 3px 14px; border-radius: 14px; font-size: 15px; font-weight: 900; }
@@ -307,6 +307,18 @@ body:has(#start:not(.hidden)) #invlist { display: none; }
 body.building #invlist, body.building #hint { display: none !important; }
 
 .floater.heal { color: #3f9a4a; -webkit-text-stroke: 1.5px #ffffff; font-size: 22px; }
-#death .dtap { margin-top: 18px; font-weight: 700; padding: 10px 18px; border: 2px solid rgba(255,255,255,.7); border-radius: 12px; animation: dpulse 1.2s ease-in-out infinite alternate; }
+#death .dtap { margin-top: 18px; font-weight: 700; padding: 10px 18px; border: none; animation: dpulse 1.2s ease-in-out infinite alternate; }
 #death.wait { pointer-events: auto; cursor: pointer; }
 @keyframes dpulse { from { opacity: .55; } to { opacity: 1; } }
+
+/* construir: barra compacta no topo */
+#buildbar { top: max(64px, calc(env(safe-area-inset-top) + 58px)) !important; bottom: auto !important; padding: 5px !important; gap: 4px !important; border-radius: 12px !important; }
+#buildbar .row { gap: 4px !important; flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; }
+#buildbar .row::-webkit-scrollbar { display: none; }
+#buildbar .row button { padding: 3px 8px !important; font-size: 13px !important; border-radius: 8px !important; flex: 0 0 auto; min-width: 32px; }
+#buildbar .row .sep { flex: 0 0 6px; }
+#buildbar .row .exit { margin-left: auto; }
+#buildbar .palette { display: flex !important; gap: 4px !important; overflow-x: auto; max-height: none !important; padding: 2px; scrollbar-width: thin; }
+#buildbar .tile { flex: 0 0 auto; width: 54px; padding: 2px; border-radius: 8px; }
+#buildbar .tile img { width: 34px; height: 34px; }
+#buildbar .tile span { font-size: 9px; max-width: 50px; }

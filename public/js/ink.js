@@ -92,10 +92,20 @@ export class InkLayer {
     this.line(pts, { ...opts, closed: true });
   }
 
+  // reaproveita os buffers da GPU (só cresce quando precisa): evita alocar a cada quadro
   end() {
-    this.geo.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    this.geo.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 4));
-    this.geo.setIndex(this.idx);
-    this.geo.computeBoundingSphere();
+    const nv = this.pos.length / 3, ni = this.idx.length;
+    if (!this.cap || nv > this.cap.v || ni > this.cap.i) {
+      const v = Math.max(256, nv * 2), i = Math.max(384, ni * 2);
+      this.cap = { v, i };
+      this.pa = new THREE.BufferAttribute(new Float32Array(v * 3), 3); this.pa.setUsage(THREE.DynamicDrawUsage);
+      this.ca = new THREE.BufferAttribute(new Float32Array(v * 4), 4); this.ca.setUsage(THREE.DynamicDrawUsage);
+      this.ia = new THREE.BufferAttribute(new Uint32Array(i), 1); this.ia.setUsage(THREE.DynamicDrawUsage);
+      this.geo.setAttribute('position', this.pa); this.geo.setAttribute('color', this.ca); this.geo.setIndex(this.ia);
+    }
+    this.pa.array.set(this.pos); this.ca.array.set(this.col); this.ia.array.set(this.idx);
+    this.pa.needsUpdate = this.ca.needsUpdate = this.ia.needsUpdate = true;
+    this.geo.setDrawRange(0, ni);
+    this.mesh.visible = ni > 0;
   }
 }

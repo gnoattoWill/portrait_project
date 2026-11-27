@@ -184,7 +184,8 @@ export class Game extends EventTarget {
 
   resize() {
     const w = innerWidth, h = innerHeight;
-    this.renderer.setPixelRatio(Math.min(2, devicePixelRatio) * settings.renderScale);
+    // limita a densidade total (tela × escala) para não derrubar o FPS em celulares de alta resolução
+    this.renderer.setPixelRatio(Math.min(settings.maxPixelRatio, Math.min(2, devicePixelRatio) * settings.renderScale));
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -460,7 +461,7 @@ export class Game extends EventTarget {
     const inp = this.input;
 
     let move = inp.getMove();
-    if (this.talk) move = { x: 0, y: 0, mag: 0, run: false };
+    if (this.talk || this.dead) move = { x: 0, y: 0, mag: 0 };
     if (this.lockTarget()) move.mag *= settings.lockStrafe / 100;
     this.ctrl.step(this.player, dt, move, this.camYaw, this.view);
     this.updateLock(move);
@@ -468,7 +469,9 @@ export class Game extends EventTarget {
     this.checkPortals();
     this.updateFocus();
     this.combatFrame(dt);
-    if (this.input.enabled) { this.npcs.update(dt); this.projectiles.update(dt); }
+    // hit-stop: congela inimigos e projéteis por um instante quando um golpe acerta
+    const simDt = this.hitStop > 0 ? (this.hitStop -= dt, dt * 0.05) : dt;
+    if (this.input.enabled) { this.npcs.update(simDt); this.projectiles.update(simDt); }
     this.updateBossBar();
     this.pickups.update(dt);
 
@@ -503,7 +506,15 @@ export class Game extends EventTarget {
     const ty = this.camTarget.y + 0.7;
     const lz = this.camTarget.z + this.camFocus.z; // desloca o olhar para o personagem ficar mais acima na tela
     this.camera.position.set(this.camTarget.x, ty + Math.sin(pitch) * dist, lz + Math.cos(pitch) * dist);
-    this.camera.lookAt(this.camTarget.x, ty, lz);
+    // tremor da tela (golpes): deslocamento aleatório que decai
+    let shx = 0, shy = 0;
+    if (this.shakeT > 0) {
+      this.shakeT -= dt;
+      const k = Math.max(0, this.shakeT / this.shakeDur) * this.shakeAmp;
+      shx = (Math.random() * 2 - 1) * k; shy = (Math.random() * 2 - 1) * k;
+      this.camera.position.x += shx; this.camera.position.y += shy;
+    }
+    this.camera.lookAt(this.camTarget.x + shx * 0.5, ty + shy * 0.5, lz);
     curveUniforms.uCurveCenter.value.set(this.camTarget.x, 0, this.camTarget.z);
 
     this.view.update(this.camYaw, dt);
@@ -732,13 +743,9 @@ export class Game extends EventTarget {
     const el = this.reticle ||= document.getElementById('reticle');
     const t = this.lockTarget();
     if (!t || !el) { if (el) el.hidden = true; return; }
-    const c = this.screenOf(t.av.x, t.av.y + t.av.h * 0.5, t.av.z);
-    const top = this.screenOf(t.av.x, t.av.y + t.av.h + 0.15, t.av.z);
-    el.hidden = !c.ok;
-    const size = Math.max(46, Math.abs(c.y - top.y) * 2.2);
-    el.style.width = el.style.height = size + 'px';
-    el.style.setProperty('--head', (c.y - top.y) + 'px');
-    el.style.transform = `translate(${c.x}px, ${c.y}px) translate(-50%, -50%)`;
+    const top = this.screenOf(t.av.x, t.av.y + t.av.h + 0.2, t.av.z);
+    el.hidden = !top.ok;
+    el.style.transform = `translate(${top.x.toFixed(1)}px, ${top.y.toFixed(1)}px) translate(-50%, -100%)`;
   }
 
   usePortal(o) {
@@ -792,10 +799,7 @@ export class Game extends EventTarget {
       ink.poly(f.x, f.z, 0.34, 20, { ...T, color: PINK, alpha: 0.7 });
     }
     const t = this.lockTarget();
-    if (t) {
-      ink.line([[p.x, p.z], [t.av.x, t.av.z]], { ...T, width: 0.03, color: BLOOD, alpha: 0.6 });
-      ink.poly(t.av.x, t.av.z, 0.5, 24, { ...T, width: 0.03, color: BLOOD, alpha: 0.75 });
-    }
+    void t; // mira travada: só a seta acima do alvo (HTML), sem linhas no chão
     // aviso dos ataques inimigos (linha da investida, alcance do golpe, área do chefe)
     if (settings.aiTelegraph) for (const s of this.npcs.list.values()) {
       const tl = s.tele;
@@ -977,9 +981,11 @@ export class Game extends EventTarget {
     let boss = null;
     if (settings.bossBar) for (const s of this.npcs.list.values()) if (s.def.boss && !s.deadUntil && s.combatT > 0) { boss = s; break; }
     if (!boss) { if (!el.hidden) el.hidden = true; return; }
-    el.hidden = false;
-    el.querySelector('b').textContent = boss.def.name + (boss.phase2 ? ' — fúria' : '');
-    el.querySelector('i').style.width = Math.max(0, boss.hp / boss.maxHp * 100) + '%';
+    if (el.hidden) el.hidden = false;
+    // só mexe no DOM quando algo mudou (evita recalcular layout a cada quadro)
+    const name = boss.def.name + (boss.phase2 ? ' — fúria' : ''), w = Math.max(0, boss.hp / boss.maxHp * 100).toFixed(1) + '%';
+    if (name !== this._bossName) { this._bossName = name; (this._bossB ||= el.querySelector('b')).textContent = name; }
+    if (w !== this._bossW) { this._bossW = w; (this._bossI ||= el.querySelector('i')).style.width = w; }
   }
 
   // chance de acerto estilo Morrowind: cai com a stamina
@@ -1043,10 +1049,20 @@ export class Game extends EventTarget {
     this.hp = Math.max(0, this.hp - dmg);
     this.invulnT = settings.invulnTime;
     this.player.flash();
+    if (settings.shakeOnHurt) this.hitFeedback(1.6, false);
     const dx = this.player.x - fx, dz = this.player.z - fz, d = Math.hypot(dx, dz) || 1;
     this.ctrl.vx = dx / d * settings.knockback; this.ctrl.vz = dz / d * settings.knockback;
     this.emit('hp'); this.dirty = true;
     if (this.hp <= 0) this.die();
+  }
+
+  // resposta de impacto: tremor de tela + hit-stop (configurável)
+  hitFeedback(strength = 1, fromPlayer = true) {
+    if (!settings.hitShake) return;
+    const amp = settings.shakeAmount * strength;
+    if (amp > (this.shakeT > 0 ? this.shakeAmp * (this.shakeT / this.shakeDur) : 0)) { this.shakeAmp = amp; this.shakeDur = this.shakeT = settings.shakeDuration; }
+    if (fromPlayer && settings.hitStop > 0) this.hitStop = Math.max(this.hitStop || 0, settings.hitStop * strength);
+    if (navigator.vibrate && settings.hitVibrate) try { navigator.vibrate(fromPlayer ? 15 : 40); } catch {}
   }
 
   continueAfterDeath() { const r = this._deathContinue; this._deathContinue = null; r?.(); }
@@ -1056,11 +1072,15 @@ export class Game extends EventTarget {
   async die() {
     this.dead = true;
     this.setLock(null);
+    this.ctrl.vx = this.ctrl.vz = 0;
+    this.player.fall(true); // cai no lugar onde estava
+    await sleep(500);
     this.emit('death', true);
     await sleep(settings.deathDelay * 1000);
     if (settings.deathTapToContinue) { this.emit('death', 'wait'); await new Promise(res => { this._deathContinue = res; }); }
     if (settings.deathRespawn === 'room' && this.room) await this.enterRoom(this.roomId, this.room.spawn.x, this.room.spawn.z);
     else { const r = this.world.rooms.main; await this.enterRoom('main', r.spawn.x, r.spawn.z); }
+    this.player.fall(false);
     this.emit('death', false);
     this.hp = settings.playerMaxHp; this.stamina = settings.staminaMax; this.dead = false; this.invulnT = 2;
     this.emit('hp');
