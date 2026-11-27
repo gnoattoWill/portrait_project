@@ -7,7 +7,7 @@
 //  objetos: w,h (tamanho em unidades do mundo), solid, flat (deitado no chão),
 //           fw,fd (pegada em tiles: largura x profundidade)
 
-export const TILESET_VERSION = 6;
+export const TILESET_VERSION = 7;
 
 const L = '#24323a'; // traço
 const O = `stroke="${L}" stroke-width="1.8" stroke-linejoin="round"`;
@@ -88,6 +88,13 @@ export const DEFAULT_TILESET = [
     svg: S('0 0 80 54', `<path d="M40 26q-18 -20 -38 -12q16 2 22 16zM40 26q18 -20 38 -12q-16 2 -22 16z" fill="#e8e8e4" ${O}/><path d="M2 14l8 0M78 14l-8 0" stroke="${L}" stroke-width="2.4"/><ellipse cx="40" cy="32" rx="12" ry="10" fill="#f2f2ee" ${O}/><circle cx="36" cy="28" r="1.6" fill="${L}"/><path d="M42 30l12 3l-12 3z" fill="#e0a83a" ${O}/>`) },
   { id: 'bunny', name: 'Tartaruga', cat: 'creature', w: 1.0, h: 0.6,
     svg: S('0 0 72 44', `<ellipse cx="58" cy="26" rx="9" ry="7" fill="#8aa86a" ${O}/><circle cx="61" cy="24" r="1.4" fill="${L}"/><path d="M14 34l-6 8M28 38l-2 6M48 38l4 6" stroke="${L}" stroke-width="3"/><path d="M8 32q2 -26 28 -26q24 0 26 26z" fill="#6a7a4a" ${O}/><path d="M22 14l8 8l12 0l6 -8M30 22l-6 10M42 22l6 10" stroke="#4e5a36" stroke-width="1.6" fill="none"/>`) },
+
+  { id: 'octopus', name: 'Polvo', cat: 'creature', w: 0.95, h: 0.95,
+    svg: S('0 0 64 64', `<path d="M12 44q-6 10 -10 14M20 46q-2 10 -6 16M32 47v16M44 46q2 10 6 16M52 44q6 10 10 14" stroke="#9a5a8a" stroke-width="5" stroke-linecap="round" fill="none"/><path d="M8 34q0 -28 24 -28q24 0 24 28q0 14 -24 14q-24 0 -24 -14z" fill="#b06a9a" ${O}/><circle cx="24" cy="30" r="4.5" fill="#fff" ${O}/><circle cx="40" cy="30" r="4.5" fill="#fff" ${O}/><circle cx="25" cy="31" r="2" fill="${L}"/><circle cx="41" cy="31" r="2" fill="${L}"/><circle cx="20" cy="16" r="2" fill="#d08abc"/><circle cx="44" cy="14" r="3" fill="#d08abc"/>`) },
+  { id: 'kraken', name: 'Polvo Gigante', cat: 'creature', w: 2.4, h: 2.3,
+    svg: S('0 0 96 92', `<path d="M14 64q-10 14 -12 26M26 68q-4 12 -8 22M40 70q-2 12 -4 20M56 70q2 12 4 20M70 68q4 12 8 22M82 64q10 14 12 26" stroke="#6a3a6a" stroke-width="8" stroke-linecap="round" fill="none"/><path d="M8 50q0 -46 40 -46q40 0 40 46q0 22 -40 22q-40 0 -40 -22z" fill="#7e4a80" ${O}/><path d="M30 46l10 -4M66 46l-10 -4" stroke="${L}" stroke-width="3"/><circle cx="34" cy="52" r="6" fill="#ffd27a" ${O}/><circle cx="62" cy="52" r="6" fill="#ffd27a" ${O}/><circle cx="34" cy="53" r="2.4" fill="${L}"/><circle cx="62" cy="53" r="2.4" fill="${L}"/>` + [[26, 20], [48, 12], [70, 22], [60, 32], [36, 30]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.5" fill="#a06aa2"/>`).join('') + `<path d="M30 6l6 8l6 -10l6 10l6 -10l6 10l6 -8l-2 10h-32z" fill="#e0a83a" ${O}/>`) },
+  { id: 'urchin', name: 'Ouriço', cat: 'creature', w: 0.75, h: 0.6,
+    svg: S('0 0 60 48', Array.from({ length: 13 }, (_, i) => { const a = Math.PI + i / 12 * Math.PI; return `<path d="M30 34L${30 + Math.cos(a) * 28} ${34 + Math.sin(a) * 30}" stroke="#2a2440" stroke-width="2.4"/>`; }).join('') + `<ellipse cx="30" cy="36" rx="18" ry="12" fill="#3e3460" ${O}/><circle cx="24" cy="34" r="2" fill="#ffd27a"/><circle cx="36" cy="34" r="2" fill="#ffd27a"/>`) },
 
   // ---------------- PORTAIS (levam a cômodos) ----------------
   { id: 'house_red', name: 'Cabana', cat: 'portal', w: 3.0, h: 3.0, solid: true, fw: 3, fd: 2,

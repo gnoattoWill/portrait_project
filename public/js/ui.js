@@ -5,7 +5,7 @@ import { listSaves, loadGame, deleteSave, downloadJson, pickFile, renameSave } f
 import { drawEntry, svgToDataUrl } from './textures.js';
 import { hashStr } from './renderer.js';
 import { DEFAULT_TILESET } from '/shared/tileset.js';
-import { makeId, clone, normalizeWorld, sanitizeEntry, NPC_BEHAVIORS, ROOM_KINDS } from '/shared/world.js';
+import { makeId, clone, normalizeWorld, sanitizeEntry, NPC_BEHAVIORS, ROOM_KINDS, NPC_AI } from '/shared/world.js';
 import { LOOK_OPTIONS, DEFAULT_LOOK, lookSvg, normalizeLook, randomLook } from './character.js';
 import { ITEMS } from './items.js';
 
@@ -647,61 +647,50 @@ export class UI {
   setRoomName(r) { $('#roomname').textContent = ({ outdoor: '🏝 ', cave: '🪨 ', indoor: '🏠 ' }[r.kind] || '🏠 ') + r.name; }
 
   // ---------- container (baú ou corpo): itens do container à esquerda, seus itens à direita ----------
+  // Container (baú ou corpo): lista do container entra pela esquerda, a sua pela direita.
+  // ↑↓ escolhe o item da lista ativa, ← → troca de lista (deslizar para fora fecha), toque passa o item.
   containerUi(cmd) {
-    const g = this.game, el = $('#contbar');
+    const g = this.game;
+    const both = on => {
+      for (const [key, sel] of [['cont', '#lootwheel'], ['inv', '#invwheel']]) {
+        const P = key === 'inv' ? this.invP : this.contP, el = $(sel);
+        P.open = on;
+        if (on) { el.hidden = false; requestAnimationFrame(() => el.classList.add('open')); }
+        else { el.classList.remove('open', 'active'); setTimeout(() => { if (!P.open) el.hidden = true; }, 220); }
+      }
+      $('#hint').classList.toggle('dim', on);
+      g.input.invOpen = false;
+    };
     if (cmd.open === true) {
-      this.cb.open = true; this.cb.side = g.containerItems().length ? 'cont' : 'inv'; this.cb.idx = 0;
-      el.hidden = false; requestAnimationFrame(() => el.classList.add('open'));
-      $('#hint').classList.add('dim');
-      this.renderContainer();
+      this.cb.open = true; this.cb.side = g.containerItems().length ? 'cont' : 'inv';
+      this.contP.idx = 0; both(true); this.renderContainer();
     } else if (cmd.open === false) {
-      this.cb.open = false; el.classList.remove('open');
-      $('#hint').classList.remove('dim');
-      setTimeout(() => { if (!this.cb.open) el.hidden = true; }, 200);
-    } else if (cmd.step && this.cb.open) {
-      const seq = this.contSeq(), cur = seq.findIndex(s => s.side === this.cb.side && s.idx === this.cb.idx);
-      const n = Math.max(0, Math.min(seq.length - 1, (cur < 0 ? 0 : cur) + cmd.step));
-      if (seq[n]) { this.cb.side = seq[n].side; this.cb.idx = seq[n].idx; }
+      this.cb.open = false; both(false);
+    } else if (cmd.side && this.cb.open) {
+      if (cmd.side === 'left') { if (this.cb.side === 'inv') this.cb.side = 'cont'; else return g.closeContainer(); }
+      else { if (this.cb.side === 'cont') this.cb.side = 'inv'; else return g.closeContainer(); }
       this.renderContainer();
+    } else if (cmd.step && this.cb.open) {
+      const key = this.cb.side, P = key === 'inv' ? this.invP : this.contP;
+      const n = key === 'inv' ? g.inv.slots.length : g.containerItems().length;
+      if (!n) return;
+      const ni = Math.max(0, Math.min(n - 1, P.idx + cmd.step));
+      if (ni !== P.idx) { P.idx = ni; this.renderList(key, cmd.step); this.markActive(); }
     } else if (cmd.tap && this.cb.open) {
-      const { side, idx } = this.cb;
-      const p = side === 'cont' ? g.takeFromContainer(idx) : (g.inv.slots[idx] && g.storeInContainer(g.inv.slots[idx].id));
-      Promise.resolve(p).then(() => {
-        // mantém o cursor do mesmo lado; se acabou, pula para o outro
-        const len = side === 'cont' ? g.containerItems().length : g.inv.slots.length;
-        if (len) this.cb.idx = Math.min(idx, len - 1);
-        else { this.cb.side = side === 'cont' ? 'inv' : 'cont'; this.cb.idx = 0; }
-        this.renderContainer();
-      });
+      const side = this.cb.side;
+      const pr = side === 'cont' ? g.takeFromContainer(this.contP.idx) : (g.inv.slots[this.invP.idx] && g.storeInContainer(g.inv.slots[this.invP.idx].id));
+      Promise.resolve(pr).then(() => this.renderContainer());
     }
   }
 
-  contSeq() {
-    const g = this.game;
-    return [...g.containerItems().map((_, i) => ({ side: 'cont', idx: i })), ...g.inv.slots.map((_, i) => ({ side: 'inv', idx: i }))];
+  renderContainer() {
+    if (!this.cb.open) return;
+    this.renderList('cont'); this.renderList('inv'); this.markActive();
   }
 
-  renderContainer() {
-    const g = this.game, c = g.container, el = $('#contbar');
-    if (!c) return;
-    const left = g.containerItems(), right = g.inv.slots;
-    const { side } = this.cb;
-    const list = side === 'cont' ? left : right;
-    if (!list.length) { const o = side === 'cont' ? right : left; if (o.length) { this.cb.side = side === 'cont' ? 'inv' : 'cont'; this.cb.idx = 0; } }
-    else this.cb.idx = Math.min(this.cb.idx, list.length - 1);
-    const slot = (it, i, sd) => {
-      const def = ITEMS[it.id] || { name: it.id, svg: '<svg xmlns="http://www.w3.org/2000/svg"/>' };
-      const on = this.cb.side === sd && this.cb.idx === i;
-      return h('div', { class: 'cslot' + (on ? ' on' : '') }, h('img', { src: svgToDataUrl(def.svg), alt: def.name }), it.n > 1 ? h('b', {}, it.n) : null);
-    };
-    const title = c.kind === 'chest' ? 'Baú' : (c.ref.def?.name || 'Corpo');
-    const leftEl = h('div', { class: 'cside left' }, h('div', { class: 'ctitle' }, title), h('div', { class: 'crow' }, left.length ? left.map((it, i) => slot(it, i, 'cont')) : h('span', { class: 'cempty' }, 'vazio')));
-    const rightEl = h('div', { class: 'cside right' }, h('div', { class: 'ctitle' }, 'Seus itens'), h('div', { class: 'crow' }, right.length ? right.map((it, i) => slot(it, i, 'inv')) : h('span', { class: 'cempty' }, 'vazio')));
-    const curList = this.cb.side === 'cont' ? left : right, cur = curList[this.cb.idx];
-    const def = cur && (ITEMS[cur.id] || { name: cur.id });
-    const info = h('div', { class: 'cinfo' }, cur ? [h('b', {}, def.name + (cur.n > 1 ? ` ×${cur.n}` : '')), h('small', {}, this.cb.side === 'cont' ? 'toque: pegar →' : `toque: ← guardar no ${c.kind === 'chest' ? 'baú' : 'corpo'}`)] : h('small', {}, 'nada aqui'), h('small', { class: 'chelp' }, '← → escolher · ↓ sair'));
-    el.replaceChildren(h('div', { class: 'cbar' }, leftEl, h('div', { class: 'cdiv' }, '⇄'), rightEl), info);
-    el.querySelector('.cslot.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  markActive() {
+    $('#lootwheel').classList.toggle('active', this.cb.open && this.cb.side === 'cont');
+    $('#invwheel').classList.toggle('active', this.cb.open && this.cb.side === 'inv');
   }
 
   renderList(key, dir = 0) {
@@ -717,21 +706,22 @@ export class UI {
       const it = ITEMS[sl.id] || { name: sl.id, svg: '<svg xmlns="http://www.w3.org/2000/svg"/>' };
       const eq = isInv && (g.inv.weapon === sl.id || g.inv.hat === sl.id);
       let act;
-      if (!isInv) act = 'pegar';
+      if (!isInv) act = 'pegar →';
+      else if (this.cb.open) act = '← guardar';
       else act = it.kind === 'food' ? 'comer' : it.kind === 'weapon' ? (eq ? 'guardar' : 'empunhar') : it.kind === 'hat' ? (eq ? 'tirar' : 'vestir') : 'examinar';
       return h('div', { class: 'wrow ' + cls + (eq ? ' eq' : '') },
         h('img', { src: svgToDataUrl(it.svg), alt: '' }),
-        h('div', { class: 'wtxt' }, h('b', {}, it.name + (sl.n > 1 ? ` ×${sl.n}` : '')), cls === 'cur' && act ? h('small', {}, `toque: ${act}` + (isInv ? (chest ? ' · ← guardar' : ' · ← largar') : '')) : null));
+        h('div', { class: 'wtxt' }, h('b', {}, it.name + (sl.n > 1 ? ` ×${sl.n}` : '')), cls === 'cur' && act ? h('small', {}, `toque: ${act}` + (isInv && !this.cb.open ? ' · ← largar' : '')) : null));
     };
-    if (!slots.length) list.replaceChildren(h('div', { class: 'wrow cur' }, h('div', { class: 'wtxt' }, h('b', {}, isInv ? 'Inventário vazio' : 'Vazio'), h('small', {}, 'deslize → para fechar'))));
+    if (!slots.length) list.replaceChildren(h('div', { class: 'wrow cur' }, h('div', { class: 'wtxt' }, h('b', {}, isInv ? 'Inventário vazio' : 'Vazio'))));
     else list.replaceChildren(row(P.idx - 1, 'prev'), row(P.idx, 'cur'), row(P.idx + 1, 'next'));
     list.classList.remove('up', 'down');
     if (dir) { void list.offsetWidth; list.classList.add(dir > 0 ? 'down' : 'up'); }
     const c = g.container;
     root.querySelector('.pos').textContent = (isInv ? 'Inventário' : c?.kind === 'chest' ? 'Baú' : `Saque: ${c?.ref?.def?.name || ''}`) + (slots.length ? ` · ${P.idx + 1}/${slots.length}` : '');
-    root.querySelector('.help').textContent = isInv
-      ? (this.contP.open ? '↑↓ deste lado · ← ' + (chest ? 'guarda' : 'larga') + ' · → fecha' : '↑↓ · toque usa · ← larga · → fecha')
-      : '↑↓ deste lado · toque pega · → fecha';
+    root.querySelector('.help').textContent = this.cb.open
+      ? (isInv ? '↑↓ escolhe · ← vai ao container · → fecha' : '↑↓ escolhe · → vai aos seus itens · ← fecha')
+      : '↑↓ · toque usa · ← larga · → fecha';
   }
 
   // ---------- vida ----------
@@ -833,6 +823,8 @@ export class UI {
     this.openModal('🧑 NPCs', content, [
       ['＋ Morador', () => add({ name: 'Morador', sprite: 'person', look: randomLook(), behavior: 'wander', radius: 3, dialog: ['Olá!'] }), 'primary'],
       ['＋ Boneco de treino', () => add({ name: 'Boneco de treino', sprite: 'dummy', behavior: 'idle', speed: 0, dummy: true, attackable: true, hostile: false, hp: 30, damage: 0, drop: '', respawn: 3, dialog: [] }), 'primary'],
+      ['＋ Atirador', () => add({ name: 'Polvo', sprite: 'octopus', behavior: 'wander', hostile: true, attackable: true, ai: 'ranged', hp: 4, damage: 1, aggro: 8, drop: 'arrow', speed: 1.2 }), 'primary'],
+      ['＋ Chefe', () => add({ name: 'Polvo Gigante', sprite: 'kraken', behavior: 'idle', hostile: true, attackable: true, ai: 'boss', boss: true, hp: 45, damage: 2, aggro: 9, reach: 2.4, windup: 0.8, fireRate: 2.2, drop: 'sword_iron', dropChance: 1, respawn: 180, speed: 1.3 }), 'primary'],
       ['＋ Inimigo', () => add({ name: 'Caranguejo', sprite: 'slime', behavior: 'wander', hostile: true, attackable: true, hp: 3, damage: 1, drop: 'shell', speed: 1.5 }), 'primary'],
       ['Fechar', () => this.closeModal()],
     ]);
@@ -871,7 +863,11 @@ export class UI {
       h('div', { class: 'split' }, field('Posição X', num('x', 0.5, 0, 1e4)), field('Posição Z', num('z', 0.5, 0, 1e4)),
         h('button', { class: 'btn', style: 'align-self:end', onclick: () => { d.x = +g.player.x.toFixed(2); d.z = +g.player.z.toFixed(2); this.toast('Posição definida onde você está.'); } }, '📍 Aqui')),
       h('h3', {}, 'Combate'),
-      h('div', { class: 'split' }, chk('hostile', 'Hostil (persegue e ataca)'), chk('attackable', 'Pode ser atacado')),
+      h('div', { class: 'split' }, chk('hostile', 'Hostil (persegue e ataca)'), chk('attackable', 'Pode ser atacado'), chk('boss', 'Chefe')),
+      h('div', { class: 'split' },
+        field('Estilo de combate (IA)', h('select', { onchange: e => { d.ai = e.target.value; } }, NPC_AI.map(([v, l]) => h('option', { value: v, selected: d.ai === v }, l)))),
+        field('Alcance do golpe', num('reach', 0.1, 0.3, 4)), field('Aviso antes do golpe (s)', num('windup', 0.05, 0.05, 3))),
+      h('div', { class: 'split' }, field('Velocidade do projétil', num('projSpeed', 0.5, 1, 30)), field('Dano do projétil', num('projDamage', 0.5, 0, 99)), field('Intervalo de ataque (s)', num('fireRate', 0.1, 0.2, 20))),
       h('div', { class: 'split' }, field('Vida', num('hp', 1, 1, 999)), field('Dano', num('damage', 0.5, 0, 99)), field('Visão (aggro)', num('aggro', 0.5, 0, 50))),
       h('div', { class: 'split' },
         field('Item que solta', h('select', { onchange: e => { d.drop = e.target.value; } }, h('option', { value: '' }, '(nada)'), Object.entries(ITEMS).map(([id, it]) => h('option', { value: id, selected: d.drop === id }, it.name)))),
@@ -891,13 +887,13 @@ export class UI {
   }
 
   // ---------- configurações ----------
-  openSettings() {
-    const content = h('div', {});
-    for (const grp of SETTINGS_DEF) {
-      content.append(h('h3', {}, grp.group));
-      for (const it of grp.items) content.append(this.settingField(it));
-    }
-    this.openModal('Configurações', content, [
+  // configurações divididas em abas (uma por tema)
+  openSettings(tab) {
+    this.settingsTab = tab ?? this.settingsTab ?? 0;
+    const tabs = h('div', { class: 'stabs' }, SETTINGS_DEF.map((grp, i) => h('button', { class: 'btn' + (i === this.settingsTab ? ' on' : ''), onclick: () => this.openSettings(i) }, grp.group)));
+    const grp = SETTINGS_DEF[this.settingsTab] || SETTINGS_DEF[0];
+    const body = h('div', { class: 'sbody' }, grp.items.map(it => this.settingField(it)));
+    this.openModal('Configurações', h('div', {}, tabs, body), [
       ['⬇ Exportar', () => this.exportJson('configuracoes.json', exportSettings())],
       ['⬆ Importar', async () => { try { const f = await pickFile('.json'); importSettings(f.data); this.openSettings(); } catch {} }],
       ['↺ Padrões', async () => { if (await this.confirm('Restaurar todas as configurações?')) { resetSettings(); this.openSettings(); } }, 'danger'],

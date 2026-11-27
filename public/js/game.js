@@ -7,7 +7,7 @@ import { Input } from './input.js';
 import { Net } from './net.js';
 import { settings, onSettings, setSetting } from './settings.js';
 import { saveGame } from './storage.js';
-import { NpcManager, Pickups } from './npc.js';
+import { NpcManager, Pickups, Projectiles } from './npc.js';
 import { InkLayer } from './ink.js';
 import { Inventory, ITEMS, weaponSvg } from './items.js';
 import { loadLook, saveLook, normalizeLook } from './character.js';
@@ -53,6 +53,7 @@ export class Game extends EventTarget {
     this.stats = {};
     this.npcs = new NpcManager(this);
     this.pickups = new Pickups(this);
+    this.projectiles = new Projectiles(this);
     this.objHitCd = new Map();
     this.ink = new InkLayer(this.scene);
     this.debugInk = new InkLayer(this.scene);
@@ -130,6 +131,7 @@ export class Game extends EventTarget {
     const r = this.view.room;
     this.npcs.setRoom(r);
     this.setLock(null); if (this.talk) this.endTalk();
+    this.projectiles?.clear();
     this.closeContainer();
     this.player.x = clamp(x, 0.3, r.w - 0.3); this.player.z = clamp(z, 0.3, r.h - 0.3);
     this.ctrl.vx = this.ctrl.vz = 0;
@@ -348,7 +350,7 @@ export class Game extends EventTarget {
     inp.on('panelSwipe', a => this.emit('panel', { swipe: a.dir }));
     inp.on('contStep', d => this.emit('container', { step: d }));
     inp.on('contTap', () => this.emit('container', { tap: true }));
-    inp.on('contClose', () => this.closeContainer());
+    inp.on('contSide', d => this.emit('container', { side: d }));
     inp.on('swipeV', d => { if (ok() && !this.talk) this.swipeV(d); });
     // construção
     const paint = (e, click) => {
@@ -467,7 +469,8 @@ export class Game extends EventTarget {
     this.updateFocus();
     this.checkContainerRange();
     this.combatFrame(dt);
-    if (this.input.enabled) this.npcs.update(dt);
+    if (this.input.enabled) { this.npcs.update(dt); this.projectiles.update(dt); }
+    this.updateBossBar();
     this.pickups.update(dt);
 
     // remotos com interpolação
@@ -805,6 +808,16 @@ export class Game extends EventTarget {
       ink.line([[p.x, p.z], [t.av.x, t.av.z]], { ...T, width: 0.03, color: BLOOD, alpha: 0.6 });
       ink.poly(t.av.x, t.av.z, 0.5, 24, { ...T, width: 0.03, color: BLOOD, alpha: 0.75 });
     }
+    // aviso dos ataques inimigos (linha da investida, alcance do golpe, área do chefe)
+    if (settings.aiTelegraph) for (const s of this.npcs.list.values()) {
+      const tl = s.tele;
+      if (!tl || s.deadUntil) continue;
+      const a = 0.35 + 0.5 * tl.prog, dx = Math.sin(tl.dir), dz = Math.cos(tl.dir);
+      if (tl.slam) ink.poly(tl.x, tl.z, tl.reach * Math.min(1, 0.3 + tl.prog), 28, { ...T, width: 0.05, color: BLOOD, alpha: a });
+      else if (tl.type === 'charger') ink.line([[tl.x, tl.z], [tl.x + dx * 4.2, tl.z + dz * 4.2]], { ...T, width: 0.06, color: BLOOD, alpha: a, dash: 0.3 });
+      else if (tl.type === 'ranged' || tl.type === 'boss') ink.line([[tl.x, tl.z], [tl.x + dx * 3, tl.z + dz * 3]], { ...T, width: 0.03, color: BLOOD, alpha: a * 0.8, dash: 0.18 });
+      else ink.sector(tl.x, tl.z, tl.dir, 1.2, tl.reach + 0.3, { ...T, width: 0.04, color: BLOOD, alpha: a });
+    }
     if (settings.showAttackArc && p.attackT > 0) ink.sector(p.x, p.z, p.rot, settings.attackArc * Math.PI / 180, settings.attackRange + 0.3, { width: 0.025, outline: false, jitter: 0, color: BONE, alpha: 0.6 });
     ink.end();
   }
@@ -936,12 +949,12 @@ export class Game extends EventTarget {
     const list = this.containerItems().map(i => ({ ...i }));
     const it = list[idx];
     if (!it) return;
-    this.inv.add(it.id, 1);
-    if (--it.n <= 0) list.splice(idx, 1);
+    this.inv.add(it.id, it.n); // pega a pilha inteira
+    list.splice(idx, 1);
     if (c.kind === 'chest') await this.doOps([{ type: 'updateObj', room: this.roomId, id: c.ref.id, patch: { items: list } }]);
     else { c.ref.loot.length = 0; c.ref.loot.push(...list); }
     this.dirty = true;
-    this.toast(`+1 ${ITEMS[it.id]?.name || it.id}`);
+    this.toast(`+${it.n} ${ITEMS[it.id]?.name || it.id}`);
     this.updateWeapon();
     this.emit('inventory');
   }
@@ -949,10 +962,11 @@ export class Game extends EventTarget {
   async storeInContainer(id) {
     const c = this.container;
     if (!c) return;
-    if (!this.inv.remove(id, 1)) return;
+    const n = this.inv.count(id);
+    if (!n || !this.inv.remove(id, n)) return; // guarda a pilha inteira
     const list = this.containerItems().map(i => ({ ...i }));
     const ex = list.find(i => i.id === id);
-    if (ex) ex.n++; else list.push({ id, n: 1 });
+    if (ex) ex.n += n; else list.push({ id, n });
     if (c.kind === 'chest') await this.doOps([{ type: 'updateObj', room: this.roomId, id: c.ref.id, patch: { items: list } }]);
     else { c.ref.loot.length = 0; c.ref.loot.push(...list); }
     if (ITEMS[id]?.kind === 'hat') this.setLook(this.look);
@@ -985,6 +999,7 @@ export class Game extends EventTarget {
   }
 
   updateWeapon() {
+    if (this.player) this.player.weaponRanged = !!ITEMS[this.inv.weapon]?.ranged;
     this.player?.setWeapon(this.inv.weapon ? weaponSvg(this.inv.weapon) : null);
   }
 
@@ -1016,6 +1031,30 @@ export class Game extends EventTarget {
     this.emit('talk', null);
   }
 
+  // arco: gasta uma flecha, a chance de acerto é decidida no impacto
+  shootArrow(rot, w) {
+    const p = this.player;
+    if (!this.inv.remove('arrow', 1)) { this.toast('Sem flechas.'); this.atkCd = 0.4; return; }
+    p.attack(rot, 0.01);
+    const chance = this.hitChance();
+    this.stamina = Math.max(0, this.stamina - settings.staminaCost * 0.6);
+    this.staminaWait = settings.staminaDelay;
+    this.atkCd = Math.max(settings.attackCooldown, 0.45);
+    this.projectiles.fire({ x: p.x, z: p.z, dir: rot, speed: 13, dmg: settings.attackDamage + (w.damage || 0), owner: 'player', kind: 'arrow', chance });
+    this.emit('stamina'); this.emit('inventory'); this.dirty = true;
+  }
+
+  updateBossBar() {
+    const el = this.bossEl ||= document.getElementById('bossbar');
+    if (!el) return;
+    let boss = null;
+    if (settings.bossBar) for (const s of this.npcs.list.values()) if (s.def.boss && !s.deadUntil && s.combatT > 0) { boss = s; break; }
+    if (!boss) { if (!el.hidden) el.hidden = true; return; }
+    el.hidden = false;
+    el.querySelector('b').textContent = boss.def.name + (boss.phase2 ? ' — fúria' : '');
+    el.querySelector('i').style.width = Math.max(0, boss.hp / boss.maxHp * 100) + '%';
+  }
+
   // chance de acerto estilo Morrowind: cai com a stamina
   hitChance() {
     const weapon = this.inv.weapon ? ITEMS[this.inv.weapon] : null;
@@ -1029,6 +1068,8 @@ export class Game extends EventTarget {
     const p = this.player;
     const rot = dirRot ?? p.rot;
     const arc = settings.attackArc * Math.PI / 180;
+    const weaponDef = this.inv.weapon ? ITEMS[this.inv.weapon] : null;
+    if (weaponDef?.ranged) return this.shootArrow(rot, weaponDef);
     p.attack(rot, arc);
     // avanço curto na direção do golpe
     this.ctrl.vx += Math.sin(rot) * settings.lunge;
@@ -1059,6 +1100,7 @@ export class Game extends EventTarget {
 
   damagePlayer(dmg, fx, fz) {
     if (this.invulnT > 0 || this.dead || dmg <= 0) return;
+    if (settings.godMode) { this.floatText(this.player.x, this.player.z, 'invencível', 'miss', 1.4); this.invulnT = 0.3; return; }
     this.hp = Math.max(0, this.hp - dmg);
     this.invulnT = settings.invulnTime;
     this.player.flash();

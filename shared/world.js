@@ -40,6 +40,8 @@ export function createRoom({ id = makeId('r'), name = 'Cômodo', w = 10, h = 8, 
 
 // ---------- NPCs ----------
 export const NPC_BEHAVIORS = [['idle', 'Parado'], ['wander', 'Passear'], ['follow', 'Seguir jogador']];
+// estilo de combate dos hostis (inspirado em action RPGs)
+export const NPC_AI = [['melee', 'Corpo a corpo (avisa e avança)'], ['charger', 'Investida em linha'], ['ranged', 'Atirador (mantém distância)'], ['boss', 'Chefe (fases, área e projéteis)']];
 export function sanitizeNpc(n) {
   if (!n || !n.id) return null;
   const num = (v, d, a, b) => { v = Number(v); return Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d; };
@@ -50,6 +52,10 @@ export function sanitizeNpc(n) {
     behavior: NPC_BEHAVIORS.some(b => b[0] === n.behavior) ? n.behavior : 'wander',
     speed: num(n.speed, 1.4, 0, 12), radius: num(n.radius, 3, 0, 50),
     dummy: !!n.dummy, stress: !!n.stress,
+    ai: NPC_AI.some(a => a[0] === n.ai) ? n.ai : 'melee',
+    boss: !!n.boss || n.ai === 'boss',
+    reach: num(n.reach, 0.9, 0.3, 4), windup: num(n.windup, 0.45, 0.05, 3),
+    projSpeed: num(n.projSpeed, 6, 1, 30), projDamage: num(n.projDamage, 1, 0, 99), fireRate: num(n.fireRate, 1.8, 0.2, 20),
     hostile: !!n.hostile, attackable: n.attackable === undefined ? !!n.hostile : !!n.attackable,
     hp: num(n.hp, 3, 1, 999), damage: num(n.damage, 1, 0, 99), aggro: num(n.aggro, 5, 0, 50),
     drop: typeof n.drop === 'string' ? n.drop.slice(0, 32) : '', dropChance: num(n.dropChance, 0.7, 0, 1),
@@ -393,10 +399,10 @@ export function createDefaultWorld(seed = 1234, W = 56, H = 56) {
   if (home) {
     const hp = (t, x, z) => { const o = { id: makeId('o'), t, x, z }; if (canPlace(home, o, ts)) home.objects[o.id] = o; };
     hp('bed', 1, 1); hp('plant', 8, 0); hp('table', 4, 3); hp('chair', 6, 3);
-    const c = { id: makeId('o'), t: 'chest', x: 6, z: 0, items: [{ id: 'straw_hat', n: 1 }, { id: 'fruit', n: 2 }] };
+    const c = { id: makeId('o'), t: 'chest', x: 6, z: 0, items: [{ id: 'bow', n: 1 }, { id: 'arrow', n: 15 }, { id: 'straw_hat', n: 1 }, { id: 'fruit', n: 2 }] };
     if (canPlace(home, c, ts)) home.objects[c.id] = c;
   }
-  place('chest', 41, 30, { items: [{ id: 'shell', n: 2 }, { id: 'fruit', n: 1 }] });
+  place('chest', 41, 30, { items: [{ id: 'arrow', n: 10 }, { id: 'shell', n: 2 }, { id: 'fruit', n: 1 }] });
 
   // caverna: entrada -> salão -> câmara da escada -> nível 2
   const rockRoom = { floor: 'rock', wall: 'cavewall', kind: 'cave' };
@@ -417,10 +423,8 @@ export function createDefaultWorld(seed = 1234, W = 56, H = 56) {
     const ch = { id: makeId('o'), t: 'chest', x: 13, z: 1, items: [{ id: 'fruit', n: 3 }, { id: 'shell', n: 4 }] };
     if (canPlace(deep, ch, ts)) deep.objects[ch.id] = ch;
     for (const [x, z] of [[3, 3], [11, 5], [6, 7]]) { const r = { id: makeId('o'), t: 'rock', x, z }; if (canPlace(deep, r, ts)) deep.objects[r.id] = r; }
-    for (const [x, z] of [[4.5, 5.5], [10.5, 3.5]]) {
-      const n = sanitizeNpc({ id: makeId('n'), name: 'Caranguejo da caverna', sprite: 'slime', x, z, behavior: 'wander', radius: 2, speed: 1.4, hostile: true, attackable: true, hp: 4, damage: 1, drop: 'shell', dropChance: 0.8, respawn: 40 });
-      deep.npcs[n.id] = n;
-    }
+    const boss = sanitizeNpc({ id: makeId('n'), name: 'Polvo Gigante', sprite: 'kraken', x: 8, z: 4.5, behavior: 'idle', radius: 3, speed: 1.3, hostile: true, attackable: true, ai: 'boss', boss: true, hp: 45, damage: 2, aggro: 9, reach: 2.4, windup: 0.8, projSpeed: 6, projDamage: 1, fireRate: 2.2, drop: 'sword_iron', dropChance: 1, respawn: 180 });
+    deep.npcs[boss.id] = boss;
     for (const [x, z] of [[2, 1], [9, 6]]) { const r = { id: makeId('o'), t: 'rock', x, z }; if (canPlace(cave, r, ts)) cave.objects[r.id] = r; }
   }
   place('sign', 25, 30); place('lamp', 20, 36); place('chair', 22, 37); place('lamp', 34, 38); place('chair', 36, 39);
@@ -451,10 +455,15 @@ export function createDefaultWorld(seed = 1234, W = 56, H = 56) {
   npc(main, { name: 'Boneco de treino', sprite: 'dummy', x: 32.5, z: 27.5, behavior: 'idle', speed: 0, dummy: true, attackable: true, hostile: false, hp: 30, damage: 0, drop: '', respawn: 3, dialog: [] });
   npc(main, { name: 'Boneco móvel', sprite: 'dummy', x: 34.5, z: 33.5, behavior: 'wander', radius: 3, speed: 0.9, dummy: true, attackable: true, hostile: false, hp: 30, damage: 0, drop: '', respawn: 4, dialog: [] });
   npc(main, { name: 'Tartaruga', sprite: 'bunny', x: 40.5, z: 44.5, behavior: 'wander', radius: 4, speed: 0.6, dialog: ['...'] });
-  for (const [x, z] of [[8, 14], [46, 12], [9, 44], [47, 42]])
-    npc(main, { name: 'Caranguejo', sprite: 'slime', x: x + 0.5, z: z + 0.5, behavior: 'wander', radius: 3, speed: 1.5, hostile: true, attackable: true, hp: 3, damage: 1, drop: 'shell', dropChance: 0.7, respawn: 25 });
-  npc(main, { name: 'Caranguejo-rei', sprite: 'slime_blue', x: 46.5, z: 46.5, behavior: 'wander', radius: 2, speed: 1.1, hostile: true, attackable: true, hp: 12, damage: 2, drop: 'sword_iron', dropChance: 1, respawn: 120, aggro: 6 });
-  npc(main, { name: 'Gaivota', sprite: 'bat', x: 12.5, z: 8.5, behavior: 'wander', radius: 5, speed: 2.4, hostile: true, attackable: true, hp: 2, damage: 1, drop: 'shell', dropChance: 0.5, respawn: 30 });
+  const foe = n => npc(main, { behavior: 'wander', hostile: true, attackable: true, ...n });
+  foe({ name: 'Caranguejo', sprite: 'slime', x: 8.5, z: 14.5, radius: 3, speed: 1.5, ai: 'melee', hp: 3, damage: 1, drop: 'shell', dropChance: 0.7, respawn: 25 });
+  foe({ name: 'Caranguejo', sprite: 'slime', x: 9.5, z: 44.5, radius: 3, speed: 1.5, ai: 'melee', hp: 3, damage: 1, drop: 'arrow', dropChance: 0.6, respawn: 25 });
+  foe({ name: 'Siri-corredor', sprite: 'slime', x: 46.5, z: 12.5, radius: 3, speed: 1.8, ai: 'charger', hp: 3, damage: 1, windup: 0.6, drop: 'shell', dropChance: 0.6, respawn: 30 });
+  foe({ name: 'Siri-corredor', sprite: 'slime', x: 47.5, z: 42.5, radius: 3, speed: 1.8, ai: 'charger', hp: 3, damage: 1, windup: 0.6, drop: 'arrow', dropChance: 0.6, respawn: 30 });
+  foe({ name: 'Polvo', sprite: 'octopus', x: 44.5, z: 26.5, radius: 2, speed: 1.2, ai: 'ranged', hp: 4, damage: 1, aggro: 8, projSpeed: 6, projDamage: 1, fireRate: 2, drop: 'arrow', dropChance: 0.8, respawn: 35 });
+  foe({ name: 'Polvo', sprite: 'octopus', x: 10.5, z: 28.5, radius: 2, speed: 1.2, ai: 'ranged', hp: 4, damage: 1, aggro: 8, projSpeed: 6, projDamage: 1, fireRate: 2, drop: 'fruit', dropChance: 0.6, respawn: 35 });
+  foe({ name: 'Ouriço', sprite: 'urchin', x: 20.5, z: 46.5, behavior: 'idle', radius: 0, speed: 0, ai: 'ranged', hp: 2, damage: 1, aggro: 6, projSpeed: 5, fireRate: 2.6, drop: 'shell', dropChance: 0.5, respawn: 30 });
+  foe({ name: 'Gaivota', sprite: 'bat', x: 12.5, z: 8.5, radius: 5, speed: 2.4, ai: 'melee', hp: 2, damage: 1, windup: 0.3, drop: 'shell', dropChance: 0.5, respawn: 30 });
   const shopRoom = Object.values(world.rooms).find(r => r.name === 'Quiosque');
   if (shopRoom) npc(shopRoom, { name: 'Dona Rosa', x: 5.5, z: 2.5, behavior: 'idle', look: { skin: '#e0b48e', hair: 'tied', hairColor: '#8a8a88', shirt: 'tee', shirtColor: '#f2ede2', pantsColor: '#3f8fa0', hat: 'straw' },
     dialog: ['Bem-vinda ao quiosque.', 'Água de coco geladinha... quando o gerador funcionar.', 'Volte mais tarde.'] });

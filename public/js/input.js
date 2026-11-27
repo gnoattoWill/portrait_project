@@ -86,6 +86,12 @@ export class Input {
       this.joy.x = dx; this.joy.y = dy;
       this.knob.style.transform = `translate(${dx * R * 0.6}px, ${dy * R * 0.6}px)`;
     } else if (p.zone === 'act' && this.buildMode) this.fire('buildMove', e);
+    else if (p.zone === 'act' && this.contOpen) {
+      // container: deslizar ↑↓ percorre a lista ativa
+      const STEP = 46;
+      while (e.clientY - p.lastY > STEP) { p.lastY += STEP; p.stepped = true; this.fire('contStep', 1); }
+      while (e.clientY - p.lastY < -STEP) { p.lastY -= STEP; p.stepped = true; this.fire('contStep', -1); }
+    }
     else if (p.zone === 'act' && this.invOpen && !this.contOpen) {
       // deslizar para cima/baixo percorre a lista do inventário
       const STEP = 46;
@@ -110,10 +116,10 @@ export class Input {
     const dx = e.clientX - p.x0, dy = e.clientY - p.y0;
     const horiz = Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.3;
     if (this.contOpen) {
-      // container aberto: ← → escolhe o item ativo, toque troca de lado, ↓ sai
-      if (horiz) this.fire('contStep', dx < 0 ? -1 : 1);
-      else if (dy > 50 && Math.abs(dy) > Math.abs(dx) * 1.3) this.fire('contClose');
+      // container aberto: ↑↓ escolhe o item, ← → troca de lista (para fora fecha), toque passa o item
+      if (horiz) this.fire('contSide', dx < 0 ? 'left' : 'right');
       else if (p.moved < 30) this.fire('contTap');
+      else if (!p.stepped && Math.abs(dy) > 25) this.fire('contStep', dy > 0 ? 1 : -1);
       return;
     }
     if (this.invOpen) {

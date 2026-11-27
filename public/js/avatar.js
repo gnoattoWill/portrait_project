@@ -217,7 +217,7 @@ export class Avatar {
       const t = 1 - (1 - t0) * (1 - t0); // ease-out: arranque rápido, final suave
       this.swingProgress = t;
       rz += Math.sin(t0 * Math.PI) * 0.25 * (side < 0 ? 1 : -1);
-      swing = (t - 0.5) * this.swingArc; // varre o arco do ataque
+      swing = this.weaponRanged ? 0 : (t - 0.5) * this.swingArc; // varre o arco do ataque (arco não varre)
     }
     // ângulo da arma suavizado (no golpe acompanha rápido o arco)
     const target = (this.attackT > 0 ? this.swingBase : Math.atan2(dx, dz)) - swing;
@@ -269,7 +269,9 @@ export class Avatar {
     const sq = this.kind === 'creature' && moving ? 1 + Math.sin(this.walkT * Math.PI * 2) * 0.1 : 1 + bob * 0.6;
     this.sprite.scale.set(sx * this.w * (this.kind === 'creature' ? 2 - sq : 1), this.h * sq, 1);
     this.sprite.rotation.z = rz;
-    if (this.flashT > 0) { this.flashT -= dt; this.mat.color.setRGB(1, 0.35, 0.35); } else this.mat.color.setRGB(1, 1, 1);
+    if (this.flashT > 0) { this.flashT -= dt; this.mat.color.setRGB(1, 0.35, 0.35); }
+    else if (this.windup > 0) { const k = 0.5 + 0.5 * Math.sin(performance.now() / 50); this.mat.color.setRGB(1, 0.75 + 0.25 * k, 0.45 + 0.3 * k); this.sprite.scale.y *= 1 + 0.06 * k; }
+    else if (!this.corpse) this.mat.color.setRGB(1, 1, 1);
     this.faceMat.color.copy(this.mat.color); this.handMat.color.copy(this.mat.color);
     this.slash.visible = false;
     this.updateTrail(dt);
@@ -312,7 +314,7 @@ export class Avatar {
   // com brilho rosa largo + núcleo claro, alargando no meio e com brilho residual
   updateTrail(dt) {
     const tr = this.trail;
-    if (!this.weaponKey || !this.weapon.visible) { tr.mesh.visible = false; tr.fade = 0; return; }
+    if (!this.weaponKey || !this.weapon.visible || this.weaponRanged) { tr.mesh.visible = false; tr.fade = 0; return; }
     if (this.attackT > 0) { tr.fade = 1; tr.prog = this.swingProgress; }
     else if (tr.fade > 0) tr.fade = Math.max(0, tr.fade - dt / 0.16);
     if (tr.fade <= 0) { tr.mesh.visible = false; return; }

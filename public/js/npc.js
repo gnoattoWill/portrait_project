@@ -5,6 +5,7 @@ import { curved } from './curve.js';
 import { svgCanvas, canvasTexture } from './textures.js';
 import { ITEMS } from './items.js';
 import { settings } from './settings.js';
+import { sanitizeNpc, makeId } from '/shared/world.js';
 
 const NPC_R = 0.3;
 
@@ -28,8 +29,9 @@ export class NpcManager {
     const entry = def.sprite !== 'person' ? g.view.ts.get(def.sprite) : null;
     const av = new Avatar(g.scene, { name: def.name, look: def.look, labels: g.labels, sprite: entry, sheets: g.world.sheets });
     av.x = def.x; av.z = def.z;
-    const st = { def, av, hp: def.hp, atkCd: 0, wait: Math.random() * 2, target: null, talk: 0, kx: 0, kz: 0, vx: 0, vz: 0 };
-    if (def.attackable) av.setHp(def.hp, def.hp);
+    const maxHp = Math.max(1, Math.round(def.hp * (def.boss ? settings.bossHpMul / 100 : 1)));
+    const st = { def, av, maxHp, hp: maxHp, ai: { state: 'idle', t: 0 }, atkCd: 0, wait: Math.random() * 2, target: null, talk: 0, kx: 0, kz: 0, vx: 0, vz: 0 };
+    if (def.attackable) av.setHp(maxHp, maxHp);
     const dead = this.dead.get(g.roomId + ':' + def.id);
     if (dead && dead.until > performance.now()) {
       st.deadUntil = dead.until; st.loot = dead.loot;
@@ -89,15 +91,25 @@ export class NpcManager {
       if (d > 0.35 && (ox * dx + oz * dz) / d < Math.cos(arc)) continue;
       n++;
       if (Math.random() > chance) { g.floatText(s.av.x, s.av.z, 'Errou!', 'miss', s.av.h); continue; }
-      s.hp -= dmg;
-      g.floatText(s.av.x, s.av.z, '-' + dmg, 'dmg', s.av.h);
-      s.av.flash(); s.av.setHp(s.hp, s.def.hp);
-      s.combatT = 5;
-      if (!s.def.dummy && s.def.speed > 0) { const k = settings.knockback / Math.max(d, 0.3); s.kx = ox * k; s.kz = oz * k; }
-      s.wait = 0.4;
-      if (s.hp <= 0) this.kill(s);
+      this.damageNpc(s, dmg, px, pz);
     }
     return n;
+  }
+
+  damageNpc(s, dmg, fromX, fromZ) {
+    const g = this.game;
+    if (s.deadUntil) return;
+    s.hp -= dmg;
+    g.floatText(s.av.x, s.av.z, '-' + dmg, 'dmg', s.av.h);
+    s.av.flash(); s.av.setHp(s.hp, s.maxHp);
+    s.combatT = 5;
+    const ox = s.av.x - fromX, oz = s.av.z - fromZ, d = Math.hypot(ox, oz) || 1;
+    // chefes e golpes em andamento não são empurrados (armadura de ataque)
+    const armored = s.def.boss || s.ai.state === 'attack' || s.ai.state === 'charge';
+    if (!s.def.dummy && s.def.speed > 0 && !armored) { const k = settings.knockback / Math.max(d, 0.3); s.kx = ox / d * k; s.kz = oz / d * k; }
+    s.wait = 0.4;
+    if (s.def.hostile && s.ai.state === 'idle') { s.ai.state = 'chase'; s.ai.t = 0; } // reage a quem bateu
+    if (s.hp <= 0) this.kill(s);
   }
 
   // o corpo fica no chão com o saque até o NPC renascer
@@ -111,7 +123,8 @@ export class NpcManager {
       if (Math.random() < 0.25) s.loot.push({ id: 'fruit', n: 1 });
     } else s.loot = null; // boneco não tem saque
     s.av.setCorpse(true);
-    s.kx = s.kz = 0;
+    s.kx = s.kz = 0; s.tele = null;
+    if (s.def.temp) { s.loot = null; s.removeAt = performance.now() + 3000; }
     this.dead.set(g.roomId + ':' + s.def.id, { until: respawn, loot: s.loot, x: s.av.x, z: s.av.z });
     g.stats.kills = (g.stats.kills || 0) + 1;
     g.toast(`${s.def.name} derrotado!`);
@@ -121,33 +134,29 @@ export class NpcManager {
     const g = this.game, p = g.player, now = performance.now();
     for (const s of this.list.values()) {
       const { def, av } = s;
+      if (s.removeAt && now > s.removeAt) { s.av.dispose(); this.list.delete(s.def.id); continue; }
       if (s.deadUntil) {
-        if (now < s.deadUntil) continue;
+        if (now < s.deadUntil || s.def.temp) continue;
         s.deadUntil = 0; s.loot = null; this.dead.delete(g.roomId + ':' + def.id);
         if (g.container?.ref === s) g.closeContainer();
         av.setCorpse(false);
-        s.hp = def.hp; av.x = def.x; av.z = def.z; av.setHp(def.hp, def.attackable ? def.hp : null);
+        s.hp = s.maxHp; s.ai = { state: 'idle', t: 0 }; s.phase2 = false; av.x = def.x; av.z = def.z; av.setHp(s.maxHp, def.attackable ? s.maxHp : null);
         av.setVisible(true);
       }
       const toP = Math.hypot(p.x - av.x, p.z - av.z);
       // barra de vida só em combate e de perto (sendo atacado, atacando ou na mira)
       s.combatT = Math.max(0, (s.combatT || 0) - dt);
       if (def.hostile && !g.dead && toP < def.aggro) s.combatT = Math.max(s.combatT, 1.5);
-      av.showHp(def.attackable && toP < 7 && (s.combatT > 0 || g.lock === s));
+      av.showHp(def.attackable && toP < 7 && (s.combatT > 0 || g.lock === s) && !(def.boss && settings.bossBar));
       av.nameOn = settings.showNames && toP < settings.nameDistance;
       let tx = null, tz = null, speed = def.speed;
       s.wait -= dt; s.atkCd -= dt;
       const homeD = Math.hypot(av.x - def.x, av.z - def.z);
       const leash = def.radius + def.aggro + 4;
-      if (def.hostile && !g.dead && toP < def.aggro && homeD < leash) {
-        tx = p.x; tz = p.z; speed = def.speed * 1.35;
-        if (toP < 0.75 && s.atkCd <= 0) {
-          s.atkCd = 1.0; av.attack(Math.atan2(p.x - av.x, p.z - av.z));
-          if (Math.random() * 100 < settings.npcHitChance) g.damagePlayer(def.damage, av.x, av.z);
-          else g.floatText(p.x, p.z, 'Desviou!', 'miss', p.h);
-        }
-        if (toP < 0.6) tx = null;
-      } else if (def.behavior === 'follow' && toP < 10 && toP > 1.6) {
+      let direct = null;
+      const fight = def.hostile ? this.hostileAI(s, dt, toP, homeD, leash) : null;
+      if (fight) { ({ tx, tz } = fight); speed = fight.speed ?? speed; direct = fight.direct || null; }
+      else if (def.behavior === 'follow' && toP < 10 && toP > 1.6) {
         tx = p.x; tz = p.z;
       } else if (def.behavior === 'wander' || (def.hostile && homeD > def.radius + 0.5) || (def.behavior === 'idle' && def.speed > 0 && toP > 3)) {
         // NPCs "parados" também dão uma voltinha de vez em quando (raio curto, pausas longas)
@@ -165,7 +174,7 @@ export class NpcManager {
         let d = Math.atan2(p.x - av.x, p.z - av.z) - av.rot; d = Math.atan2(Math.sin(d), Math.cos(d));
         av.rot += d * Math.min(1, dt * 5);
       }
-      if (s.wait > 0 && !(def.hostile && toP < def.aggro)) tx = null;
+      if (s.wait > 0 && !fight) tx = null;
       let wx = 0, wz = 0;
       if (tx != null) {
         const dx = tx - av.x, dz = tz - av.z, m = Math.hypot(dx, dz) || 1;
@@ -174,18 +183,173 @@ export class NpcManager {
         av.rot += d * Math.min(1, dt * 8);
       }
       const k = 1 - Math.exp(-8 * dt);
-      s.vx += (wx - s.vx) * k; s.vz += (wz - s.vz) * k;
+      if (direct) { s.vx = direct.vx; s.vz = direct.vz; }
+      else { s.vx += (wx - s.vx) * k; s.vz += (wz - s.vz) * k; }
+      // separação: inimigos não se empilham
+      if (def.hostile) for (const o of this.list.values()) {
+        if (o === s || o.deadUntil || !o.def.hostile) continue;
+        const dx = av.x - o.av.x, dz = av.z - o.av.z, d = Math.hypot(dx, dz);
+        if (d > 0.01 && d < 0.75) { s.vx += dx / d * (0.75 - d) * 6; s.vz += dz / d * (0.75 - d) * 6; }
+      }
       const ox = av.x, oz = av.z;
       av.x += (s.vx + s.kx) * dt; av.z += (s.vz + s.kz) * dt;
       s.kx *= Math.exp(-10 * dt); s.kz *= Math.exp(-10 * dt);
-      resolve(av, NPC_R, this.view);
+      const bx = av.x, bz = av.z;
+      resolve(av, NPC_R * (def.boss ? 2.2 : 1), this.view);
+      if (s.ai.state === 'charge' && Math.hypot(av.x - bx, av.z - bz) > 0.02) { s.ai.state = 'recover'; s.ai.t = settings.aiRecover * 2; g.floatText(av.x, av.z, 'tonto!', 'miss', av.h); } // bateu na parede
       // não atravessa o jogador
       const pd = Math.hypot(av.x - p.x, av.z - p.z), minD = NPC_R + settings.playerRadius;
       if (pd < minD && pd > 1e-4) { av.x = p.x + (av.x - p.x) / pd * minD; av.z = p.z + (av.z - p.z) / pd * minD; }
       if (tx != null && Math.hypot(av.x - ox, av.z - oz) < speed * dt * 0.2 && s.target) { s.target = null; s.wait = 0.5; }
       av.speed = Math.hypot(av.x - ox, av.z - oz) / Math.max(dt, 1e-3);
+      av.windup = s.ai.state === 'windup' ? s.ai.t : 0;
       av.update(dt, g.camYaw, (x, z) => this.view.heightAt(x, z));
     }
+  }
+
+  // ---------- IA de combate (estilo action RPG) ----------
+  // Estados: idle → alert (!) → chase → windup (aviso) → attack/charge/disparo → recover (vulnerável) → chase.
+  // Também: return (volta pra casa se o jogador some), flee (foge com pouca vida).
+  hostileAI(s, dt, toP, homeD, leash) {
+    const g = this.game, p = g.player, { def, av } = s, A = s.ai;
+    const sp = def.speed * settings.aiSpeed / 100;
+    const ang = Math.atan2(p.x - av.x, p.z - av.z);
+    const face = (a, k = 10) => { let d = a - av.rot; d = Math.atan2(Math.sin(d), Math.cos(d)); av.rot += d * Math.min(1, dt * k); };
+    const winT = def.windup * settings.aiWindup / 100;
+    const cdBase = (def.ai === 'ranged' || def.ai === 'boss' ? def.fireRate : 1.1) / settings.aiAggro;
+    A.t -= dt; s.atkCd -= 0;
+    s.tele = null;
+    const seen = !g.dead && toP < def.aggro;
+    if (def.boss && s.hp <= s.maxHp * settings.bossPhase2 / 100 && !s.phase2) { s.phase2 = true; g.toast(`${def.name} ficou furioso!`); g.floatText(av.x, av.z, 'FÚRIA!', 'dmg', av.h); }
+    const spBoss = s.phase2 ? 1.35 : 1;
+    switch (A.state) {
+      case 'idle': case 'return':
+        if (seen && homeD < leash) { A.state = 'alert'; A.t = settings.aiReaction; g.floatText(av.x, av.z, '!', 'alert', av.h); s.combatT = 3; return { tx: null, speed: 0 }; }
+        if (A.state === 'return') { if (homeD < 0.6) A.state = 'idle'; return { tx: def.x, tz: def.z, speed: sp }; }
+        return null; // patrulha normal (passear/parado)
+      case 'alert':
+        face(ang);
+        if (A.t <= 0) { A.state = 'chase'; s.atkCd = 0.3; }
+        return { tx: null, speed: 0 };
+      case 'flee':
+        if (A.t <= 0 || toP > def.aggro) { A.state = 'chase'; }
+        return { tx: av.x - (p.x - av.x), tz: av.z - (p.z - av.z), speed: sp * 1.3 };
+      case 'windup': {
+        // parado avisando o golpe (dá tempo de esquivar)
+        if (def.ai !== 'charger') face(ang, 4);
+        A.dir = def.ai === 'charger' ? A.dir : av.rot;
+        s.tele = { type: def.ai, dir: A.dir, x: av.x, z: av.z, prog: 1 - Math.max(0, A.t) / Math.max(0.05, A.winT), reach: def.reach, slam: A.move === 'slam' };
+        if (A.t > 0) return { tx: null, speed: 0, direct: { vx: 0, vz: 0 } };
+        return this.release(s, toP, ang, sp);
+      }
+      case 'attack': {
+        // avanço curto do golpe corpo a corpo
+        if (!A.hit && toP < def.reach * 0.85 + settings.playerRadius) { A.hit = true; this.strike(s); }
+        if (A.t <= 0) { A.state = 'recover'; A.t = settings.aiRecover; }
+        return { direct: { vx: Math.sin(A.dir) * sp * 4.5, vz: Math.cos(A.dir) * sp * 4.5 } };
+      }
+      case 'charge': {
+        if (!A.hit && toP < 0.75) { A.hit = true; this.strike(s, 1.5); }
+        if (A.t <= 0) { A.state = 'recover'; A.t = settings.aiRecover * 1.5; }
+        return { direct: { vx: Math.sin(A.dir) * sp * 5, vz: Math.cos(A.dir) * sp * 5 } };
+      }
+      case 'recover':
+        if (A.t <= 0) { A.state = 'chase'; s.atkCd = cdBase * (0.6 + Math.random() * 0.8); }
+        return { tx: null, speed: 0, direct: { vx: s.vx * 0.85, vz: s.vz * 0.85 } };
+      case 'chase': default: {
+        if (!seen && toP > def.aggro * 1.5 || homeD > leash) { A.state = 'return'; return { tx: def.x, tz: def.z, speed: sp }; }
+        if (settings.aiFlee && !def.boss && !def.dummy && s.maxHp > 2 && s.hp <= s.maxHp * 0.25 && !A.fled && def.speed > 0) { A.fled = true; A.state = 'flee'; A.t = 2; g.floatText(av.x, av.z, '!!', 'alert', av.h); }
+        face(ang);
+        const ready = s.atkCd <= 0;
+        const startWindup = (move, mult = 1) => { A.state = 'windup'; A.move = move; A.t = A.winT = winT * mult / (def.boss ? spBoss : 1); A.dir = ang; A.hit = false; return { tx: null, speed: 0 }; };
+        if (def.ai === 'boss') {
+          if (settings.bossSummon && s.phase2) { A.summonT = (A.summonT ?? 4) - dt; if (A.summonT <= 0) { A.summonT = 12; this.summon(s); } }
+          if (ready && toP < def.reach + 0.4) return startWindup('slam', 1);
+          if (ready && toP < def.aggro + 2) return startWindup(s.phase2 && Math.random() < 0.5 ? 'burst' : 'spread', 0.8);
+          return { tx: p.x, tz: p.z, speed: toP > def.reach ? sp * spBoss : 0 };
+        }
+        if (def.ai === 'ranged') {
+          if (ready && toP < def.aggro + 1) return startWindup('shot', 1);
+          // mantém distância: recua se perto, aproxima se longe, circula no meio
+          if (def.speed <= 0) return { tx: null, speed: 0 };
+          if (toP < 3) return { tx: av.x - (p.x - av.x), tz: av.z - (p.z - av.z), speed: sp };
+          if (toP > 6.5) return { tx: p.x, tz: p.z, speed: sp };
+          return this.strafe(s, ang, sp * 0.7);
+        }
+        if (def.ai === 'charger') {
+          if (ready && toP > 1.6 && toP < 7) return startWindup('charge', 1.4);
+          if (toP < 2.5) return { tx: av.x - (p.x - av.x), tz: av.z - (p.z - av.z), speed: sp }; // abre espaço para investir
+          return toP > 5 ? { tx: p.x, tz: p.z, speed: sp } : this.strafe(s, ang, sp * 0.8);
+        }
+        // corpo a corpo
+        if (ready && toP < def.reach + 0.5) return startWindup('melee', 1);
+        if (!ready && toP < 2.6 && settings.aiStrafe) return this.strafe(s, ang, sp * 0.8);
+        return { tx: p.x, tz: p.z, speed: sp * 1.2 };
+      }
+    }
+  }
+
+  strafe(s, ang, speed) {
+    if (!settings.aiStrafe) return { tx: null, speed: 0 };
+    const A = s.ai;
+    A.strafeT = (A.strafeT ?? 0) - 1 / 60;
+    if (A.strafeT <= 0) { A.strafeT = 1 + Math.random() * 1.5; A.strafeDir = Math.random() < 0.5 ? -1 : 1; }
+    const a = ang + Math.PI / 2 * A.strafeDir;
+    return { tx: s.av.x + Math.sin(a), tz: s.av.z + Math.cos(a), speed };
+  }
+
+  // fim do aviso: executa o golpe
+  release(s, toP, ang, sp) {
+    const g = this.game, { def, av } = s, A = s.ai;
+    const rec = () => { A.state = 'recover'; A.t = settings.aiRecover; return { tx: null, speed: 0 }; };
+    av.attack(A.dir);
+    switch (A.move) {
+      case 'melee': A.state = 'attack'; A.t = 0.18; return { direct: { vx: 0, vz: 0 } };
+      case 'charge': A.state = 'charge'; A.t = 0.75; return { direct: { vx: 0, vz: 0 } };
+      case 'shot': {
+        // mira com leve antecipação do movimento do jogador
+        const pv = g.ctrl, lead = toP / (def.projSpeed * settings.projSpeedMul / 100);
+        const tx = g.player.x + pv.vx * lead * 0.5, tz = g.player.z + pv.vz * lead * 0.5;
+        g.projectiles.fire({ x: av.x, z: av.z, dir: Math.atan2(tx - av.x, tz - av.z), speed: def.projSpeed, dmg: def.projDamage, owner: 'enemy', kind: def.sprite === 'urchin' ? 'spike' : 'ink', from: s });
+        return rec();
+      }
+      case 'spread': case 'burst': {
+        const n = A.move === 'burst' ? 14 : 5, spread = A.move === 'burst' ? Math.PI * 2 : 0.9;
+        for (let i = 0; i < n; i++) {
+          const a = A.move === 'burst' ? i / n * Math.PI * 2 : ang - spread / 2 + spread * i / (n - 1);
+          g.projectiles.fire({ x: av.x, z: av.z, dir: a, speed: def.projSpeed * (A.move === 'burst' ? 0.8 : 1), dmg: def.projDamage, owner: 'enemy', kind: 'ink', from: s });
+        }
+        A.t = settings.aiRecover * 0.8; A.state = 'recover';
+        return { tx: null, speed: 0 };
+      }
+      case 'slam': {
+        if (toP < def.reach + settings.playerRadius) this.strike(s, 1);
+        g.floatText(av.x, av.z, 'POW', 'alert', 0.3);
+        A.state = 'recover'; A.t = settings.aiRecover * 1.6;
+        return { tx: null, speed: 0 };
+      }
+    }
+    return rec();
+  }
+
+  strike(s, mult = 1) {
+    const g = this.game, p = g.player;
+    if (Math.random() * 100 < settings.npcHitChance) g.damagePlayer(Math.round(s.def.damage * mult), s.av.x, s.av.z);
+    else g.floatText(p.x, p.z, 'Desviou!', 'miss', p.h);
+  }
+
+  // chefe invoca ajudantes temporários (não são salvos no mundo)
+  summon(boss) {
+    const alive = [...this.list.values()].filter(o => o.def.temp && !o.deadUntil).length;
+    if (alive >= 4) return;
+    for (let i = 0; i < 2; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const def = sanitizeNpc({ id: 'tmp' + makeId('n'), name: 'Filhote', sprite: 'octopus', x: boss.av.x + Math.cos(a) * 1.5, z: boss.av.z + Math.sin(a) * 1.5, behavior: 'wander', radius: 3, speed: 1.6, hostile: true, attackable: true, ai: 'melee', hp: 2, damage: 1, respawn: 0, aggro: 10 });
+      def.temp = true;
+      const st = this.spawn(def);
+      st.ai = { state: 'chase', t: 0 };
+    }
+    this.game.floatText(boss.av.x, boss.av.z, 'Invocou filhotes!', 'alert', boss.av.h);
   }
 
   updateLabels(camera, w, h) { for (const s of this.list.values()) if (!s.deadUntil) s.av.updateLabel(camera, w, h); }
@@ -233,6 +397,67 @@ export class Pickups {
       it.mesh.position.set(it.x, g.view.heightAt(it.x, it.z) + Math.abs(Math.sin(it.t * 3)) * 0.12, it.z);
       it.mesh.rotation.y = g.camYaw;
       void p; // só é pego ao interagir (veja take)
+    }
+  }
+}
+
+// ---------- projéteis (inimigos e flechas do jogador) ----------
+const PROJ_SVG = {
+  ink: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="11" fill="#5a2a6a" stroke="#24323a" stroke-width="2.5"/><circle cx="12" cy="12" r="3" fill="#b06a9a"/></svg>',
+  spike: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path d="M16 2l5 14l-5 14l-5 -14z" fill="#3e3460" stroke="#24323a" stroke-width="2"/></svg>',
+  arrow: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 64"><path d="M8 58V10" stroke="#8a6a48" stroke-width="3"/><path d="M8 2l5 10h-10z" fill="#9aa4ac" stroke="#24323a" stroke-width="1.4"/><path d="M8 58l-5 4M8 58l5 4M8 52l-5 4M8 52l5 4" stroke="#d0614a" stroke-width="2.4"/></svg>',
+};
+const projMats = {};
+function projMaterial(kind) {
+  if (projMats[kind]) return projMats[kind];
+  const m = curved(new THREE.MeshBasicMaterial({ alphaTest: 0.5, side: THREE.DoubleSide }));
+  svgCanvas(PROJ_SVG[kind], kind === 'arrow' ? 32 : 64, kind === 'arrow' ? 128 : 64).then(c => { m.map = canvasTexture(c); m.needsUpdate = true; });
+  return (projMats[kind] = m);
+}
+const projGeo = { ball: new THREE.PlaneGeometry(0.34, 0.34), arrow: new THREE.PlaneGeometry(0.16, 0.62) };
+
+export class Projectiles {
+  constructor(game) { this.game = game; this.list = []; }
+  clear() { for (const p of this.list) this.game.scene.remove(p.mesh); this.list = []; }
+
+  fire({ x, z, dir, speed, dmg, owner, kind, from = null, chance = 1 }) {
+    const g = this.game;
+    const sp = speed * (owner === 'enemy' ? settings.projSpeedMul / 100 : 1);
+    const mesh = new THREE.Mesh(kind === 'arrow' ? projGeo.arrow : projGeo.ball, projMaterial(kind));
+    mesh.frustumCulled = false;
+    g.scene.add(mesh);
+    const p = { x: x + Math.sin(dir) * 0.35, z: z + Math.cos(dir) * 0.35, vx: Math.sin(dir) * sp, vz: Math.cos(dir) * sp, dir, dmg, owner, kind, from, chance, life: 3, mesh, spin: 0 };
+    this.list.push(p);
+    return p;
+  }
+
+  update(dt) {
+    const g = this.game, pl = g.player;
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const p = this.list[i];
+      p.x += p.vx * dt; p.z += p.vz * dt; p.life -= dt;
+      let dead = p.life <= 0;
+      // paredes/objetos sólidos (água não bloqueia projéteis)
+      const cx = Math.floor(p.x), cz = Math.floor(p.z), ge = g.view.groundAt(cx, cz);
+      if (!ge) dead = true;
+      else { const oid = g.view.occ.get(cx + ',' + cz), o = oid && g.room.objects[oid], oe = o && g.view.ts.get(o.t); if (oe?.solid) dead = true; }
+      if (!dead && p.owner === 'enemy' && !g.dead && Math.hypot(p.x - pl.x, p.z - pl.z) < settings.playerRadius + 0.18) {
+        g.damagePlayer(p.dmg, p.x - p.vx, p.z - p.vz); dead = true;
+      }
+      if (!dead && p.owner === 'player') for (const s of g.npcs.list.values()) {
+        if (s.deadUntil || !s.def.attackable) continue;
+        if (Math.hypot(p.x - s.av.x, p.z - s.av.z) < 0.3 + 0.18 * (s.def.boss ? 2.5 : 1)) {
+          if (Math.random() > p.chance) g.floatText(s.av.x, s.av.z, 'Errou!', 'miss', s.av.h);
+          else g.npcs.damageNpc(s, p.dmg, p.x - p.vx, p.z - p.vz);
+          dead = true; break;
+        }
+      }
+      if (dead) { g.scene.remove(p.mesh); this.list.splice(i, 1); continue; }
+      p.mesh.position.set(p.x, 0.55, p.z);
+      // flecha aponta na direção do voo (mesma conta da espada); bolas giram
+      const dx = Math.sin(p.dir), dz = Math.cos(p.dir);
+      p.spin += dt * 8;
+      p.mesh.rotation.set(0, g.camYaw, p.kind === 'arrow' ? Math.atan2(-dx, -dz * 0.5) : p.spin);
     }
   }
 }

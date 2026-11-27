@@ -30,7 +30,7 @@ A tela é dividida em duas áreas (a altura é ajustável em ⚙️ → Controle
 | 2/3 de cima | tocar em qualquer lugar com um inimigo destacado | travar a mira (estilo Zelda/Souls); travado, tocar destrava e deslizar ↑/↓ troca de alvo |
 | 2/3 de cima | tocar em NPC, objeto ou porta **próximos** | interage (linha rosa mostra o alvo; tocar em qualquer lugar usa o alvo destacado) |
 | 2/3 de cima | deslizar ← | abre o inventário (vem da direita); ↑/↓ percorre, toque usa/equipa, ← de novo guarda no baú (ou larga no chão), → fecha |
-| baú / corpo | tocar para interagir | abre o container: itens dele à esquerda, os seus à direita; ← → escolhe o item ativo, toque passa para o outro lado, ↓ sai |
+| baú / corpo | tocar para interagir | abre o container: lista dele à esquerda, a sua à direita; ↑/↓ escolhe o item, ←/→ troca de lista (para fora fecha), toque passa a pilha para o outro lado |
 | conversa | tocar em qualquer lugar | próxima fala (a câmera dá zoom) |
 
 No teclado: WASD/setas andam, F/Espaço atacam, Q/Tab travam/alternam a mira, E interage, I abre itens, G liga as marcas de colisão, B construção.
@@ -54,6 +54,8 @@ A câmera é fixa. Portas só abrem tocando nelas.
 - **Personagem** (👤): pele, cabelo, olhos, boca, roupa, calça, chapéu e acessório, tudo em SVG.
 - **NPCs** (🧑): moradores e criaturas que ficam parados, passeiam ou seguem o jogador, com diálogo.
   Editor por cômodo: aparência, movimento, velocidade, hostil/atacável, vida, dano, visão, item que solta e tempo para renascer.
+- **IA de action RPG**: inimigos percebem ("!"), avisam o golpe no chão, avançam, investem ou atiram, ficam vulneráveis depois, andam em círculos, não se empilham e fogem com pouca vida. Chefe (Polvo Gigante, no nível 2 da caverna) com golpe em área, leque de tinta, fúria com rajada circular e invocação de filhotes. Tudo ajustável em ⚙️ → IA dos inimigos.
+- **Arco e flechas**: arma à distância (Cabana tem um no baú); cada tiro gasta uma flecha.
 - **Tipos de cômodo**: área externa, interior e caverna, cada um com seu grupo em ⚙️ (curvatura, câmera, fundo/escuridão, luz).
 - **Teste de desempenho** (⚙️): cria 50 NPCs, 300 objetos ou 30 inimigos, mede o FPS por 5 s e limpa tudo depois.
 - **Caverna**: entrada no mapa → salão → câmara com escada → nível 2 (baú e inimigos).

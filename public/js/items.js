@@ -10,6 +10,9 @@ export const ITEMS = {
     svg: s('<rect x="6" y="16" width="36" height="16" rx="3" fill="#9a7650" stroke="#24323a" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 16v16M24 16v16M34 16v16" stroke="#7a5a3a" stroke-width="1.4"/>') },
   sword_wood: { name: 'Facão', kind: 'weapon', damage: 1, acc: 0.05, blade: '#c8ccd0', edge: '#8a9098', hilt: '#6e5238', desc: 'Dano +1. Bom para abrir cocos.', svg: '' },
   sword_iron: { name: 'Arpão', kind: 'weapon', damage: 3, acc: 0, blade: '#9aa4ac', edge: '#5e6a74', hilt: '#3f8fa0', desc: 'Dano +3. Ficou com o caranguejo-rei.', svg: '' },
+  bow: { name: 'Arco', kind: 'weapon', ranged: true, damage: 2, acc: 0.05, desc: 'Atira flechas (precisa de flechas no inventário).', svg: '' },
+  arrow: { name: 'Flecha', kind: 'ammo', desc: 'Munição para o arco.',
+    svg: s('<path d="M8 40l30 -30" stroke="#8a6a48" stroke-width="3"/><path d="M38 10l-10 2l8 8z" fill="#9aa4ac" stroke="#24323a" stroke-width="1.8" stroke-linejoin="round"/><path d="M8 40l-2 -8M8 40l8 2M12 36l-3 -7M12 36l7 2" stroke="#d0614a" stroke-width="2.4"/>') },
   straw_hat: { name: 'Chapéu de palha', kind: 'hat', hat: 'straw', desc: 'Equipe para usar o chapéu.',
     svg: s('<ellipse cx="24" cy="30" rx="22" ry="6" fill="#d8c08a" stroke="#24323a" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 30q0 -18 12 -18q12 0 12 18z" fill="#e2cc98" stroke="#24323a" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 27h24" stroke="#8a6a48" stroke-width="3"/>') },
 };
@@ -52,6 +55,9 @@ export class Inventory {
 export function weaponSvg(id) {
   const it = ITEMS[id];
   if (!it || it.kind !== 'weapon') return null;
+  if (it.ranged) return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 96">
+<path d="M10 4q24 44 0 88" fill="none" stroke="#24323a" stroke-width="6" stroke-linecap="round"/><path d="M10 4q24 44 0 88" fill="none" stroke="#9a7650" stroke-width="3.5" stroke-linecap="round"/>
+<path d="M10 6v84" stroke="#e8e2d4" stroke-width="1.4"/><rect x="13" y="42" width="7" height="12" rx="2" fill="#6e5238" stroke="#24323a" stroke-width="1.6"/></svg>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 96">
 <path d="M12 62v-50q0 -8 6 -10q6 4 6 14v46z" fill="${it.blade}" stroke="#24323a" stroke-width="2" stroke-linejoin="round"/>
 <path d="M18 8v52" stroke="${it.edge}" stroke-width="1.8"/>
@@ -60,4 +66,4 @@ export function weaponSvg(id) {
 }
 
 // ícones das armas = o próprio sprite da arma
-for (const id of ['sword_wood', 'sword_iron']) ITEMS[id].svg = weaponSvg(id);
+for (const id of ['sword_wood', 'sword_iron', 'bow']) ITEMS[id].svg = weaponSvg(id);
