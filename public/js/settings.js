@@ -34,6 +34,15 @@ export const SETTINGS_DEF = [
     { key: 'knockback', label: 'Empurrão (knockback)', type: 'range', min: 0, max: 15, step: 0.5, def: 5 },
     { key: 'invulnTime', label: 'Invencibilidade após dano', type: 'range', min: 0, max: 3, step: 0.1, def: 0.9, unit: 's' },
   ] },
+  { group: 'Inimigos', items: [
+    { key: 'enemyHpMul', label: 'Vida dos inimigos (%)', type: 'range', min: 10, max: 500, step: 10, def: 100 },
+    { key: 'bossHpMul', label: 'Vida dos chefes (%)', type: 'range', min: 25, max: 400, step: 25, def: 100 },
+    { key: 'enemyDmgMul', label: 'Dano dos golpes inimigos (%)', type: 'range', min: 0, max: 500, step: 10, def: 100 },
+    { key: 'projDmgMul', label: 'Dano dos projéteis inimigos (%)', type: 'range', min: 0, max: 500, step: 10, def: 100 },
+    { key: 'enemyAggroMul', label: 'Distância de visão (%)', type: 'range', min: 20, max: 300, step: 10, def: 100 },
+    { key: 'enemyRespawnMul', label: 'Tempo para renascer (%)', type: 'range', min: 10, max: 500, step: 10, def: 100 },
+    { key: 'enemyDropMul', label: 'Chance de soltar itens (%)', type: 'range', min: 0, max: 300, step: 10, def: 100 },
+  ] },
   { group: 'IA dos inimigos', items: [
     { key: 'aiAggro', label: 'Agressividade (frequência de ataques)', type: 'range', min: 0.3, max: 3, step: 0.1, def: 1 },
     { key: 'aiReaction', label: 'Tempo de reação ao perceber o jogador', type: 'range', min: 0, max: 2, step: 0.05, def: 0.45, unit: 's' },
@@ -44,7 +53,6 @@ export const SETTINGS_DEF = [
     { key: 'aiFlee', label: 'Inimigos fracos fogem com pouca vida', type: 'bool', def: true },
     { key: 'aiTelegraph', label: 'Mostrar aviso do ataque no chão', type: 'bool', def: true },
     { key: 'projSpeedMul', label: 'Velocidade dos projéteis (%)', type: 'range', min: 30, max: 250, step: 5, def: 100 },
-    { key: 'bossHpMul', label: 'Vida dos chefes (%)', type: 'range', min: 25, max: 400, step: 25, def: 100 },
     { key: 'bossPhase2', label: 'Chefe muda de fase com (%) de vida', type: 'range', min: 10, max: 90, step: 5, def: 50 },
     { key: 'bossSummon', label: 'Chefe invoca ajudantes', type: 'bool', def: true },
     { key: 'bossBar', label: 'Barra de vida do chefe no topo', type: 'bool', def: true },
@@ -66,6 +74,13 @@ export const SETTINGS_DEF = [
     { key: 'caveFog', label: 'Distância da escuridão', type: 'range', min: 6, max: 60, step: 1, def: 16 },
     { key: 'caveBg', label: 'Cor da escuridão', type: 'color', def: '#0c0a08' },
     { key: 'caveLight', label: 'Luz nas cavernas (%)', type: 'range', min: 10, max: 150, step: 5, def: 55 },
+  ] },
+  { group: 'Sala de testes', items: [
+    { key: 'goTestRoom', label: 'Ir para a sala de testes', type: 'action', action: 'testRoom' },
+    { key: 'resetTestRoom', label: 'Recriar a sala de testes', type: 'action', action: 'resetTestRoom' },
+    { key: 'testBg', label: 'Cor do fundo', type: 'color', def: '#eeeeea' },
+    { key: 'curveTest', label: 'Curvatura na sala de testes (%)', type: 'range', min: 0, max: 150, step: 5, def: 0 },
+    { key: 'camTestDistance', label: 'Distância da câmera', type: 'range', min: 3, max: 30, step: 0.5, def: 11 },
   ] },
   { group: 'Câmera', items: [
     { key: 'camDistance', label: 'Distância', type: 'range', min: 3, max: 30, step: 0.5, def: 10 },
@@ -137,9 +152,16 @@ export function setSetting(k, v) {
   settings[k] = v; saveSettings();
   for (const f of listeners) f(k, v);
 }
-export function resetSettings() {
+// padrões do usuário: "usar as configurações atuais como padrão daqui em diante"
+const USER_DEF_KEY = 'cw.settings.userDefaults';
+function userDefaults() { try { return JSON.parse(localStorage.getItem(USER_DEF_KEY) || 'null'); } catch { return null; } }
+export function hasUserDefaults() { return !!userDefaults(); }
+export function saveAsDefaults() { try { localStorage.setItem(USER_DEF_KEY, JSON.stringify(settings)); } catch {} }
+export function clearUserDefaults() { try { localStorage.removeItem(USER_DEF_KEY); } catch {} }
+export function resetSettings(factory = false) {
   const keep = { playerName: settings.playerName };
-  Object.assign(settings, defaults, keep); saveSettings();
+  const ud = factory ? null : userDefaults();
+  Object.assign(settings, defaults, ud || {}, keep); saveSettings();
   for (const f of listeners) f('*');
 }
 export function onSettings(f) { listeners.add(f); }

@@ -24,7 +24,7 @@ export function mulberry32(seed) {
 }
 
 // kind: 'outdoor' (área externa), 'indoor' (interior), 'cave' (caverna — config própria)
-export const ROOM_KINDS = [['indoor', 'Interior'], ['cave', 'Caverna'], ['outdoor', 'Área externa']];
+export const ROOM_KINDS = [['indoor', 'Interior'], ['cave', 'Caverna'], ['outdoor', 'Área externa'], ['test', 'Sala de testes']];
 export function createRoom({ id = makeId('r'), name = 'Cômodo', w = 10, h = 8, floor = 'wood', wall = 'wallpaper', outdoor = false, kind } = {}) {
   w = clampInt(w, 4, 256); h = clampInt(h, 4, 256);
   if (!ROOM_KINDS.some(k => k[0] === kind)) kind = outdoor ? 'outdoor' : 'indoor';
@@ -364,6 +364,29 @@ export function normalizeWorld(w) {
   return out;
 }
 
+// ---------- Sala de testes (branca e quadriculada) ----------
+// Cria as operações para a sala: bonecos, um inimigo de cada tipo, o chefe e um baú de equipamentos.
+export function testRoomOps(world, back = { room: 'main', x: 28, z: 31 }) {
+  const room = createRoom({ id: 'testroom', name: 'Sala de testes', w: 22, h: 20, floor: 'testgrid', wall: 'testwall', kind: 'test' });
+  const ex = Math.floor(room.w / 2);
+  const exit = { id: makeId('o'), t: 'exitmat', x: ex, z: room.h - 1, link: back };
+  room.objects[exit.id] = exit;
+  room.spawn = { x: ex + 0.5, z: room.h - 2.5 };
+  const ts = tilesetMap(world.tileset);
+  const chest = { id: makeId('o'), t: 'chest', x: 2, z: room.h - 3, items: [{ id: 'sword_wood', n: 1 }, { id: 'sword_iron', n: 1 }, { id: 'bow', n: 1 }, { id: 'arrow', n: 99 }, { id: 'fruit', n: 20 }] };
+  if (canPlace(room, chest, ts)) room.objects[chest.id] = chest;
+  const add = n => { const s = sanitizeNpc({ id: makeId('n'), respawn: 5, ...n }); room.npcs[s.id] = s; };
+  add({ name: 'Boneco de treino', sprite: 'dummy', x: 7.5, z: 12.5, behavior: 'idle', speed: 0, dummy: true, attackable: true, hp: 30, damage: 0, drop: '', respawn: 3, dialog: [] });
+  add({ name: 'Boneco móvel', sprite: 'dummy', x: 14.5, z: 12.5, behavior: 'wander', radius: 2, speed: 0.9, dummy: true, attackable: true, hp: 30, damage: 0, drop: '', respawn: 3, dialog: [] });
+  const foe = n => add({ behavior: 'idle', radius: 1.5, hostile: true, attackable: true, aggro: 4, drop: 'arrow', dropChance: 0.5, ...n });
+  foe({ name: 'Corpo a corpo', sprite: 'slime', x: 3.5, z: 5.5, speed: 1.5, ai: 'melee', hp: 3, damage: 1 });
+  foe({ name: 'Investida', sprite: 'slime', x: 7.5, z: 3.5, speed: 1.8, ai: 'charger', hp: 3, damage: 1, windup: 0.6 });
+  foe({ name: 'Atirador', sprite: 'octopus', x: 13.5, z: 3.5, speed: 1.2, ai: 'ranged', hp: 4, damage: 1, aggro: 5, fireRate: 2 });
+  foe({ name: 'Torre', sprite: 'urchin', x: 19.5, z: 7.5, speed: 0, ai: 'ranged', hp: 2, damage: 1, aggro: 5, fireRate: 2.6 });
+  foe({ name: 'Chefe de teste', sprite: 'kraken', x: 17.5, z: 2.5, speed: 1.3, ai: 'boss', boss: true, hp: 45, damage: 2, aggro: 5, reach: 2.4, windup: 0.8, fireRate: 2.2, drop: 'sword_iron', dropChance: 1, respawn: 15 });
+  return [{ type: 'roomCreate', room }];
+}
+
 // ---------- Mundo padrão: ilha de praia ----------
 export function createDefaultWorld(seed = 1234, W = 56, H = 56) {
   const rnd = mulberry32(seed);
@@ -446,6 +469,7 @@ export function createDefaultWorld(seed = 1234, W = 56, H = 56) {
     if (o) for (const [cx, cz] of objCells(o, ts.get(t))) occ.set(cx + ',' + cz, o.id);
   }
   main.spawn = { x: 27.5, z: 31.5 };
+  for (const op of testRoomOps(world)) applyOp(world, op);
 
   const npc = (room, n) => { const s = sanitizeNpc({ id: makeId('n'), ...n }); room.npcs[s.id] = s; };
   npc(main, { name: 'Nina', x: 24.5, z: 27.5, behavior: 'idle', look: { skin: '#c99872', hair: 'tied', hairColor: '#2a1e18', shirt: 'tank', shirtColor: '#d0614a', pantsColor: '#24323a', hat: 'cap', hatColor: '#d0614a' },

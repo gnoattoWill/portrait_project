@@ -7,7 +7,7 @@
 //  objetos: w,h (tamanho em unidades do mundo), solid, flat (deitado no chão),
 //           fw,fd (pegada em tiles: largura x profundidade)
 
-export const TILESET_VERSION = 7;
+export const TILESET_VERSION = 8;
 
 const L = '#24323a'; // traço
 const O = `stroke="${L}" stroke-width="1.8" stroke-linejoin="round"`;
@@ -41,6 +41,9 @@ export const DEFAULT_TILESET = [
   { id: 'rock', name: 'Chão de rocha', cat: 'ground', walk: true, side: '#3a3632',
     svg: g('<path d="M0 22l14 -4l18 6l16 -6l16 4M0 46l20 -4l14 6l14 -4l16 2" stroke="#4e4842" stroke-width="1.6" fill="none"/>' + dots('#6e665c', [[10, 10], [44, 30], [24, 56], [54, 54]], 1.6), '#5e5850') },
 
+  { id: 'testgrid', name: 'Piso de testes', cat: 'ground', walk: true, side: '#c8c8c4',
+    svg: g('<rect width="32" height="32" fill="#f7f7f5"/><rect x="32" y="32" width="32" height="32" fill="#f7f7f5"/><path d="M0 .5h64M.5 0v64M0 32h64M32 0v64" stroke="#c9c9c4" stroke-width="1.2"/>', '#e6e6e2') },
+
   // ---------------- PAREDES (interiores) ----------------
   { id: 'wallpaper', name: 'Ripas de madeira clara', cat: 'wall',
     svg: S('0 0 64 160', '<rect width="64" height="160" fill="#e8dcc4"/><path d="M0 20h64M0 40h64M0 60h64M0 80h64M0 100h64M0 120h64" stroke="#cdbd9e" stroke-width="1.2"/><rect y="128" width="64" height="32" fill="#8a6a48"/>') },
@@ -49,6 +52,9 @@ export const DEFAULT_TILESET = [
 
   { id: 'cavewall', name: 'Parede de rocha', cat: 'wall',
     svg: S('0 0 64 160', '<rect width="64" height="160" fill="#4e4842"/><path d="M0 30l20 -8l22 10l22 -6M0 70l16 6l26 -8l22 6M0 112l24 -6l18 8l22 -4" stroke="#3a3632" stroke-width="2.4" fill="none"/>' + dots('#625a52', [[12, 50], [46, 90], [28, 134]], 3) + '<rect y="140" width="64" height="20" fill="#3a3632"/>') },
+
+  { id: 'testwall', name: 'Parede de testes', cat: 'wall',
+    svg: S('0 0 64 160', '<rect width="64" height="160" fill="#f4f4f2"/><path d="M0 32h64M0 64h64M0 96h64M0 128h64M32 0v160" stroke="#dcdcd8" stroke-width="1.2"/><rect y="148" width="64" height="12" fill="#d0d0cc"/>') },
 
   // ---------------- OBJETOS ----------------
   { id: 'tree', name: 'Coqueiro', cat: 'object', w: 2.0, h: 3.2, solid: true,

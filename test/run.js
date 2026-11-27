@@ -3,7 +3,7 @@ import assert from 'node:assert';
 import { createDefaultWorld, applyOp, portalRoomOps, normalizeWorld, makeId } from '../shared/world.js';
 
 const w = createDefaultWorld(42);
-assert.ok(w.rooms.main && Object.keys(w.rooms).length === 6, 'mundo padrão: cabana, quiosque e 3 níveis de caverna');
+assert.ok(w.rooms.main && Object.keys(w.rooms).length === 7 && w.rooms.testroom?.kind === 'test', 'mundo padrão: cabana, quiosque, 3 níveis de caverna e sala de testes');
 const obj = { id: makeId('o'), t: 'house_red', x: 23, z: 27 };
 const ops = portalRoomOps(w, 'main', obj, { name: 'Teste', w: 6, h: 5 });
 for (const op of ops) assert.ok(applyOp(w, op), op.type);

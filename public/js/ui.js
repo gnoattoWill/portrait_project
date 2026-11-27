@@ -1,6 +1,6 @@
 // Interface: tela inicial, HUD, barra de construção, editor de tileset,
 // gerenciador de cômodos, configurações e salvamentos.
-import { settings, SETTINGS_DEF, setSetting, resetSettings, exportSettings, importSettings } from './settings.js';
+import { settings, SETTINGS_DEF, setSetting, resetSettings, exportSettings, importSettings, saveAsDefaults, clearUserDefaults, hasUserDefaults } from './settings.js';
 import { listSaves, loadGame, deleteSave, downloadJson, pickFile, renameSave } from './storage.js';
 import { drawEntry, svgToDataUrl } from './textures.js';
 import { hashStr } from './renderer.js';
@@ -227,6 +227,7 @@ export class UI {
     g.addEventListener('saved', e => this.toast(g.mode === 'online' ? 'Mundo salvo no servidor' : `Jogo salvo (${Math.round(e.detail / 1024)} KB)`));
     g.addEventListener('togglebuild', () => this.toggleBuild());
     g.addEventListener('hp', () => this.renderHearts());
+    g.addEventListener('closemodal', () => this.closeModal());
     g.addEventListener('focus', e => { const d = settings.showHints ? e.detail : null; const h = $('#hint'); h.textContent = d ? (d.kind === 'lock' ? '🎯 ' : d.kind === 'unlock' ? '🔓 ' : '👆 ') + d.label : ''; h.classList.toggle('lockhint', d?.kind === 'lock' || d?.kind === 'unlock'); });
     g.addEventListener('lock', e => { $('#hint').dataset.lock = e.detail || ''; });
     let stRaf = 0;
@@ -356,7 +357,7 @@ export class UI {
       const list = h('div', { class: 'rooms' }, Object.values(g.world.rooms).map(r => {
         const doors = Object.values(g.world.rooms).flatMap(rr => Object.values(rr.objects).filter(o => o.link?.room === r.id).map(() => rr.name));
         return h('div', { class: 'roomrow' },
-          h('div', { class: 'n' }, ({ outdoor: '🏝 ', cave: '🪨 ', indoor: '🏠 ' }[r.kind] || '🏠 ') + r.name + (r.id === g.roomId ? ' (aqui)' : ''),
+          h('div', { class: 'n' }, ({ outdoor: '🏝 ', cave: '🪨 ', indoor: '🏠 ', test: '🧪 ' }[r.kind] || '🏠 ') + r.name + (r.id === g.roomId ? ' (aqui)' : ''),
             h('small', {}, `${r.w}×${r.h} · ${Object.keys(r.objects).length} objetos` + (doors.length ? ` · entradas: ${[...new Set(doors)].join(', ')}` : r.id === 'main' ? '' : ' · sem entrada'))),
           h('button', { class: 'btn primary', onclick: () => { this.closeModal(); g.enterRoom(r.id, r.spawn.x, r.spawn.z); } }, 'Ir'),
           h('button', { class: 'btn', onclick: () => this.editRoom(r, render) }, 'Editar'),
@@ -644,7 +645,7 @@ export class UI {
     }
   }
 
-  setRoomName(r) { $('#roomname').textContent = ({ outdoor: '🏝 ', cave: '🪨 ', indoor: '🏠 ' }[r.kind] || '🏠 ') + r.name; }
+  setRoomName(r) { $('#roomname').textContent = ({ outdoor: '🏝 ', cave: '🪨 ', indoor: '🏠 ', test: '🧪 ' }[r.kind] || '🏠 ') + r.name; }
 
   // ---------- container (baú ou corpo): itens do container à esquerda, seus itens à direita ----------
   // Container (baú ou corpo): lista do container entra pela esquerda, a sua pela direita.
@@ -896,7 +897,9 @@ export class UI {
     this.openModal('Configurações', h('div', {}, tabs, body), [
       ['⬇ Exportar', () => this.exportJson('configuracoes.json', exportSettings())],
       ['⬆ Importar', async () => { try { const f = await pickFile('.json'); importSettings(f.data); this.openSettings(); } catch {} }],
-      ['↺ Padrões', async () => { if (await this.confirm('Restaurar todas as configurações?')) { resetSettings(); this.openSettings(); } }, 'danger'],
+      ['⭐ Usar atuais como padrão', () => { saveAsDefaults(); this.toast('Configurações atuais salvas como seu padrão.'); }],
+      ['↺ Meus padrões', async () => { if (await this.confirm(hasUserDefaults() ? 'Voltar para os seus padrões?' : 'Você ainda não salvou padrões; voltar aos de fábrica?')) { resetSettings(); this.openSettings(); } }],
+      ['🏭 Padrões de fábrica', async () => { if (await this.confirm('Voltar às configurações de fábrica? (seus padrões salvos são apagados)')) { clearUserDefaults(); resetSettings(true); this.openSettings(); } }, 'danger'],
       ['Fechar', () => this.closeModal(), 'primary'],
     ]);
     this.onClose = () => this.updateBadge();

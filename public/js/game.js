@@ -11,7 +11,7 @@ import { NpcManager, Pickups, Projectiles } from './npc.js';
 import { InkLayer } from './ink.js';
 import { Inventory, ITEMS, weaponSvg } from './items.js';
 import { loadLook, saveLook, normalizeLook } from './character.js';
-import { applyOp, createDefaultWorld, normalizeWorld, makeId, canPlace, portalPoint, footprint, portalRoomOps, clone, objCenter } from '/shared/world.js';
+import { applyOp, createDefaultWorld, normalizeWorld, makeId, canPlace, portalPoint, footprint, portalRoomOps, clone, objCenter, testRoomOps } from '/shared/world.js';
 
 export class Game extends EventTarget {
   constructor(canvas) {
@@ -153,7 +153,8 @@ export class Game extends EventTarget {
     const kind = r?.kind || (r?.outdoor ? 'outdoor' : 'indoor');
     const far = settings.fogFar;
     let bg, fogNear, fogFar, curve, light = 1;
-    if (kind === 'cave') { bg = settings.caveBg; fogNear = settings.caveFog * 0.35; fogFar = settings.caveFog; curve = settings.curveCave / 100; light = settings.caveLight / 100; }
+    if (kind === 'test') { bg = settings.testBg; fogNear = 200; fogFar = 400; curve = settings.curveTest / 100; light = 1.05; }
+    else if (kind === 'cave') { bg = settings.caveBg; fogNear = settings.caveFog * 0.35; fogFar = settings.caveFog; curve = settings.curveCave / 100; light = settings.caveLight / 100; }
     else if (kind === 'indoor') { bg = settings.indoorBg; fogNear = far * 2; fogFar = far * 3; curve = settings.curveIndoor / 100; }
     else { bg = settings.skyColor; fogNear = far * 0.45; fogFar = far; curve = 1; }
     const sky = new THREE.Color(bg);
@@ -169,7 +170,7 @@ export class Game extends EventTarget {
 
   camDistanceFor(room) {
     const kind = room?.kind || (room?.outdoor ? 'outdoor' : 'indoor');
-    return kind === 'cave' ? settings.camCaveDistance : kind === 'indoor' ? settings.camIndoorDistance : settings.camDistance;
+    return kind === 'test' ? settings.camTestDistance : kind === 'cave' ? settings.camCaveDistance : kind === 'indoor' ? settings.camIndoorDistance : settings.camDistance;
   }
 
   onSetting(k) {
@@ -876,6 +877,14 @@ export class Game extends EventTarget {
   // ---------------- teste de desempenho ----------------
   async runAction(name) {
     if (!this.running || !this.room) return this.toast('Entre em um mundo primeiro.');
+    if (name === 'testRoom' || name === 'resetTestRoom') {
+      const back = { room: this.roomId === 'testroom' ? 'main' : this.roomId, x: this.player.x, z: this.player.z };
+      if (name === 'resetTestRoom' && this.world.rooms.testroom) { if (this.roomId === 'testroom') { const m = this.world.rooms.main; await this.enterRoom('main', m.spawn.x, m.spawn.z); } await this.doOps([{ type: 'roomDelete', id: 'testroom' }]); }
+      if (!this.world.rooms.testroom) await this.doOps(testRoomOps(this.world, back));
+      this.emit('closemodal');
+      const r = this.world.rooms.testroom;
+      return this.enterRoom('testroom', r.spawn.x, r.spawn.z);
+    }
     const r = this.room, p = this.player, ts = this.view.ts;
     const rnd = (a, b) => a + Math.random() * (b - a);
     const free = (x, z) => x > 1 && z > 1 && x < r.w - 1 && z < r.h - 1 && !this.view.isBlocked(Math.floor(x), Math.floor(z));

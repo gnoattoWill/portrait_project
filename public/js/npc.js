@@ -29,7 +29,7 @@ export class NpcManager {
     const entry = def.sprite !== 'person' ? g.view.ts.get(def.sprite) : null;
     const av = new Avatar(g.scene, { name: def.name, look: def.look, labels: g.labels, sprite: entry, sheets: g.world.sheets });
     av.x = def.x; av.z = def.z;
-    const maxHp = Math.max(1, Math.round(def.hp * (def.boss ? settings.bossHpMul / 100 : 1)));
+    const maxHp = Math.max(1, Math.round(def.hp * (def.boss ? settings.bossHpMul / 100 : def.hostile ? settings.enemyHpMul / 100 : 1)));
     const st = { def, av, maxHp, hp: maxHp, ai: { state: 'idle', t: 0 }, atkCd: 0, wait: Math.random() * 2, target: null, talk: 0, kx: 0, kz: 0, vx: 0, vz: 0 };
     if (def.attackable) av.setHp(maxHp, maxHp);
     const dead = this.dead.get(g.roomId + ':' + def.id);
@@ -115,11 +115,11 @@ export class NpcManager {
   // o corpo fica no chão com o saque até o NPC renascer
   kill(s) {
     const g = this.game;
-    const respawn = s.def.respawn > 0 ? performance.now() + s.def.respawn * 1000 : Infinity;
+    const respawn = s.def.respawn > 0 ? performance.now() + s.def.respawn * 1000 * (s.def.hostile ? settings.enemyRespawnMul / 100 : 1) : Infinity;
     s.deadUntil = respawn;
     s.loot = [];
     if (!s.def.dummy) {
-      if (s.def.drop && ITEMS[s.def.drop] && Math.random() < s.def.dropChance) s.loot.push({ id: s.def.drop, n: 1 });
+      if (s.def.drop && ITEMS[s.def.drop] && Math.random() < s.def.dropChance * settings.enemyDropMul / 100) s.loot.push({ id: s.def.drop, n: 1 });
       if (Math.random() < 0.25) s.loot.push({ id: 'fruit', n: 1 });
     } else s.loot = null; // boneco não tem saque
     s.av.setCorpse(true);
@@ -146,13 +146,13 @@ export class NpcManager {
       const toP = Math.hypot(p.x - av.x, p.z - av.z);
       // barra de vida só em combate e de perto (sendo atacado, atacando ou na mira)
       s.combatT = Math.max(0, (s.combatT || 0) - dt);
-      if (def.hostile && !g.dead && toP < def.aggro) s.combatT = Math.max(s.combatT, 1.5);
+      if (def.hostile && !g.dead && toP < def.aggro * settings.enemyAggroMul / 100) s.combatT = Math.max(s.combatT, 1.5);
       av.showHp(def.attackable && toP < 7 && (s.combatT > 0 || g.lock === s) && !(def.boss && settings.bossBar));
       av.nameOn = settings.showNames && toP < settings.nameDistance;
       let tx = null, tz = null, speed = def.speed;
       s.wait -= dt; s.atkCd -= dt;
       const homeD = Math.hypot(av.x - def.x, av.z - def.z);
-      const leash = def.radius + def.aggro + 4;
+      const leash = def.radius + def.aggro * settings.enemyAggroMul / 100 + 4;
       let direct = null;
       const fight = def.hostile ? this.hostileAI(s, dt, toP, homeD, leash) : null;
       if (fight) { ({ tx, tz } = fight); speed = fight.speed ?? speed; direct = fight.direct || null; }
@@ -219,7 +219,8 @@ export class NpcManager {
     const cdBase = (def.ai === 'ranged' || def.ai === 'boss' ? def.fireRate : 1.1) / settings.aiAggro;
     A.t -= dt; s.atkCd -= 0;
     s.tele = null;
-    const seen = !g.dead && toP < def.aggro;
+    const aggro = def.aggro * settings.enemyAggroMul / 100;
+    const seen = !g.dead && toP < aggro;
     if (def.boss && s.hp <= s.maxHp * settings.bossPhase2 / 100 && !s.phase2) { s.phase2 = true; g.toast(`${def.name} ficou furioso!`); g.floatText(av.x, av.z, 'FÚRIA!', 'dmg', av.h); }
     const spBoss = s.phase2 ? 1.35 : 1;
     switch (A.state) {
@@ -232,7 +233,7 @@ export class NpcManager {
         if (A.t <= 0) { A.state = 'chase'; s.atkCd = 0.3; }
         return { tx: null, speed: 0 };
       case 'flee':
-        if (A.t <= 0 || toP > def.aggro) { A.state = 'chase'; }
+        if (A.t <= 0 || toP > aggro) { A.state = 'chase'; }
         return { tx: av.x - (p.x - av.x), tz: av.z - (p.z - av.z), speed: sp * 1.3 };
       case 'windup': {
         // parado avisando o golpe (dá tempo de esquivar)
@@ -257,7 +258,7 @@ export class NpcManager {
         if (A.t <= 0) { A.state = 'chase'; s.atkCd = cdBase * (0.6 + Math.random() * 0.8); }
         return { tx: null, speed: 0, direct: { vx: s.vx * 0.85, vz: s.vz * 0.85 } };
       case 'chase': default: {
-        if (!seen && toP > def.aggro * 1.5 || homeD > leash) { A.state = 'return'; return { tx: def.x, tz: def.z, speed: sp }; }
+        if (!seen && toP > aggro * 1.5 || homeD > leash) { A.state = 'return'; return { tx: def.x, tz: def.z, speed: sp }; }
         if (settings.aiFlee && !def.boss && !def.dummy && s.maxHp > 2 && s.hp <= s.maxHp * 0.25 && !A.fled && def.speed > 0) { A.fled = true; A.state = 'flee'; A.t = 2; g.floatText(av.x, av.z, '!!', 'alert', av.h); }
         face(ang);
         const ready = s.atkCd <= 0;
@@ -265,11 +266,11 @@ export class NpcManager {
         if (def.ai === 'boss') {
           if (settings.bossSummon && s.phase2) { A.summonT = (A.summonT ?? 4) - dt; if (A.summonT <= 0) { A.summonT = 12; this.summon(s); } }
           if (ready && toP < def.reach + 0.4) return startWindup('slam', 1);
-          if (ready && toP < def.aggro + 2) return startWindup(s.phase2 && Math.random() < 0.5 ? 'burst' : 'spread', 0.8);
+          if (ready && toP < aggro + 2) return startWindup(s.phase2 && Math.random() < 0.5 ? 'burst' : 'spread', 0.8);
           return { tx: p.x, tz: p.z, speed: toP > def.reach ? sp * spBoss : 0 };
         }
         if (def.ai === 'ranged') {
-          if (ready && toP < def.aggro + 1) return startWindup('shot', 1);
+          if (ready && toP < aggro + 1) return startWindup('shot', 1);
           // mantém distância: recua se perto, aproxima se longe, circula no meio
           if (def.speed <= 0) return { tx: null, speed: 0 };
           if (toP < 3) return { tx: av.x - (p.x - av.x), tz: av.z - (p.z - av.z), speed: sp };
@@ -334,7 +335,7 @@ export class NpcManager {
 
   strike(s, mult = 1) {
     const g = this.game, p = g.player;
-    if (Math.random() * 100 < settings.npcHitChance) g.damagePlayer(Math.round(s.def.damage * mult), s.av.x, s.av.z);
+    if (Math.random() * 100 < settings.npcHitChance) g.damagePlayer(Math.max(0, Math.round(s.def.damage * mult * settings.enemyDmgMul / 100)), s.av.x, s.av.z);
     else g.floatText(p.x, p.z, 'Desviou!', 'miss', p.h);
   }
 
@@ -426,6 +427,7 @@ export class Projectiles {
     const mesh = new THREE.Mesh(kind === 'arrow' ? projGeo.arrow : projGeo.ball, projMaterial(kind));
     mesh.frustumCulled = false;
     g.scene.add(mesh);
+    if (owner === 'enemy') dmg = Math.max(0, Math.round(dmg * settings.projDmgMul / 100));
     const p = { x: x + Math.sin(dir) * 0.35, z: z + Math.cos(dir) * 0.35, vx: Math.sin(dir) * sp, vz: Math.cos(dir) * sp, dir, dmg, owner, kind, from, chance, life: 3, mesh, spin: 0 };
     this.list.push(p);
     return p;
