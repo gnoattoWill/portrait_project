@@ -1,23 +1,23 @@
 // Aparência de personagens (jogador e NPCs) desenhada em SVG a partir de opções.
 
 export const LOOK_OPTIONS = {
-  skin: { label: 'Pele', type: 'color', swatches: ['#ffe0c4', '#ffd8b0', '#f0b98a', '#d6955f', '#a8683c', '#7a4a28', '#b8e0a0', '#c8c0ff'] },
-  hair: { label: 'Cabelo', type: 'choice', options: [['short', 'Curto'], ['spiky', 'Espetado'], ['long', 'Longo'], ['bun', 'Coque'], ['curly', 'Cacheado'], ['bald', 'Careca']] },
-  hairColor: { label: 'Cor do cabelo', type: 'color', swatches: ['#2a1a10', '#6a3a1a', '#a86a2a', '#e8c060', '#e8e8e8', '#e84a6a', '#4a8ae8', '#4aac48'] },
-  eyes: { label: 'Olhos', type: 'choice', options: [['round', 'Redondos'], ['happy', 'Felizes'], ['sleepy', 'Sonolentos'], ['big', 'Grandes']] },
-  eyeColor: { label: 'Cor dos olhos', type: 'color', swatches: ['#222222', '#5a3a1a', '#2a6ae8', '#2a8a3a', '#8a2ae8'] },
-  mouth: { label: 'Boca', type: 'choice', options: [['smile', 'Sorriso'], ['open', 'Aberta'], ['flat', 'Séria'], ['cat', 'Gatinho']] },
-  shirt: { label: 'Camisa', type: 'choice', options: [['tee', 'Camiseta'], ['stripes', 'Listrada'], ['dress', 'Vestido'], ['overall', 'Macacão']] },
-  shirtColor: { label: 'Cor da roupa', type: 'color', swatches: ['#f08a3a', '#e84a4a', '#4a8ae8', '#4aac48', '#ffd23a', '#a84ae8', '#ffffff', '#3a3a48'] },
-  pantsColor: { label: 'Cor da calça', type: 'color', swatches: ['#3a4a8a', '#2a2a32', '#8a5a30', '#6a8a3a', '#c8c8d0', '#e88ab0'] },
-  hat: { label: 'Chapéu', type: 'choice', options: [['none', 'Nenhum'], ['cap', 'Boné'], ['straw', 'Palha'], ['beanie', 'Gorro'], ['crown', 'Coroa'], ['flower', 'Flor']] },
-  hatColor: { label: 'Cor do chapéu', type: 'color', swatches: ['#e84a4a', '#4a8ae8', '#ffd23a', '#4aac48', '#f4f4f4', '#3a3a48'] },
-  extra: { label: 'Acessório', type: 'choice', options: [['none', 'Nenhum'], ['glasses', 'Óculos'], ['blush', 'Bochechas'], ['freckles', 'Sardas'], ['mustache', 'Bigode']] },
+  skin: { label: 'Pele', type: 'color', swatches: ['#f4ecf4', '#e8dcef', '#f0d8d8', '#cfe8d8', '#c8c0e0', '#9a8aa8', '#a8786a', '#6a4a52'] },
+  hair: { label: 'Cabelo', type: 'choice', options: [['short', 'Curto'], ['spiky', 'Espetado'], ['long', 'Longo'], ['bun', 'Coque'], ['curly', 'Cacheado'], ['twin', 'Maria-chiquinha'], ['bald', 'Careca']] },
+  hairColor: { label: 'Cor do cabelo', type: 'color', swatches: ['#141018', '#2a1f3d', '#5b3a7a', '#e85a9a', '#f5b8d8', '#e8e8f0', '#b0203a', '#2a5a6a'] },
+  eyes: { label: 'Olhos', type: 'choice', options: [['round', 'Redondos'], ['lashes', 'Com cílios'], ['happy', 'Felizes'], ['sleepy', 'Sonolentos'], ['big', 'Grandes'], ['spiral', 'Espiral']] },
+  eyeColor: { label: 'Cor dos olhos', type: 'color', swatches: ['#141018', '#b0203a', '#7a4fa0', '#2a8a8a', '#e85a9a'] },
+  mouth: { label: 'Boca', type: 'choice', options: [['fang', 'Presinha'], ['smile', 'Sorriso'], ['open', 'Aberta'], ['flat', 'Séria'], ['cat', 'Gatinho'], ['stitched', 'Costurada']] },
+  shirt: { label: 'Roupa', type: 'choice', options: [['tee', 'Camiseta'], ['stripes', 'Listrada'], ['dress', 'Vestido'], ['overall', 'Macacão'], ['cape', 'Capa']] },
+  shirtColor: { label: 'Cor da roupa', type: 'color', swatches: ['#1e1628', '#3b2a52', '#5b3a7a', '#6a1a2e', '#b0203a', '#e85a9a', '#2a5a6a', '#efe6d8'] },
+  pantsColor: { label: 'Cor da calça/meia', type: 'color', swatches: ['#141018', '#2a1f3d', '#6a1a2e', '#f5b8d8', '#5a546a', '#efe6d8'] },
+  hat: { label: 'Cabeça', type: 'choice', options: [['none', 'Nada'], ['bow', 'Laço'], ['witch', 'Chapéu de bruxa'], ['horns', 'Chifrinhos'], ['ears', 'Orelhinhas'], ['crown', 'Coroa'], ['flower', 'Rosa'], ['beanie', 'Gorro'], ['cap', 'Boné'], ['straw', 'Palha']] },
+  hatColor: { label: 'Cor do acessório de cabeça', type: 'color', swatches: ['#141018', '#e85a9a', '#b0203a', '#5b3a7a', '#f5b8d8', '#efe6d8'] },
+  extra: { label: 'Detalhe', type: 'choice', options: [['blush', 'Bochechas'], ['stitches', 'Pontos'], ['bandage', 'Curativo'], ['eyepatch', 'Tapa-olho'], ['glasses', 'Óculos'], ['freckles', 'Sardas'], ['mustache', 'Bigode'], ['none', 'Nenhum']] },
 };
 
 export const DEFAULT_LOOK = {
-  skin: '#ffd8b0', hair: 'short', hairColor: '#6a3a1a', eyes: 'round', eyeColor: '#222222', mouth: 'smile',
-  shirt: 'tee', shirtColor: '#f08a3a', pantsColor: '#3a4a8a', hat: 'none', hatColor: '#e84a4a', extra: 'blush',
+  skin: '#e8dcef', hair: 'twin', hairColor: '#141018', eyes: 'lashes', eyeColor: '#7a4fa0', mouth: 'fang',
+  shirt: 'dress', shirtColor: '#1e1628', pantsColor: '#f5b8d8', hat: 'bow', hatColor: '#e85a9a', extra: 'blush',
 };
 
 export function normalizeLook(l) {
@@ -53,16 +53,18 @@ export function lookSvg(look, frame = 0, back = false) {
   const sk = L.skin, hc = L.hairColor, sc = L.shirtColor, pc = L.pantsColor;
   const p = [];
   // pernas e sapatos
-  p.push(`<ellipse cx="${24 + leg[0]}" cy="90" rx="7" ry="5" fill="#5a3a2a"/><ellipse cx="${40 + leg[1]}" cy="90" rx="7" ry="5" fill="#5a3a2a"/>`);
+  p.push(`<ellipse cx="${24 + leg[0]}" cy="90" rx="7" ry="5" fill="#141018"/><ellipse cx="${40 + leg[1]}" cy="90" rx="7" ry="5" fill="#141018"/>`);
   if (L.shirt !== 'dress') p.push(`<rect x="22" y="70" width="8" height="18" fill="${pc}"/><rect x="34" y="70" width="8" height="18" fill="${pc}"/>`);
   else p.push(`<rect x="23" y="78" width="6" height="10" fill="${sk}"/><rect x="35" y="78" width="6" height="10" fill="${sk}"/>`);
   // corpo
   if (L.shirt === 'dress') p.push(`<path d="M18 52q14 -6 28 0l8 30h-44z" fill="${sc}"/>`);
   else p.push(`<path d="M16 74q0 -26 16 -26q16 0 16 26z" fill="${sc}"/>`);
+  if (L.shirt === 'cape') p.push(`<path d="M12 50q20 -8 40 0l6 34q-26 8 -52 0z" fill="${darken(sc, 0.6)}"/><path d="M16 74q0 -26 16 -26q16 0 16 26z" fill="${sc}"/><path d="M22 50l10 8l10 -8" fill="#b0203a"/>`);
   if (L.shirt === 'stripes') p.push(`<path d="M17 62h30M16 69h32" stroke="#fff" stroke-width="3" opacity=".8"/>`);
   if (L.shirt === 'overall') p.push(`<path d="M22 58h20v16h-20z" fill="${pc}"/><path d="M24 50v10M40 50v10" stroke="${pc}" stroke-width="3"/><circle cx="25" cy="60" r="1.6" fill="#ffd84a"/><circle cx="39" cy="60" r="1.6" fill="#ffd84a"/>`);
   p.push(`<circle cx="14" cy="64" r="5" fill="${sk}"/><circle cx="50" cy="64" r="5" fill="${sk}"/>`);
   // cabelo de trás (longo)
+  if (L.hair === 'twin' && !back) p.push(`<path d="M8 26q-10 10 -4 30q4 -10 8 -14zM56 26q10 10 4 30q-4 -10 -8 -14z" fill="${hc}"/>`);
   if (L.hair === 'long') p.push(`<path d="M8 30q0 -26 24 -26q24 0 24 26v26q-8 4 -14 -2h-20q-6 6 -14 2z" fill="${hc}"/>`);
   // cabeça
   p.push(`<circle cx="32" cy="30" r="22" fill="${sk}"/>`);
@@ -70,22 +72,30 @@ export function lookSvg(look, frame = 0, back = false) {
     if (L.hair !== 'bald') p.push(`<circle cx="32" cy="29" r="22.5" fill="${hc}"/>`);
     if (L.hair === 'bun') p.push(`<circle cx="32" cy="8" r="8" fill="${hc}"/>`);
     if (L.hair === 'spiky') p.push(`<path d="M12 18l4 -14l8 8l8 -10l8 10l8 -8l4 14z" fill="${hc}"/>`);
+    if (L.hair === 'twin') p.push(`<path d="M8 26q-10 10 -4 30q4 -10 8 -14zM56 26q10 10 4 30q-4 -10 -8 -14z" fill="${hc}"/>`);
     p.push(`<circle cx="11" cy="34" r="4" fill="${sk}"/><circle cx="53" cy="34" r="4" fill="${sk}"/>`);
   } else {
     // olhos
     const ec = L.eyeColor;
-    if (L.eyes === 'happy') p.push(`<path d="M20 33q4 -6 8 0M36 33q4 -6 8 0" stroke="${ec}" stroke-width="2.6" fill="none" stroke-linecap="round"/>`);
+    if (L.eyes === 'spiral') p.push(`<g fill="none" stroke="${ec}" stroke-width="1.8"><path d="M24 32m-4 0a4 4 0 1 0 8 0a3 3 0 1 0 -6 0a2 2 0 1 0 4 0"/><path d="M40 32m-4 0a4 4 0 1 0 8 0a3 3 0 1 0 -6 0a2 2 0 1 0 4 0"/></g>`);
+    else if (L.eyes === 'lashes') p.push(`<ellipse cx="24" cy="32" rx="4.2" ry="5.6" fill="${ec}"/><ellipse cx="40" cy="32" rx="4.2" ry="5.6" fill="${ec}"/><circle cx="25.4" cy="30" r="1.6" fill="#fff"/><circle cx="41.4" cy="30" r="1.6" fill="#fff"/><path d="M19 27l-3 -3M20 26l-1 -4M45 27l3 -3M44 26l1 -4" stroke="#141018" stroke-width="1.6" stroke-linecap="round"/><path d="M19.5 27q4.5 -3 9 0M35.5 27q4.5 -3 9 0" stroke="#141018" stroke-width="2" fill="none"/>`);
+    else if (L.eyes === 'happy') p.push(`<path d="M20 33q4 -6 8 0M36 33q4 -6 8 0" stroke="${ec}" stroke-width="2.6" fill="none" stroke-linecap="round"/>`);
     else if (L.eyes === 'sleepy') p.push(`<path d="M20 32h8M36 32h8" stroke="${ec}" stroke-width="2.6" stroke-linecap="round"/><path d="M20 30q4 2 8 0M36 30q4 2 8 0" stroke="${ec}" stroke-width="1.2" fill="none"/>`);
     else {
       const r = L.eyes === 'big' ? [4.2, 6] : [3, 4.5];
       p.push(`<ellipse cx="24" cy="32" rx="${r[0]}" ry="${r[1]}" fill="${ec}"/><ellipse cx="40" cy="32" rx="${r[0]}" ry="${r[1]}" fill="${ec}"/><circle cx="25" cy="30.5" r="1.3" fill="#fff"/><circle cx="41" cy="30.5" r="1.3" fill="#fff"/>`);
     }
-    if (L.extra === 'blush' || L.extra === 'none') p.push(`<ellipse cx="18" cy="40" rx="4" ry="2.5" fill="#ff9a9a" opacity="${L.extra === 'blush' ? 0.75 : 0.35}"/><ellipse cx="46" cy="40" rx="4" ry="2.5" fill="#ff9a9a" opacity="${L.extra === 'blush' ? 0.75 : 0.35}"/>`);
+    if (L.extra === 'blush' || L.extra === 'none') p.push(`<ellipse cx="18" cy="40" rx="4" ry="2.5" fill="#ff8ac8" opacity="${L.extra === 'blush' ? 0.75 : 0.35}"/><ellipse cx="46" cy="40" rx="4" ry="2.5" fill="#ff8ac8" opacity="${L.extra === 'blush' ? 0.75 : 0.35}"/>`);
+    if (L.extra === 'stitches') p.push(`<path d="M12 22l8 8M14 28l4 -4M17 31l4 -4" stroke="#141018" stroke-width="1.4"/><path d="M44 40h8M46 38v4M50 38v4" stroke="#141018" stroke-width="1.4"/>`);
+    if (L.extra === 'bandage') p.push(`<g transform="rotate(-20 46 18)"><rect x="38" y="14" width="16" height="7" rx="3" fill="#f5e8e0"/><path d="M44 16v3M48 16v3" stroke="#e8b8b0" stroke-width="1"/></g>`);
+    if (L.extra === 'eyepatch') p.push(`<path d="M10 22l44 6" stroke="#141018" stroke-width="2"/><ellipse cx="40" cy="32" rx="7" ry="6.5" fill="#141018"/>` + '<path d="M37 31l3 3l3 -3" stroke="#e85a9a" stroke-width="1.5" fill="none"/>');
     if (L.extra === 'freckles') p.push(['17,38', '20,40', '15,41', '47,38', '44,40', '49,41'].map(c => `<circle cx="${c.split(',')[0]}" cy="${c.split(',')[1]}" r=".9" fill="${darken(sk, 0.6)}"/>`).join(''));
     // boca
-    const mc = '#7a3a2a';
+    const mc = '#3a1424';
     if (L.mouth === 'open') p.push(`<path d="M27 41q5 7 10 0z" fill="${mc}"/>`);
     else if (L.mouth === 'flat') p.push(`<path d="M28 43h8" stroke="${mc}" stroke-width="2" stroke-linecap="round"/>`);
+    else if (L.mouth === 'fang') p.push(`<path d="M28 42q4 4 8 0" stroke="${mc}" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M33 43.2l1.2 3l1.2 -3z" fill="#fff"/>`);
+    else if (L.mouth === 'stitched') p.push(`<path d="M26 43h12M28 41v4M32 41v4M36 41v4" stroke="${mc}" stroke-width="1.6" stroke-linecap="round"/>`);
     else if (L.mouth === 'cat') p.push(`<path d="M27 41q2.5 3 5 0q2.5 3 5 0" stroke="${mc}" stroke-width="2" fill="none" stroke-linecap="round"/>`);
     else p.push(`<path d="M28 42q4 4 8 0" stroke="${mc}" stroke-width="2" fill="none" stroke-linecap="round"/>`);
     if (L.extra === 'mustache') p.push(`<path d="M22 39q5 -4 10 0q5 -4 10 0q-5 3 -10 0q-5 3 -10 0z" fill="${hc === '#e8e8e8' ? '#bbb' : hc}"/>`);
@@ -96,6 +106,7 @@ export function lookSvg(look, frame = 0, back = false) {
       spiky: `<path d="M10 28l-2 -14l8 2l4 -12l8 8l6 -10l6 10l8 -8l2 12l8 -2l-4 14q-8 -10 -22 -10q-14 0 -22 10z" fill="${hc}"/>`,
       long: `<path d="M10 30q2 -24 22 -24q20 0 22 24q-4 -4 -8 -12q-6 6 -28 6q-4 2 -8 6z" fill="${hc}"/>`,
       bun: `<circle cx="32" cy="8" r="8" fill="${hc}"/><path d="M10 28q2 -22 22 -22q20 0 22 22q-8 -12 -22 -12q-14 0 -22 12z" fill="${hc}"/>`,
+      twin: `<path d="M10 28q2 -22 22 -22q20 0 22 22q-6 -8 -12 -10l-10 6l-10 -6q-6 2 -12 10z" fill="${hc}"/>`,
       curly: [12, 20, 28, 36, 44, 52].map((x, i) => `<circle cx="${x}" cy="${i % 2 ? 12 : 16}" r="8" fill="${hc}"/>`).join('') + `<circle cx="10" cy="24" r="6" fill="${hc}"/><circle cx="54" cy="24" r="6" fill="${hc}"/>`,
       bald: '',
     };
@@ -104,11 +115,15 @@ export function lookSvg(look, frame = 0, back = false) {
   // chapéus
   const hc2 = L.hatColor;
   const HAT = {
+    bow: `<path d="M32 10l-14 -8q-4 8 0 16zM32 10l14 -8q4 8 0 16z" fill="${hc2}"/><circle cx="32" cy="10" r="4" fill="${darken(hc2, 0.7)}"/><path d="M22 6l4 4M42 6l-4 4" stroke="${darken(hc2, 0.6)}" stroke-width="1.2"/>`,
+    witch: `<ellipse cx="32" cy="14" rx="30" ry="5" fill="${hc2}"/><path d="M16 14q6 -8 10 -26q8 -4 16 6q-4 2 -4 4l6 16z" fill="${hc2}"/><path d="M17 12h30" stroke="#e85a9a" stroke-width="3"/>`,
+    horns: `<path d="M14 14q-6 -10 0 -14q2 8 8 10zM50 14q6 -10 0 -14q-2 8 -8 10z" fill="${hc2}"/>`,
+    ears: `<path d="M10 18l2 -16l12 8zM54 18l-2 -16l-12 8z" fill="${hc2}"/><path d="M13 14l1 -8l5 4zM51 14l-1 -8l-5 4z" fill="#f5b8d8"/>`,
     cap: back ? `<path d="M10 22q2 -18 22 -18q20 0 22 18z" fill="${hc2}"/>` : `<path d="M10 22q2 -18 22 -18q20 0 22 18z" fill="${hc2}"/><path d="M8 22h40q4 0 8 4h-48z" fill="${darken(hc2)}"/>`,
     straw: `<ellipse cx="32" cy="16" rx="30" ry="6" fill="#e8c870"/><path d="M16 16q0 -14 16 -14q16 0 16 14z" fill="#f0d488"/><path d="M16 14h32" stroke="${hc2}" stroke-width="4"/>`,
     beanie: `<path d="M9 24q0 -22 23 -22q23 0 23 22z" fill="${hc2}"/><rect x="8" y="20" width="48" height="7" rx="3" fill="${darken(hc2)}"/><circle cx="32" cy="2" r="4" fill="#fff"/>`,
     crown: `<path d="M14 18l2 -14l8 8l8 -10l8 10l8 -8l2 14z" fill="#ffd23a" stroke="#c89a1a" stroke-width="1.5"/><circle cx="32" cy="12" r="2.5" fill="#e84a4a"/>`,
-    flower: back ? '' : `<g transform="translate(46 10)"><circle cx="0" cy="-5" r="4" fill="${hc2}"/><circle cx="5" cy="0" r="4" fill="${hc2}"/><circle cx="0" cy="5" r="4" fill="${hc2}"/><circle cx="-5" cy="0" r="4" fill="${hc2}"/><circle r="3" fill="#ffd84a"/></g>`,
+    flower: back ? '' : `<g transform="translate(46 10)"><circle r="7" fill="${hc2}"/><path d="M-4 -1q4 -5 8 0q-4 4 -8 0z" fill="${darken(hc2, 0.6)}"/><path d="M-2 0q2 -2 4 0" stroke="${darken(hc2, 0.4)}" stroke-width="1.4" fill="none"/></g>`,
   };
   if (HAT[L.hat]) p.push(HAT[L.hat]);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 96">${p.join('')}</svg>`;

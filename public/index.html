@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#9fd8f5">
+  <meta name="theme-color" content="#2e2140">
   <title>Mundo Cilíndrico</title>
   <link rel="stylesheet" href="style.css">
   <script type="importmap">
@@ -15,8 +15,10 @@
   <div id="labels"></div>
   <div id="fade"></div>
 
-  <div id="joyzone"></div>
-  <div id="joybase"><div id="joyknob"></div></div>
+  <div id="zoneline"><span>tocar: interagir / mirar</span><span>arrastar: andar · toque rápido: atacar</span></div>
+  <div id="joybase" hidden><div id="joyknob"></div></div>
+  <div id="reticle" hidden></div>
+  <div id="talkbox" hidden><div class="who"></div><div class="txt"></div><div class="more">▼</div></div>
 
   <div id="hud" class="hidden">
     <div id="hud-left">
@@ -36,12 +38,6 @@
       <button data-act="menu" title="Menu">☰<span>Menu</span></button>
     </div>
     <div id="hint"></div>
-    <div id="touchbtns">
-      <button id="btn-camL" title="Girar câmera">⟲</button>
-      <button id="btn-camR" title="Girar câmera">⟳</button>
-      <button id="btn-run">Correr</button>
-      <button id="btn-act">A</button>
-    </div>
     <div id="chat">
       <div id="chatlog"></div>
       <input id="chatin" placeholder="Enter para conversar..." maxlength="200" autocomplete="off">

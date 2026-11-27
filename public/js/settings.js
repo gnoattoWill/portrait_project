@@ -14,9 +14,10 @@ export const SETTINGS_DEF = [
     { key: 'playerRadius', label: 'Raio de colisão', type: 'range', min: 0.1, max: 0.6, step: 0.01, def: 0.28 },
     { key: 'collision', label: 'Colisão', type: 'bool', def: true },
     { key: 'autoRunStick', label: 'Correr com joystick no máximo', type: 'bool', def: true },
+    { key: 'autoWalk', label: 'Andar até o alvo ao tocar para interagir', type: 'bool', def: true },
   ] },
   { group: 'Combate', items: [
-    { key: 'tapToAttack', label: 'Atacar ao tocar/clicar na tela', type: 'bool', def: true },
+    { key: 'lockRange', label: 'Distância máxima da mira travada', type: 'range', min: 3, max: 30, step: 1, def: 12, unit: 'u' },
     { key: 'playerMaxHp', label: 'Vida máxima do jogador', type: 'range', min: 1, max: 40, step: 1, def: 10 },
     { key: 'attackDamage', label: 'Dano base do ataque', type: 'range', min: 0, max: 20, step: 0.5, def: 1 },
     { key: 'attackRange', label: 'Alcance do ataque', type: 'range', min: 0.5, max: 4, step: 0.1, def: 1.3, unit: 'u' },
@@ -28,24 +29,25 @@ export const SETTINGS_DEF = [
     { key: 'curveForward', label: 'Curvatura frontal (1/raio)', type: 'range', min: 0, max: 0.12, step: 0.002, def: 0.04 },
     { key: 'curveSide', label: 'Curvatura lateral (1/raio)', type: 'range', min: 0, max: 0.08, step: 0.002, def: 0.0 },
     { key: 'curveIndoor', label: 'Curvatura em interiores (%)', type: 'range', min: 0, max: 100, step: 5, def: 0 },
-    { key: 'fogFar', label: 'Distância da neblina', type: 'range', min: 15, max: 150, step: 1, def: 48 },
-    { key: 'skyColor', label: 'Cor do céu', type: 'color', def: '#9fd8f5' },
+    { key: 'fogFar', label: 'Distância da neblina', type: 'range', min: 15, max: 150, step: 1, def: 42 },
+    { key: 'skyColor', label: 'Cor do céu', type: 'color', def: '#2e2140' },
   ] },
   { group: 'Câmera', items: [
     { key: 'camDistance', label: 'Distância', type: 'range', min: 3, max: 30, step: 0.5, def: 10 },
     { key: 'camPitch', label: 'Inclinação (graus)', type: 'range', min: 10, max: 85, step: 1, def: 38 },
     { key: 'camFov', label: 'Campo de visão', type: 'range', min: 25, max: 100, step: 1, def: 45 },
     { key: 'camSmooth', label: 'Suavidade do seguimento', type: 'range', min: 1, max: 30, step: 0.5, def: 8 },
-    { key: 'camRotate', label: 'Permitir girar câmera (Q/E, botão direito)', type: 'bool', def: true },
-    { key: 'camRotateSpeed', label: 'Sensibilidade de giro', type: 'range', min: 0.2, max: 5, step: 0.1, def: 1.6 },
+    { key: 'camOffset', label: 'Personagem mais para cima na tela', type: 'range', min: 0, max: 5, step: 0.1, def: 1.8, unit: 'u' },
+    { key: 'talkZoom', label: 'Zoom ao conversar (%)', type: 'range', min: 20, max: 100, step: 5, def: 45 },
     { key: 'camIndoorDistance', label: 'Distância em interiores', type: 'range', min: 3, max: 30, step: 0.5, def: 9 },
   ] },
   { group: 'Controles', items: [
-    { key: 'joystickMode', label: 'Joystick virtual', type: 'select', def: 'auto', options: [['auto', 'Automático (toque)'], ['always', 'Sempre visível'], ['never', 'Nunca']] },
+    { key: 'moveZone', label: 'Altura da área de movimento (parte de baixo)', type: 'range', min: 0.2, max: 0.6, step: 0.01, def: 0.34 },
+    { key: 'showZoneLine', label: 'Mostrar divisória das áreas', type: 'bool', def: true },
+    { key: 'tapTime', label: 'Duração máxima de um toque (ataque)', type: 'range', min: 0.1, max: 0.6, step: 0.02, def: 0.26, unit: 's' },
     { key: 'joystickSize', label: 'Tamanho do joystick', type: 'range', min: 70, max: 220, step: 5, def: 130, unit: 'px' },
     { key: 'joystickDeadzone', label: 'Zona morta', type: 'range', min: 0, max: 0.5, step: 0.01, def: 0.12 },
-    { key: 'joystickFloating', label: 'Joystick flutuante (nasce onde tocar)', type: 'bool', def: true },
-    { key: 'joystickSide', label: 'Lado do joystick', type: 'select', def: 'left', options: [['left', 'Esquerda'], ['right', 'Direita']] },
+    { key: 'joystickOpacity', label: 'Opacidade do joystick', type: 'range', min: 0.05, max: 1, step: 0.05, def: 0.35 },
   ] },
   { group: 'Gráficos', items: [
     { key: 'renderScale', label: 'Escala de resolução', type: 'range', min: 0.3, max: 2, step: 0.05, def: 1 },
@@ -66,8 +68,14 @@ for (const g of SETTINGS_DEF) for (const it of g.items) defaults[it.key] = it.de
 export const settings = { ...defaults };
 const listeners = new Set();
 
+const SETTINGS_VERSION = 2;
 export function loadSettings() {
-  try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}
+  try {
+    const st = JSON.parse(localStorage.getItem(KEY) || '{}');
+    if ((st._v || 1) < SETTINGS_VERSION) { delete st.skyColor; delete st.fogFar; }
+    Object.assign(settings, st);
+  } catch {}
+  settings._v = SETTINGS_VERSION;
   return settings;
 }
 export function saveSettings() { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch {} }

@@ -3,7 +3,7 @@
 // os demais são interiores (casas, lojas, cavernas...). Toda alteração é feita
 // via operações (applyOp) para que possam ser replicadas na rede.
 
-import { DEFAULT_TILESET, tilesetMap } from './tileset.js';
+import { DEFAULT_TILESET, TILESET_VERSION, tilesetMap } from './tileset.js';
 
 export const WORLD_VERSION = 1;
 
@@ -286,7 +286,7 @@ export function sanitizeEntry(e) {
   if (!out.svg && !out.sheet) return null;
   if (out.cat === 'ground') {
     out.walk = e.walk !== false;
-    out.height = Math.max(-2, Math.min(2, +e.height || 0));
+    out.height = 0; // mapa sempre plano
     out.side = typeof e.side === 'string' ? e.side : '#7a5a3a';
   } else if (out.cat !== 'wall') {
     out.w = Math.max(0.1, Math.min(20, +e.w || 1));
@@ -311,10 +311,18 @@ function normalizeRoom(r) {
 
 export function normalizeWorld(w) {
   if (!w || typeof w !== 'object' || !w.rooms || !w.rooms.main) return createDefaultWorld();
+  let ts = Array.isArray(w.tileset) ? w.tileset : clone(DEFAULT_TILESET);
+  if ((w.tilesetVersion || 1) < TILESET_VERSION) {
+    // atualiza a arte dos itens padrão, mantendo os personalizados
+    const defs = new Map(DEFAULT_TILESET.map(e => [e.id, e]));
+    ts = ts.map(e => defs.has(e.id) ? clone(defs.get(e.id)) : e);
+    for (const e of DEFAULT_TILESET) if (!ts.some(t => t.id === e.id)) ts.push(clone(e));
+  }
   const out = {
     version: WORLD_VERSION,
+    tilesetVersion: TILESET_VERSION,
     name: String(w.name || 'Mundo'),
-    tileset: (Array.isArray(w.tileset) ? w.tileset : clone(DEFAULT_TILESET)).map(sanitizeEntry).filter(Boolean),
+    tileset: ts.map(sanitizeEntry).filter(Boolean),
     sheets: w.sheets && typeof w.sheets === 'object' ? { ...w.sheets } : {},
     rooms: {},
   };
@@ -327,7 +335,7 @@ export function normalizeWorld(w) {
 // ---------- Mundo padrão ----------
 export function createDefaultWorld(seed = 1234, W = 64, H = 64) {
   const rnd = mulberry32(seed);
-  const world = { version: WORLD_VERSION, name: 'Ilha', tileset: clone(DEFAULT_TILESET), sheets: {}, rooms: {} };
+  const world = { version: WORLD_VERSION, tilesetVersion: TILESET_VERSION, name: 'Ilha', tileset: clone(DEFAULT_TILESET), sheets: {}, rooms: {} };
   const main = createRoom({ id: 'main', name: 'Ilha', w: W, h: H, floor: 'grass', outdoor: true });
   world.rooms.main = main;
   const set = (x, z, t) => { if (x >= 0 && z >= 0 && x < W && z < H) main.ground[z * W + x] = t; };
@@ -398,17 +406,17 @@ export function createDefaultWorld(seed = 1234, W = 64, H = 64) {
   }
   main.spawn = { x: 24.5, z: 31.5 };
   const npc = (room, n) => { const s = sanitizeNpc({ id: makeId('n'), ...n }); room.npcs[s.id] = s; };
-  npc(main, { name: 'Prefeita Lu', x: 26.5, z: 30.5, behavior: 'idle', look: { skin: '#f0b98a', hair: 'bun', hairColor: '#e8e8e8', shirt: 'dress', shirtColor: '#a84ae8', extra: 'glasses', eyes: 'happy' },
-    dialog: ['Bem-vindo à ilha!', 'Toque na tela (ou clique) para atacar.', 'Cuidado com os slimes do outro lado do rio!', 'Abra 🎒 para ver seus itens.'] });
-  npc(main, { name: 'Pipo', x: 22.5, z: 37.5, behavior: 'wander', radius: 4, look: { hair: 'spiky', hairColor: '#e8c060', shirt: 'stripes', shirtColor: '#4a8ae8', hat: 'cap', hatColor: '#e84a4a' },
-    dialog: ['Oi! Eu adoro passear por aqui.', 'Sabia que bater em árvores frutíferas derruba maçãs?'] });
-  npc(main, { name: 'Coelhinho', sprite: 'bunny', x: 14.5, z: 24.5, behavior: 'wander', radius: 5, speed: 2.2, dialog: ['*fareja*'] });
+  npc(main, { name: 'Prefeita Lu', x: 26.5, z: 30.5, behavior: 'idle', look: { skin: '#e8dcef', hair: 'bun', hairColor: '#e8e8f0', shirt: 'dress', shirtColor: '#5b3a7a', extra: 'glasses', eyes: 'happy', hat: 'witch', hatColor: '#1e1628' },
+    dialog: ['Bem-vinda, criaturinha da noite!', 'Arraste na parte de baixo da tela para andar. Um toque rápido lá embaixo ataca.', 'Toque em cima de alguém ou de alguma coisa para interagir... ou num inimigo para travar a mira.', 'Cuidado com as gosminhas do outro lado do rio!'] });
+  npc(main, { name: 'Pipo', x: 22.5, z: 37.5, behavior: 'wander', radius: 4, look: { skin: '#cfe8d8', hair: 'spiky', hairColor: '#e85a9a', shirt: 'stripes', shirtColor: '#1e1628', extra: 'stitches', hat: 'none' },
+    dialog: ['Oi! Eu adoro passear no escurinho.', 'Toque numa árvore de maçãs para colher uma!'] });
+  npc(main, { name: 'Remendinho', sprite: 'bunny', x: 14.5, z: 24.5, behavior: 'wander', radius: 5, speed: 2.2, dialog: ['*fareja*'] });
   for (const [x, z] of [[52, 24], [54, 30], [51, 36], [55, 20]])
-    npc(main, { name: 'Slime', sprite: 'slime', x: x + 0.5, z: z + 0.5, behavior: 'wander', radius: 3, speed: 1.6, hostile: true, attackable: true, hp: 3, damage: 1, drop: 'goo', dropChance: 0.8, respawn: 25 });
-  npc(main, { name: 'Slime Rei', sprite: 'slime_blue', x: 55.5, z: 44.5, behavior: 'wander', radius: 2, speed: 1.2, hostile: true, attackable: true, hp: 12, damage: 2, drop: 'crown', dropChance: 1, respawn: 120, aggro: 6 });
-  npc(main, { name: 'Morcego', sprite: 'bat', x: 50.5, z: 12.5, behavior: 'wander', radius: 5, speed: 2.6, hostile: true, attackable: true, hp: 2, damage: 1, drop: 'feather', dropChance: 0.7, respawn: 30 });
+    npc(main, { name: 'Gosminha', sprite: 'slime', x: x + 0.5, z: z + 0.5, behavior: 'wander', radius: 3, speed: 1.6, hostile: true, attackable: true, hp: 3, damage: 1, drop: 'goo', dropChance: 0.8, respawn: 25 });
+  npc(main, { name: 'Gosma Rainha', sprite: 'slime_blue', x: 55.5, z: 44.5, behavior: 'wander', radius: 2, speed: 1.2, hostile: true, attackable: true, hp: 12, damage: 2, drop: 'crown', dropChance: 1, respawn: 120, aggro: 6 });
+  npc(main, { name: 'Morceguinho', sprite: 'bat', x: 50.5, z: 12.5, behavior: 'wander', radius: 5, speed: 2.6, hostile: true, attackable: true, hp: 2, damage: 1, drop: 'feather', dropChance: 0.7, respawn: 30 });
   const shopRoom = Object.values(world.rooms).find(r => r.name === 'Loja');
-  if (shopRoom) npc(shopRoom, { name: 'Vendedor Tom', x: 6.5, z: 2.5, behavior: 'idle', look: { hair: 'curly', hairColor: '#2a1a10', skin: '#a8683c', shirt: 'overall', shirtColor: '#ffffff', pantsColor: '#4aac48', extra: 'mustache' },
-    dialog: ['Bem-vindo à loja!', 'Ainda estou organizando o estoque...', 'Volte mais tarde!'] });
+  if (shopRoom) npc(shopRoom, { name: 'Vendedor Tom', x: 6.5, z: 2.5, behavior: 'idle', look: { hair: 'curly', hairColor: '#141018', skin: '#9a8aa8', shirt: 'overall', shirtColor: '#efe6d8', pantsColor: '#6a1a2e', extra: 'mustache', hat: 'horns', hatColor: '#b0203a' },
+    dialog: ['Bem-vinda à loja de poções!', 'Ainda estou mexendo o caldeirão...', 'Volte quando a lua estiver cheia!'] });
   return world;
 }

@@ -110,11 +110,8 @@ export class WorldView {
     if (x < 0 || z < 0 || x >= r.w || z >= r.h) return null;
     return this.ts.get(r.ground[z * r.w + x]) || null;
   }
-  heightAt(x, z) {
-    const e = this.groundAt(Math.floor(x), Math.floor(z));
-    if (!e) return this.room?.outdoor ? -0.5 : -3;
-    return e.height || 0;
-  }
+  // mapa totalmente plano: tudo (inclusive água e mar) fica na altura 0
+  heightAt() { return 0; }
 
   buildGround() {
     const r = this.room, uv = this.atlas.uv;
@@ -132,11 +129,11 @@ export class WorldView {
       const id = r.ground[z * r.w + x];
       const e = this.ts.get(id);
       const t = uv.get(id) || fallback;
-      const y = e?.height || 0;
+      const y = 0;
       // topo (normal +y). Ordem: (x,z+1) (x+1,z+1) (x+1,z) (x,z) => anti-horário visto de cima
       quad([[x, y, z + 1], [x + 1, y, z + 1], [x + 1, y, z], [x, y, z]], [0, 1, 0], t.top);
       // laterais onde o vizinho é mais baixo
-      const nb = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+      const nb = [];
       for (const [dx, dz] of nb) {
         const ne = this.groundAt(x + dx, z + dz);
         const ny = ne ? (ne.height || 0) : bottom;
@@ -219,7 +216,7 @@ export class WorldView {
     const geo = new THREE.PlaneGeometry(size, size, 128, 128).rotateX(-Math.PI / 2);
     const mat = curved(new THREE.MeshLambertMaterial({ color: 0x3d8ad0 }));
     const m = new THREE.Mesh(geo, mat);
-    m.position.y = (e?.height ?? -0.5) - 0.02;
+    m.position.y = -0.01;
     m.frustumCulled = false;
     this.ocean = m; this.root.add(m);
     if (e) drawEntry(e, this.world.sheets, 128, 128).then(c => {

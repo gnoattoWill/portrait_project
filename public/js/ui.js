@@ -195,18 +195,6 @@ export class UI {
     };
     for (const b of document.querySelectorAll('#hud-right button')) b.onclick = () => acts[b.dataset.act]();
     const g = this.game;
-    const act = $('#btn-act');
-    act.addEventListener('pointerdown', e => { e.preventDefault(); g.input.actions.add('action'); });
-    const run = $('#btn-run');
-    run.addEventListener('pointerdown', e => { e.preventDefault(); g.input.runHeld = !g.input.runHeld; run.classList.toggle('on', g.input.runHeld); });
-    let camHold = 0, camTimer = null;
-    const camStart = dir => e => { e.preventDefault(); camHold = dir; clearInterval(camTimer); camTimer = setInterval(() => { if (settings.camRotate) g.camYawTarget += camHold * 0.05 * settings.camRotateSpeed; }, 16); };
-    const camEnd = () => { clearInterval(camTimer); camHold = 0; };
-    for (const [id, dir] of [['#btn-camL', 1], ['#btn-camR', -1]]) {
-      const b = $(id);
-      b.addEventListener('pointerdown', camStart(dir));
-      b.addEventListener('pointerup', camEnd); b.addEventListener('pointerleave', camEnd); b.addEventListener('pointercancel', camEnd);
-    }
     // chat
     const chatin = $('#chatin');
     addEventListener('keydown', e => {
@@ -225,7 +213,6 @@ export class UI {
     $('#netbadge').textContent = g.mode === 'online'
       ? `🌐 Online · ${g.remotes.size + 1} jogador(es): ${[settings.playerName, ...[...g.remotes.values()].map(r => r.av.name)].join(', ')}`
       : '';
-    document.body.classList.toggle('joy-right', settings.joystickSide === 'right');
   }
 
   bindGame() {
@@ -238,13 +225,27 @@ export class UI {
     g.addEventListener('saved', e => this.toast(g.mode === 'online' ? 'Mundo salvo no servidor' : `Jogo salvo (${Math.round(e.detail / 1024)} KB)`));
     g.addEventListener('togglebuild', () => this.toggleBuild());
     g.addEventListener('hp', () => this.renderHearts());
+    const tb = $('#talkbox');
+    tb.addEventListener('pointerdown', e => { e.preventDefault(); g.advanceTalk(); });
+    g.addEventListener('talk', e => {
+      const d = e.detail;
+      tb.hidden = !d;
+      document.body.classList.toggle('talking', !!d);
+      if (!d) return;
+      tb.querySelector('.who').textContent = d.name;
+      const txt = tb.querySelector('.txt');
+      // efeito de digitação
+      clearInterval(this._typeT);
+      let n = 0; txt.textContent = '';
+      this._typeT = setInterval(() => { n += 2; txt.textContent = d.text.slice(0, n); if (n >= d.text.length) clearInterval(this._typeT); }, 22);
+      tb.querySelector('.more').textContent = d.last ? '✕' : '▼';
+    });
     g.addEventListener('openinventory', () => { if (this.modal.classList.contains('hidden')) this.openInventory(); });
     g.addEventListener('inventory', () => { if (this._invOpen) this._invRender?.(); });
     g.addEventListener('buildchange', () => this.renderBuildbar());
     g.addEventListener('nearportal', e => {
       const p = e.detail;
-      const touch = document.body.classList.contains('touch');
-      $('#hint').textContent = p ? (p.o.link ? `${touch ? 'Toque A' : 'E / Espaço'} ou ande para entrar: ${g.world.rooms[p.o.link.room]?.name || '?'}` : 'Portal sem destino') : '';
+            $('#hint').textContent = p ? (p.o.link ? `Toque na porta para entrar: ${g.world.rooms[p.o.link.room]?.name || '?'}` : 'Porta sem destino') : '';
     });
     g.addEventListener('ops', e => {
       if (e.detail.some(op => op.type.startsWith('tile') || op.type === 'sheetAdd' || op.type === 'tilesetReplace') && g.build.active) this.renderBuildbar();

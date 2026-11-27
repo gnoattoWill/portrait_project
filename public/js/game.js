@@ -1,6 +1,6 @@
 // Núcleo do jogo: cena, laço principal, câmera, cômodos, construção, rede e salvamento.
 import * as THREE from 'three';
-import { curveUniforms, pickGround } from './curve.js';
+import { curveUniforms, pickGround, bendPoint } from './curve.js';
 import { WorldView } from './renderer.js';
 import { Avatar, PlayerController } from './avatar.js';
 import { Input } from './input.js';
@@ -10,7 +10,7 @@ import { saveGame } from './storage.js';
 import { NpcManager, Pickups } from './npc.js';
 import { Inventory, ITEMS } from './items.js';
 import { loadLook, saveLook, normalizeLook } from './character.js';
-import { applyOp, createDefaultWorld, normalizeWorld, makeId, canPlace, portalPoint, footprint, portalRoomOps, clone } from '/shared/world.js';
+import { applyOp, createDefaultWorld, normalizeWorld, makeId, canPlace, portalPoint, footprint, portalRoomOps, clone, objCenter } from '/shared/world.js';
 
 export class Game extends EventTarget {
   constructor(canvas) {
@@ -20,14 +20,14 @@ export class Game extends EventTarget {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 400);
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8a9a70, 2.0));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+    this.scene.add(new THREE.HemisphereLight(0xe8d8ff, 0x3a2a48, 1.9));
+    const sun = new THREE.DirectionalLight(0xffd8f0, 1.0);
     sun.position.set(-0.5, 1, 0.7);
     this.scene.add(sun);
-    this.scene.fog = new THREE.Fog(0x9fd8f5, 20, 48);
+    this.scene.fog = new THREE.Fog(0x2e2140, 18, 42);
 
     this.view = new WorldView(this.scene);
-    this.input = new Input();
+    this.input = new Input(canvas);
     this.net = new Net();
     this.ctrl = new PlayerController();
     this.labels = document.getElementById('labels');
@@ -36,7 +36,9 @@ export class Game extends EventTarget {
 
     this.world = null; this.roomId = 'main';
     this.mode = null; this.slot = null; this.dirty = false;
-    this.camYaw = 0; this.camYawTarget = 0; this.zoom = 1;
+    this.camYaw = 0; this.zoom = 1; this.talkZoomCur = 1; // câmera fixa (sem giro)
+    this.lock = null; this.goal = null; this.talk = null;
+    this.camFocus = new THREE.Vector3();
     this.camTarget = new THREE.Vector3();
     this.running = false;
     this.portalArmed = true;
@@ -116,6 +118,7 @@ export class Game extends EventTarget {
     await this.view.setRoom(roomId);
     const r = this.view.room;
     this.npcs.setRoom(r);
+    this.lock = null; this.goal = null; if (this.talk) this.endTalk();
     this.player.x = clamp(x, 0.3, r.w - 0.3); this.player.z = clamp(z, 0.3, r.h - 0.3);
     this.ctrl.vx = this.ctrl.vz = 0;
     this.portalArmed = false;
@@ -133,7 +136,7 @@ export class Game extends EventTarget {
   applyLook() {
     const r = this.room;
     const indoor = r && !r.outdoor;
-    const sky = indoor ? new THREE.Color(0x1a1410) : new THREE.Color(settings.skyColor);
+    const sky = indoor ? new THREE.Color(0x120c18) : new THREE.Color(settings.skyColor);
     this.scene.background = sky;
     this.scene.fog.color.copy(sky);
     const far = settings.fogFar;
@@ -309,36 +312,27 @@ export class Game extends EventTarget {
   }
 
   bindPointer() {
-    const c = this.canvas;
-    let painting = false, rotating = false, lastX = 0, lastCell = null;
-    c.addEventListener('contextmenu', e => e.preventDefault());
-    c.addEventListener('pointerdown', e => {
-      if (!this.running) return;
-      if (e.button === 2 || (e.button === 0 && e.altKey)) { rotating = true; lastX = e.clientX; c.setPointerCapture(e.pointerId); return; }
-      if (e.button === 0 && !this.build.active) { this.tapAttack(e); return; }
-      if (e.button !== 0 || !this.build.active) return;
-      painting = true; lastCell = null;
-      c.setPointerCapture(e.pointerId);
-      const cell = this.cellAt(e);
-      if (cell) { this.applyTool(cell, true); lastCell = cell.key; }
-    });
-    c.addEventListener('pointermove', e => {
-      if (rotating) {
-        if (settings.camRotate) this.camYawTarget -= (e.clientX - lastX) * 0.005 * settings.camRotateSpeed;
-        lastX = e.clientX; return;
-      }
-      if (!this.build.active) return;
+    const c = this.canvas, inp = this.input;
+    let painting = false, lastCell = null;
+    const ok = () => this.running && this.player;
+    // zona de baixo: toque rápido = ataque
+    inp.on('attackTap', e => { if (!ok()) return; if (this.talk) return this.advanceTalk(); this.attackTap(); });
+    // zona de cima: interagir / travar mira
+    inp.on('interactTap', e => { if (!ok()) return; if (this.talk) return this.advanceTalk(); this.interactTap(e); });
+    // construção
+    const paint = (e, click) => {
       const cell = this.cellAt(e);
       this.updateHover(cell);
-      if (painting && cell && cell.key !== lastCell) {
-        lastCell = cell.key;
-        const e2 = this.view.ts.get(this.build.entry);
-        if (this.build.tool === 'erase' || (this.build.tool === 'place' && (e2?.cat === 'ground' || e2?.cat === 'object'))) this.applyTool(cell, false);
-      }
-    });
-    const up = () => { painting = false; rotating = false; };
-    c.addEventListener('pointerup', up);
-    c.addEventListener('pointercancel', up);
+      if (!cell || cell.key === lastCell) return;
+      lastCell = cell.key;
+      const e2 = this.view.ts.get(this.build.entry);
+      if (click || this.build.tool === 'erase' || (this.build.tool === 'place' && (e2?.cat === 'ground' || e2?.cat === 'object'))) this.applyTool(cell, click);
+    };
+    inp.on('buildDown', e => { if (!ok()) return; painting = true; lastCell = null; paint(e, true); });
+    inp.on('buildMove', e => { if (painting) paint(e, false); });
+    inp.on('buildUp', () => { painting = false; });
+    inp.on('buildTap', e => { if (!ok()) return; lastCell = null; paint(e, true); });
+    inp.on('hover', e => { if (this.build.active && !painting) this.updateHover(this.cellAt(e)); });
     c.addEventListener('pointerleave', () => this.view.showCursor(null));
     c.addEventListener('wheel', e => {
       e.preventDefault();
@@ -432,18 +426,13 @@ export class Game extends EventTarget {
     if (!this.running || !this.player) { this.renderer.render(this.scene, this.camera); return; }
     const inp = this.input;
 
-    // giro de câmera por teclado
-    if (settings.camRotate) {
-      if (inp.keys.has('q')) this.camYawTarget += dt * settings.camRotateSpeed * 1.5;
-      if (inp.keys.has('e') && !this.nearPortal) this.camYawTarget -= dt * settings.camRotateSpeed * 1.5;
-      this.camYawTarget += inp.camDelta; inp.camDelta = 0;
-    } else this.camYawTarget = 0;
-    this.camYaw += (this.camYawTarget - this.camYaw) * (1 - Math.exp(-10 * dt));
-
-    const move = inp.getMove();
+    let move = inp.getMove();
+    if (this.talk) move = { x: 0, y: 0, mag: 0, run: false };
+    else move = this.autoWalk(move, dt);
     this.ctrl.step(this.player, dt, move, this.camYaw, this.view);
+    this.updateLock(move);
     this.player.update(dt, this.camYaw, (x, z) => this.view.heightAt(x, z));
-    this.checkPortals(move);
+    this.checkPortals();
     this.combatFrame(dt);
     if (this.input.enabled) this.npcs.update(dt);
     this.pickups.update(dt);
@@ -463,17 +452,21 @@ export class Game extends EventTarget {
     // câmera
     const indoor = !this.room.outdoor;
     const sm = 1 - Math.exp(-settings.camSmooth * dt);
-    this.camTarget.x += (this.player.x - this.camTarget.x) * sm;
-    this.camTarget.z += (this.player.z - this.camTarget.z) * sm;
+    // foco: o jogador, ou o meio da conversa com um NPC (com zoom)
+    let fx = this.player.x, fz = this.player.z, offset = settings.camOffset;
+    if (this.talk) { fx = (fx + this.talk.npc.av.x) / 2; fz = (fz + this.talk.npc.av.z) / 2; offset = 0.2; }
+    const zt = this.talk ? settings.talkZoom / 100 : 1;
+    this.talkZoomCur += (zt - this.talkZoomCur) * (1 - Math.exp(-5 * dt));
+    this.camTarget.x += (fx - this.camTarget.x) * sm;
+    this.camTarget.z += (fz - this.camTarget.z) * sm;
     this.camTarget.y += (this.player.y - this.camTarget.y) * sm;
-    const dist = (indoor ? settings.camIndoorDistance : settings.camDistance) * this.zoom;
-    const pitch = THREE.MathUtils.degToRad(settings.camPitch);
+    this.camFocus.z += ((offset * this.talkZoomCur) - this.camFocus.z) * sm;
+    const dist = (indoor ? settings.camIndoorDistance : settings.camDistance) * this.zoom * this.talkZoomCur;
+    const pitch = THREE.MathUtils.degToRad(this.talk ? settings.camPitch * 0.8 : settings.camPitch);
     const ty = this.camTarget.y + 0.7;
-    this.camera.position.set(
-      this.camTarget.x + Math.sin(this.camYaw) * Math.cos(pitch) * dist,
-      ty + Math.sin(pitch) * dist,
-      this.camTarget.z + Math.cos(this.camYaw) * Math.cos(pitch) * dist);
-    this.camera.lookAt(this.camTarget.x, ty, this.camTarget.z);
+    const lz = this.camTarget.z + this.camFocus.z; // desloca o olhar para o personagem ficar mais acima na tela
+    this.camera.position.set(this.camTarget.x, ty + Math.sin(pitch) * dist, lz + Math.cos(pitch) * dist);
+    this.camera.lookAt(this.camTarget.x, ty, lz);
     curveUniforms.uCurveCenter.value.set(this.camTarget.x, 0, this.camTarget.z);
 
     this.view.update(this.camYaw, dt);
@@ -483,6 +476,7 @@ export class Game extends EventTarget {
     const w = innerWidth, h = innerHeight;
     this.player.updateLabel(this.camera, w, h);
     this.npcs.updateLabels(this.camera, w, h);
+    this.updateReticle(w, h);
     for (const r of this.remotes.values()) if (r.room === this.roomId) r.av.updateLabel(this.camera, w, h);
 
     this.sendState(false);
@@ -505,16 +499,190 @@ export class Game extends EventTarget {
     this.net.send({ type: 'profile', name: settings.playerName, look: this.effectiveLook() });
   }
 
-  tapAttack(e) {
-    if (!settings.tapToAttack || this.dead) return;
-    const cell = this.cellAt(e);
+  // ---------------- toque: ataque, mira e interação ----------------
+  attackTap() {
+    if (this.dead) return;
+    this.goal = null;
+    const t = this.lockTarget();
+    if (t) this.attack(Math.atan2(t.av.x - this.player.x, t.av.z - this.player.z));
+    else this.attack();
+  }
+
+  lockTarget() {
+    const s = this.lock;
+    if (!s || s.deadUntil || !this.npcs.list.has(s.def.id) || this.npcs.list.get(s.def.id) !== s) { this.lock = null; return null; }
+    if (Math.hypot(s.av.x - this.player.x, s.av.z - this.player.z) > settings.lockRange) { this.lock = null; return null; }
+    return s;
+  }
+
+  // posição na tela de um ponto do mundo (já curvado)
+  screenOf(x, y, z) {
+    const v = bendPoint(new THREE.Vector3(x, y, z)).project(this.camera);
+    return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight, ok: v.z < 1 };
+  }
+
+  pickNpc(e) {
+    let best = null, bd = Infinity;
+    for (const s of this.npcs.list.values()) {
+      if (s.deadUntil) continue;
+      const a = this.screenOf(s.av.x, s.av.y + s.av.h * 0.5, s.av.z), b = this.screenOf(s.av.x, s.av.y, s.av.z);
+      const r = Math.max(36, Math.abs(b.y - a.y) * 1.3);
+      const d = Math.hypot(e.clientX - a.x, e.clientY - a.y);
+      if (a.ok && d < r && d < bd) { bd = d; best = s; }
+    }
+    return best;
+  }
+
+  pickObject(e) {
+    // objetos em pé: testa o retângulo do sprite na tela
+    let best = null, bd = Infinity;
+    for (const o of Object.values(this.room.objects)) {
+      const en = this.view.ts.get(o.t);
+      if (!en) continue;
+      const c = objCenter(o, en);
+      const base = this.screenOf(c.x, 0, c.z);
+      if (!base.ok) continue;
+      const top = this.screenOf(c.x, en.flat ? 0.01 : en.h, c.z);
+      const side = this.screenOf(c.x + en.w / 2, 0, c.z);
+      const hw = Math.max(18, Math.abs(side.x - base.x));
+      const y0 = Math.min(top.y, base.y) - 6, y1 = Math.max(base.y, top.y) + (en.flat ? hw * 0.6 : 10);
+      if (e.clientX < base.x - hw || e.clientX > base.x + hw || e.clientY < y0 || e.clientY > y1) continue;
+      const d = Math.hypot(e.clientX - base.x, e.clientY - (y0 + y1) / 2) - (en.flat ? 30 : 0) + (en.flat ? 40 : 0);
+      if (d < bd) { bd = d; best = { o, e: en, c }; }
+    }
+    return best;
+  }
+
+  interactTap(e) {
+    if (this.dead) return;
     const p = this.player;
-    if (cell) {
-      // tocar perto de um NPC amigável = conversar
-      const npc = this.npcs.nearestTalkable(cell.px, cell.pz, 0.9);
-      if (npc && Math.hypot(npc.av.x - p.x, npc.av.z - p.z) < 2.2) { this.npcs.talk(npc); return; }
-      this.attack(Math.atan2(cell.px - p.x, cell.pz - p.z));
-    } else this.attack();
+    // 1) NPC
+    const npc = this.pickNpc(e);
+    if (npc) {
+      if (npc.def.hostile || (npc.def.attackable && !npc.def.dialog.length)) {
+        this.lock = this.lock === npc ? null : npc;
+        this.toast(this.lock ? `Mira travada em ${npc.def.name}` : 'Mira destravada');
+        return;
+      }
+      return this.walkTo(npc.av, 1.5, () => this.startTalk(npc), true);
+    }
+    // 2) item no chão
+    const g = this.cellAt(e);
+    if (g) {
+      const it = this.pickups.items.find(i => i.room === this.roomId && Math.hypot(i.x - g.px, i.z - g.pz) < 0.9);
+      if (it) return this.walkTo({ x: it.x, z: it.z }, 0.3, null);
+    }
+    // 3) objetos / portais
+    const ob = this.pickObject(e);
+    if (ob) {
+      const { o, e: en, c } = ob;
+      if (en.cat === 'portal') {
+        const pp = portalPoint(o, en);
+        return this.walkTo(pp, 0.75, () => this.usePortal(o));
+      }
+      const { fw, fd } = footprint(en);
+      const r = Math.max(fw, fd) / 2 + settings.playerRadius + 0.55;
+      return this.walkTo(c, r, () => this.interactObject(o, en));
+    }
+    // 4) chão vazio: anda até lá
+    if (g && settings.autoWalk) this.walkTo({ x: g.px, z: g.pz }, 0.25, null);
+  }
+
+  walkTo(target, range, onArrive, live = false) {
+    const p = this.player;
+    const tx = () => live ? target.x : target.x, tz = () => target.z;
+    if (Math.hypot(tx() - p.x, tz() - p.z) <= range) { onArrive?.(); return; }
+    if (!settings.autoWalk) { if (onArrive) this.toast('Chegue mais perto para interagir.'); return; }
+    this.goal = { target, range, onArrive, best: Infinity, stuck: 0 };
+  }
+
+  autoWalk(move, dt) {
+    const g = this.goal;
+    if (!g) return move;
+    if (move.mag > 0.05) { this.goal = null; return move; } // controle manual cancela
+    const p = this.player;
+    const dx = g.target.x - p.x, dz = g.target.z - p.z, d = Math.hypot(dx, dz);
+    if (d <= g.range) { this.goal = null; g.onArrive?.(); return move; }
+    if (d < g.best - 0.05) { g.best = d; g.stuck = 0; } else if ((g.stuck += dt) > 1.2) { this.goal = null; if (g.onArrive) this.toast('Não consigo chegar lá.'); return move; }
+    // câmera fixa (yaw 0): frente = -z, direita = +x
+    return { x: dx / d, y: -dz / d, mag: Math.min(1, d * 1.5 + 0.3), run: d > 5 };
+  }
+
+  updateLock(move) {
+    const t = this.lockTarget();
+    if (t && move.mag < 0.05) {
+      const want = Math.atan2(t.av.x - this.player.x, t.av.z - this.player.z);
+      let d = want - this.player.rot; d = Math.atan2(Math.sin(d), Math.cos(d));
+      this.player.rot += d * 0.25;
+    }
+  }
+
+  updateReticle(w, h) {
+    const el = this.reticle ||= document.getElementById('reticle');
+    const t = this.lockTarget();
+    if (!t || !el) { if (el) el.hidden = true; return; }
+    const s = this.screenOf(t.av.x, t.av.y + t.av.h * 0.5, t.av.z);
+    el.hidden = !s.ok;
+    el.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -50%)`;
+  }
+
+  usePortal(o) {
+    if (!o.link) { this.toast('Esta porta ainda não leva a lugar nenhum. Use Construir → Ligar portal.'); return; }
+    this.lock = null;
+    this.enterRoom(o.link.room, o.link.x, o.link.z);
+  }
+
+  interactObject(o, en) {
+    const now = performance.now();
+    const p = this.player;
+    const c = objCenter(o, en);
+    p.rot = Math.atan2(c.x - p.x, c.z - p.z);
+    this.view.shake(o.id);
+    const ready = (this.objHitCd.get(o.id) || 0) <= now;
+    const give = (item, ch, msg) => {
+      if (!ready) return this.toast('Já peguei tudo daqui por enquanto.');
+      this.objHitCd.set(o.id, now + 8000);
+      if (Math.random() < ch) this.pickups.drop(item, o.x + 0.5, o.z + 1.1); else this.toast(msg);
+    };
+    switch (o.t) {
+      case 'fruittree': return give('fruit', 0.85, 'Nenhuma maçã caiu...');
+      case 'tree': case 'pine': return give('wood', 0.35, 'A árvore balançou.');
+      case 'rock': return this.toast(o.label || 'Aqui jaz... um segredo. 🦇');
+      case 'bush': return give('fruit', 0.1, 'Os olhinhos do arbusto piscaram para você.');
+      case 'sign': return this.toast(o.label || 'A placa diz: "Cuidado com as gosminhas!"');
+      case 'mailbox': return this.toast('Nenhuma carta... só teias de aranha.');
+      case 'bed': this.heal(settings.playerMaxHp); return this.toast('Você tirou um cochilo no caixão. Vida cheia!');
+      case 'bookshelf': return this.toast('Um grimório: "Feitiços fofos para noites sombrias".');
+      case 'tv': return this.toast('O fantasminha da TV acenou para você.');
+      default: return this.toast(en.name);
+    }
+  }
+
+  // ---------------- conversa ----------------
+  startTalk(s) {
+    const lines = s.def.dialog.length ? s.def.dialog : ['...'];
+    this.goal = null;
+    this.talk = { npc: s, i: 0, lines };
+    const p = this.player;
+    s.av.rot = Math.atan2(p.x - s.av.x, p.z - s.av.z);
+    p.rot = Math.atan2(s.av.x - p.x, s.av.z - p.z);
+    s.wait = 999; s.target = null;
+    this.emit('talk', { name: s.def.name, text: lines[0], last: lines.length === 1 });
+  }
+
+  advanceTalk() {
+    const t = this.talk;
+    if (!t) return;
+    t.i++;
+    if (t.i >= t.lines.length) return this.endTalk();
+    this.emit('talk', { name: t.npc.def.name, text: t.lines[t.i], last: t.i === t.lines.length - 1 });
+  }
+
+  endTalk() {
+    if (!this.talk) return;
+    this.talk.npc.wait = 1.5;
+    this.talk = null;
+    this.emit('talk', null);
   }
 
   attack(dirRot) {
@@ -597,43 +765,28 @@ export class Game extends EventTarget {
     this.atkCd -= dt; this.invulnT -= dt;
     this.player.group.visible = !(this.invulnT > 0 && Math.floor(this.invulnT * 12) % 2);
     const inp = this.input;
-    const ke = inp.consume('key:e'), ken = inp.consume('key:enter'), ksp = inp.consume('key: '), ka = inp.consume('action');
-    if (ke || ken || ksp || ka) {
-      const npc = this.npcs.nearestTalkable(this.player.x, this.player.z);
-      if (npc) this.npcs.talk(npc);
-      else if (ksp || ka) this.attack();
+    if (this.talk) {
+      if (inp.consume('key: ') || inp.consume('key:enter') || inp.consume('key:e')) this.advanceTalk();
+      if (inp.consume('key:escape')) this.endTalk();
+      return;
     }
-    if (inp.consume('key:f') || inp.consume('key:j') || inp.consume('attack')) this.attack();
+    if (inp.consume('key:f') || inp.consume('key:j') || inp.consume('key: ') || inp.consume('attack')) this.attackTap();
     if (inp.consume('key:i')) this.emit('openinventory');
   }
 
-  checkPortals(move) {
+  // só mostra a dica; entrar exige tocar na porta (zona de interação)
+  checkPortals() {
     const p = this.player, room = this.room;
-    let near = null, nearD = 1e9;
+    let near = null;
     for (const o of Object.values(room.objects)) {
       const e = this.view.ts.get(o.t);
       if (!e || e.cat !== 'portal') continue;
       const pp = portalPoint(o, e);
-      const { fw } = footprint(e);
-      const dx = Math.max(0, Math.abs(p.x - pp.x) - (e.solid ? Math.max(0, fw / 2 - 0.9) : 0));
-      const d = Math.hypot(dx, p.z - pp.z);
-      if (d < nearD) { nearD = d; near = { o, e, d }; }
+      const d = Math.hypot(p.x - pp.x, p.z - pp.z);
+      if (d < 1.6 && (!near || d < near.d)) near = { o, e, d };
     }
-    if (!this.portalArmed) { if (!near || near.d > 0.85) this.portalArmed = true; this.nearPortal = null; return; }
-    this.nearPortal = near && near.d < 0.6 ? near : null;
-    this.emit('nearportal', this.nearPortal);
-    if (!this.nearPortal) return;
-    const { o, e } = this.nearPortal;
-    // direção desejada no mundo (mesma conversão do PlayerController)
-    const wantX = Math.cos(this.camYaw) * move.x - Math.sin(this.camYaw) * move.y;
-    const wantZ = -Math.sin(this.camYaw) * move.x - Math.cos(this.camYaw) * move.y;
-    const pushing = e.solid ? (wantZ < -0.4) : (move.mag > 0.1 && Math.hypot(wantX, wantZ) > 0.1);
-    const action = this.input.consume('key:e') || this.input.consume('key: ') || this.input.consume('key:enter') || this.input.consume('action');
-    if (pushing || action) {
-      if (!o.link) { if (action || !this._warned) this.toast('Este portal ainda não leva a lugar nenhum. Use Construir → Ligar portal.'); this._warned = true; this.portalArmed = false; return; }
-      this._warned = false;
-      this.enterRoom(o.link.room, o.link.x, o.link.z);
-    }
+    if ((near?.o.id || null) !== (this.nearPortal?.o.id || null)) this.emit('nearportal', near);
+    this.nearPortal = near;
   }
 }
 

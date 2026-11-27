@@ -21,21 +21,24 @@ Abre direto no navegador, sem servidor (sem multijogador LAN).
 
 ## Controles
 
-| Ação | Teclado / mouse | Toque |
+A tela é dividida em duas áreas (a altura é ajustável em ⚙️ → Controles):
+
+| Área | Gesto | Ação |
 |---|---|---|
-| Andar (360°, analógico) | WASD / setas, gamepad | joystick virtual |
-| Correr | Shift | botão *Correr* ou joystick no máximo |
-| Entrar em porta | andar na direção dela, E ou Espaço | botão A |
-| Girar câmera | Q / E, botão direito + arrastar | ⟲ ⟳ |
-| Zoom | roda do mouse | — |
-| Atacar | clique na tela, F, Espaço | tocar na tela, botão A |
-| Conversar com NPC | E / Enter perto dele, ou clicar nele | botão A / tocar no NPC |
-| Itens | I | 🎒 |
-| Modo construção | B | 🔨 |
-| Chat | Enter | — |
+| 1/3 de baixo | arrastar em qualquer ponto | joystick transparente (360°, no máximo corre) |
+| 1/3 de baixo | toque rápido | atacar (na direção do alvo travado, se houver) |
+| 2/3 de cima | tocar num inimigo | travar/destravar a mira |
+| 2/3 de cima | tocar em NPC, objeto, porta, item | o personagem anda até lá e interage |
+| 2/3 de cima | tocar no chão | anda até o ponto |
+| conversa | tocar em qualquer lugar | próxima fala (a câmera dá zoom) |
+
+No teclado: WASD/setas andam, Shift corre, F/Espaço atacam, I abre itens, B construção.
+A câmera é fixa. Portas só abrem tocando nelas.
 
 ## Recursos
 
+- **Mapa plano**: todo o terreno, inclusive água e mar, fica no mesmo nível.
+- **Estilo dark fofo**: paleta escura (roxo, rosa, vermelho-sangue, osso) com carinhas fofas e detalhes de terror.
 - **Mundo cilíndrico**: o mundo é plano na lógica e é enrolado no vertex shader
   (`public/js/curve.js`). Curvatura frontal e lateral ajustáveis.
 - **Objetos 2D em SVG ("tapa-buraco")**: billboards que sempre encaram a câmera, ou deitados no chão.
