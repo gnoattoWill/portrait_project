@@ -197,3 +197,6 @@ body.talking #hud-right, body.talking #hearts, body.talking #hint { opacity: 0; 
 #invwheel .pos { font-size: 12px; font-weight: 800; color: #b6a4c8; margin-bottom: 4px; }
 #invwheel .help { font-size: 11px; color: #b6a4c8; margin-top: 6px; }
 #hint { bottom: calc(var(--mz, 34%) + 14px) !important; }
+#fps { position: fixed; left: 50%; transform: translateX(-50%); top: max(6px, env(safe-area-inset-top)); z-index: 9; font: 700 12px ui-monospace, Menlo, monospace; color: #a8f0d8; background: rgba(20,16,24,.7); padding: 2px 8px; border-radius: 8px; pointer-events: none; }
+#fps.mid { color: #ffd27a; } #fps.bad { color: #ff5a7a; }
+#fps { left: auto !important; right: max(8px, env(safe-area-inset-right)) !important; top: auto !important; bottom: max(6px, env(safe-area-inset-bottom)) !important; transform: none !important; }

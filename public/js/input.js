@@ -109,11 +109,11 @@ export class Input {
     const horiz = Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.3;
     if (this.invOpen) {
       if (horiz && dx < 0) this.fire('invClose', e);
-      else if (p.moved < 20) this.fire('invSelect', e);
+      else if (p.moved < 30) this.fire('invSelect', e);
       else if (!p.stepped && Math.abs(dy) > 25) this.fire('invStep', dy > 0 ? 1 : -1);
     } else {
       if (horiz && dx > 0) this.fire('invOpen', e);
-      else if (p.moved < 20) this.fire('interactTap', e);
+      else if (p.moved < 30 || (!horiz && Math.abs(dy) < 40)) this.fire('interactTap', e);
     }
   }
 

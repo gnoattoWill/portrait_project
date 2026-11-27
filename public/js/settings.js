@@ -17,7 +17,7 @@ export const SETTINGS_DEF = [
     { key: 'interactRange', label: 'Distância para interagir', type: 'range', min: 0.6, max: 4, step: 0.1, def: 1.6, unit: 'u' },
   ] },
   { group: 'Combate', items: [
-    { key: 'lockRange', label: 'Distância máxima da mira travada', type: 'range', min: 3, max: 30, step: 1, def: 10, unit: 'u' },
+    { key: 'lockRange', label: 'Distância máxima da mira travada', type: 'range', min: 3, max: 30, step: 1, def: 14, unit: 'u' },
     { key: 'lockStrafe', label: 'Velocidade andando travado (%)', type: 'range', min: 30, max: 100, step: 5, def: 80 },
     { key: 'attackArc', label: 'Área do ataque (graus)', type: 'range', min: 20, max: 360, step: 5, def: 100, unit: '°' },
     { key: 'lunge', label: 'Avanço ao atacar', type: 'range', min: 0, max: 10, step: 0.5, def: 3.5 },
@@ -60,9 +60,10 @@ export const SETTINGS_DEF = [
     { key: 'joystickOpacity', label: 'Opacidade do joystick', type: 'range', min: 0.05, max: 1, step: 0.05, def: 0.35 },
   ] },
   { group: 'Depuração', items: [
+    { key: 'showFps', label: 'Mostrar FPS', type: 'bool', def: true },
     { key: 'debugCollision', label: 'Mostrar marcas de colisão (tecla G)', type: 'bool', def: true },
     { key: 'showInteractLines', label: 'Mostrar linhas de interação', type: 'bool', def: true },
-    { key: 'inkWidth', label: 'Espessura das linhas de tinta', type: 'range', min: 0.02, max: 0.2, step: 0.005, def: 0.07 },
+    { key: 'inkWidth', label: 'Espessura das linhas de interação/mira', type: 'range', min: 0.02, max: 0.2, step: 0.005, def: 0.07 },
   ] },
   { group: 'Gráficos', items: [
     { key: 'renderScale', label: 'Escala de resolução', type: 'range', min: 0.3, max: 2, step: 0.05, def: 1 },
@@ -83,11 +84,12 @@ for (const g of SETTINGS_DEF) for (const it of g.items) defaults[it.key] = it.de
 export const settings = { ...defaults };
 const listeners = new Set();
 
-const SETTINGS_VERSION = 2;
+const SETTINGS_VERSION = 3;
 export function loadSettings() {
   try {
     const st = JSON.parse(localStorage.getItem(KEY) || '{}');
-    if ((st._v || 1) < SETTINGS_VERSION) { delete st.skyColor; delete st.fogFar; }
+    if ((st._v || 1) < 2) { delete st.skyColor; delete st.fogFar; }
+    if ((st._v || 1) < 3) delete st.lockRange;
     Object.assign(settings, st);
   } catch {}
   settings._v = SETTINGS_VERSION;

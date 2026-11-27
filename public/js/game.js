@@ -54,6 +54,8 @@ export class Game extends EventTarget {
     this.pickups = new Pickups(this);
     this.objHitCd = new Map();
     this.ink = new InkLayer(this.scene);
+    this.debugInk = new InkLayer(this.scene);
+    this.fps = { frames: 0, t: 0, el: document.getElementById('fps') };
     this.floaters = [];
     this.stamina = settings.staminaMax; this.staminaWait = 0; this.exhausted = false;
     this.focus = null; this.focusKey = null;
@@ -491,6 +493,8 @@ export class Game extends EventTarget {
 
     this.view.update(this.camYaw, dt);
     this.drawInk(this.clock.elapsedTime);
+    this.drawDebug(this.clock.elapsedTime);
+    this.updateFps(dt);
     this.view.followOcean(this.camTarget.x, this.camTarget.z);
     this.renderer.render(this.scene, this.camera);
 
@@ -565,37 +569,6 @@ export class Game extends EventTarget {
     return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight, ok: v.z < 1 };
   }
 
-  pickNpc(e) {
-    let best = null, bd = Infinity;
-    for (const s of this.npcs.list.values()) {
-      if (s.deadUntil) continue;
-      const a = this.screenOf(s.av.x, s.av.y + s.av.h * 0.5, s.av.z), b = this.screenOf(s.av.x, s.av.y, s.av.z);
-      const r = Math.max(36, Math.abs(b.y - a.y) * 1.3);
-      const d = Math.hypot(e.clientX - a.x, e.clientY - a.y);
-      if (a.ok && d < r && d < bd) { bd = d; best = s; }
-    }
-    return best;
-  }
-
-  pickObject(e) {
-    let best = null, bd = Infinity;
-    for (const o of Object.values(this.room.objects)) {
-      const en = this.view.ts.get(o.t);
-      if (!en) continue;
-      const c = objCenter(o, en);
-      const base = this.screenOf(c.x, 0, c.z);
-      if (!base.ok) continue;
-      const top = this.screenOf(c.x, en.flat ? 0.01 : en.h, c.z);
-      const side = this.screenOf(c.x + en.w / 2, 0, c.z);
-      const hw = Math.max(18, Math.abs(side.x - base.x));
-      const y0 = Math.min(top.y, base.y) - 6, y1 = Math.max(base.y, top.y) + (en.flat ? hw * 0.6 : 10);
-      if (e.clientX < base.x - hw || e.clientX > base.x + hw || e.clientY < y0 || e.clientY > y1) continue;
-      const d = Math.hypot(e.clientX - base.x, e.clientY - (y0 + y1) / 2);
-      if (d < bd) { bd = d; best = o; }
-    }
-    return best;
-  }
-
   // distância do jogador até a pegada (retângulo) de um objeto
   distToObj(o, en) {
     const { fw, fd } = footprint(en);
@@ -622,11 +595,12 @@ export class Game extends EventTarget {
         if (d <= R) out.push({ kind: 'portal', ref: o, d, x: pp.x, z: pp.z, label: o.link ? `Entrar: ${this.world.rooms[o.link.room]?.name || '?'}` : 'Porta sem destino', act: () => this.usePortal(o) });
         continue;
       }
-      if (en.flat || !OBJ_ACTIONS[o.t]) continue; // só objetos com alguma ação
+      if (en.flat) continue;
       const d = this.distToObj(o, en);
       if (d <= R) { const c = objCenter(o, en); out.push({ kind: 'obj', ref: o, d, x: c.x, z: c.z, label: (OBJ_ACTIONS[o.t] || 'Examinar') + ': ' + en.name, act: () => this.interactObject(o, en) }); }
     }
-    return out.sort((a, b) => a.d - b.d);
+    const bias = { npc: -0.4, portal: -0.25, obj: 0 };
+    return out.sort((a, b) => (a.d + bias[a.kind]) - (b.d + bias[b.kind]));
   }
 
   updateFocus() {
@@ -636,25 +610,60 @@ export class Game extends EventTarget {
     this.focus = f;
   }
 
+  // Escolhe o que está sob o toque, com margem generosa: NPCs (mesmo andando),
+  // objetos e portas. Compara a distância do toque ao centro do sprite na tela,
+  // normalizada pelo tamanho dele, e também testa o ponto do chão tocado.
+  pickTarget(e) {
+    const tx = e.clientX, ty = e.clientY;
+    const ground = this.cellAt(e);
+    const p = this.player;
+    let best = null, bs = Infinity, bestNpc = null, bn = Infinity;
+    const consider = (kind, ref, x, z, h, w, wx, wz) => {
+      const c = this.screenOf(x, h * 0.5, z);
+      if (!c.ok) return;
+      const top = this.screenOf(x, h, z), base = this.screenOf(x, 0, z), side = this.screenOf(x + w / 2, 0, z);
+      const rh = Math.max(34, Math.abs(base.y - top.y) * 0.6), rw = Math.max(34, Math.abs(side.x - base.x) * 1.1);
+      let score = Math.hypot((tx - c.x) / rw, (ty - c.y) / rh);
+      if (ground) { const gd = Math.hypot(ground.px - (wx ?? x), ground.pz - (wz ?? z)); if (gd < 1.1) score = Math.min(score, 0.6 + gd * 0.3); }
+      if (kind === 'npc') { if (score < 1.7 && score < bn) { bn = score; bestNpc = { kind, ref }; } return; }
+      if (score < 1.25 && score < bs) { bs = score; best = { kind, ref }; }
+    };
+    for (const s of this.npcs.list.values()) if (!s.deadUntil) consider('npc', s, s.av.x, s.av.z, s.av.h, s.av.w);
+    for (const o of Object.values(this.room.objects)) {
+      const en = this.view.ts.get(o.t);
+      if (!en || en.flat) continue;
+      const c = objCenter(o, en);
+      if (Math.hypot(c.x - p.x, c.z - p.z) > 16) continue;
+      if (en.cat === 'portal') { const pp = portalPoint(o, en); consider('portal', o, c.x, c.z, en.h, en.w, pp.x, pp.z); }
+      else consider('obj', o, c.x, c.z, en.h, en.w);
+    }
+    // NPCs (que se movem) ganham do cenário, a menos que o objeto esteja bem mais certeiro
+    if (bestNpc && (!best || bs > bn * 0.45)) return bestNpc;
+    return best;
+  }
+
   interactTap(e) {
     if (this.dead) return;
-    const npc = this.pickNpc(e);
-    if (npc && (npc.def.hostile || (npc.def.attackable && !npc.def.dialog.length))) {
+    const t = this.pickTarget(e);
+    if (t?.kind === 'npc' && (t.ref.def.hostile || (t.ref.def.attackable && !t.ref.def.dialog.length))) {
+      const npc = t.ref;
       if (this.lock === npc) return this.setLock(null);
       if (Math.hypot(npc.av.x - this.player.x, npc.av.z - this.player.z) > settings.lockRange) return this.toast('Longe demais para mirar.');
       return this.setLock(npc);
     }
-    const near = this.interactables();
-    let target = null;
-    if (npc) target = near.find(c => c.ref === npc) || 'far';
-    else {
-      const o = this.pickObject(e);
-      if (o) target = near.find(c => c.ref === o) || (OBJ_ACTIONS[o.t] || this.view.ts.get(o.t)?.cat === 'portal' ? 'far' : null);
+    if (t) {
+      const c = this.interactables().find(c => c.ref === t.ref);
+      if (c) return c.act();
+      return this.toast('Chegue mais perto para interagir.');
     }
-    if (target === 'far') return this.toast('Chegue mais perto para interagir.');
-    // tocar em qualquer lugar usa o alvo destacado (com pausa logo após uma conversa)
-    if (!target && this.focus && performance.now() - (this.talkEndedAt || 0) > 700) target = this.focus;
-    if (target) return target.act();
+    // tocar no vazio usa o alvo destacado (com pausa logo após uma conversa)
+    if (this.focus && performance.now() - (this.talkEndedAt || 0) > 700) return this.focus.act();
+    // sem nada perto: trava no inimigo mais próximo do toque, se houver
+    const g = this.cellAt(e);
+    if (g) {
+      const near = this.lockables().map(s => ({ s, d: Math.hypot(s.av.x - g.px, s.av.z - g.pz) })).sort((a, b) => a.d - b.d)[0];
+      if (near && near.d < 2.5) return this.setLock(near.s);
+    }
     if (this.lock) this.setLock(null);
   }
 
@@ -707,6 +716,13 @@ export class Game extends EventTarget {
       case 'bed': this.heal(settings.playerMaxHp); this.stamina = settings.staminaMax; this.emit('stamina'); return this.toast('Você tirou um cochilo no caixão. Vida e stamina cheias!');
       case 'bookshelf': return this.toast('Um grimório: "Feitiços fofos para noites sombrias".');
       case 'tv': return this.toast('O fantasminha da TV acenou para você.');
+      case 'lamp': return this.toast('A chama roxa tremeluziu mais forte.');
+      case 'bench': case 'chair': this.stamina = settings.staminaMax; this.emit('stamina'); return this.toast('Você sentou um pouquinho. Stamina cheia!');
+      case 'plant': return this.toast('A planta carnívora mastigou... nada. Ela parece feliz.');
+      case 'flower_red': return this.toast('Cheiro de chuva e mistério.');
+      case 'flower_yellow': return this.toast('A flor piscou de volta. 👁');
+      case 'flower_blue': return give('fruit', 0.25, 'O cogumelo deu uma risadinha.');
+      case 'table': return this.toast('Uma vela que nunca derrete.');
       default: return this.toast(en.name);
     }
   }
@@ -714,7 +730,7 @@ export class Game extends EventTarget {
   // ---------------- tinta: linhas de interação e marcas de colisão ----------------
   drawInk(time) {
     const ink = this.ink, W = settings.inkWidth, p = this.player;
-    ink.begin(time);
+    ink.begin(0); // sem "fervura": traço estável
     const PINK = '#ff8ac8', BLOOD = '#ff3a5a', BONE = '#efe6d8', VIOLET = '#a77bd0';
     if (settings.showInteractLines && this.focus && !this.talk) {
       const f = this.focus;
@@ -727,30 +743,38 @@ export class Game extends EventTarget {
       ink.poly(t.av.x, t.av.z, 0.55, 3, { width: W * 1.2, color: BLOOD, rot: time * 1.5, seed: 17 });
     }
     if (p.attackT > 0) ink.sector(p.x, p.z, p.rot, settings.attackArc * Math.PI / 180, settings.attackRange + 0.3, { width: W * 0.9, color: BONE, alpha: 0.9, seed: 21 });
-    if (settings.debugCollision) {
-      const R = 7, cx = Math.floor(p.x), cz = Math.floor(p.z);
-      for (let z = cz - R; z <= cz + R; z++) for (let x = cx - R; x <= cx + R; x++) {
-        if (!this.view.isBlocked(x, z)) continue;
-        if (Math.hypot(x + 0.5 - p.x, z + 0.5 - p.z) > R) continue;
-        const sd = x * 31 + z * 17;
-        ink.line([[x + 0.06, z + 0.06], [x + 0.94, z + 0.06], [x + 0.94, z + 0.94], [x + 0.06, z + 0.94]], { width: W * 0.55, color: BLOOD, closed: true, alpha: 0.75, seed: sd, outline: false });
-        ink.cross(x + 0.5, z + 0.5, 0.2, { width: W * 0.5, color: BLOOD, alpha: 0.75, seed: sd + 5, outline: false });
-      }
-      ink.poly(p.x, p.z, settings.playerRadius, 8, { width: W * 0.7, color: BONE, seed: 31 });
-      ink.poly(p.x, p.z, settings.interactRange, 10, { width: W * 0.45, color: PINK, alpha: 0.5, dash: 0.3, seed: 37, outline: false });
-      for (const s of this.npcs.list.values()) {
-        if (s.deadUntil) continue;
-        ink.poly(s.av.x, s.av.z, 0.3, 6, { width: W * 0.6, color: s.def.hostile ? BLOOD : VIOLET, seed: 41 });
-        if (s.def.hostile) ink.poly(s.av.x, s.av.z, s.def.aggro, 14, { width: W * 0.4, color: BLOOD, alpha: 0.35, dash: 0.4, seed: 43, outline: false });
-      }
-      for (const o of Object.values(this.room.objects)) {
-        const en = this.view.ts.get(o.t);
-        if (en?.cat !== 'portal') continue;
-        const pp = portalPoint(o, en);
-        if (Math.hypot(pp.x - p.x, pp.z - p.z) < R) ink.poly(pp.x, pp.z, 0.3, 4, { width: W * 0.6, color: VIOLET, rot: 0, seed: 47 });
-      }
-    }
     ink.end();
+  }
+
+  // marcas de colisão: traço fino e simples, redesenhado só 10x por segundo
+  drawDebug(time) {
+    const dbg = this.debugInk;
+    if (!settings.debugCollision) { if (dbg.mesh.visible) { dbg.mesh.visible = false; } return; }
+    dbg.mesh.visible = true;
+    if (time - (this.lastDebug || 0) < 0.1) return;
+    this.lastDebug = time;
+    const p = this.player, W = 0.025;
+    const L = { width: W, outline: false, jitter: 0, alpha: 0.55 };
+    dbg.begin(0);
+    const R = 6, cx = Math.floor(p.x), cz = Math.floor(p.z);
+    for (let z = cz - R; z <= cz + R; z++) for (let x = cx - R; x <= cx + R; x++) {
+      if (!this.view.isBlocked(x, z) || Math.hypot(x + 0.5 - p.x, z + 0.5 - p.z) > R) continue;
+      dbg.line([[x + 0.08, z + 0.08], [x + 0.92, z + 0.08], [x + 0.92, z + 0.92], [x + 0.08, z + 0.92]], { ...L, color: '#ff4a6a', closed: true });
+    }
+    dbg.poly(p.x, p.z, settings.playerRadius, 8, { ...L, color: '#efe6d8', alpha: 0.8 });
+    dbg.poly(p.x, p.z, settings.interactRange, 16, { ...L, color: '#ff8ac8', alpha: 0.3 });
+    for (const s of this.npcs.list.values()) {
+      if (s.deadUntil) continue;
+      dbg.poly(s.av.x, s.av.z, 0.3, 6, { ...L, color: s.def.hostile ? '#ff4a6a' : '#a77bd0', alpha: 0.8 });
+      if (s.def.hostile) dbg.poly(s.av.x, s.av.z, s.def.aggro, 20, { ...L, color: '#ff4a6a', alpha: 0.2 });
+    }
+    for (const o of Object.values(this.room.objects)) {
+      const en = this.view.ts.get(o.t);
+      if (en?.cat !== 'portal') continue;
+      const pp = portalPoint(o, en);
+      if (Math.hypot(pp.x - p.x, pp.z - p.z) < R) dbg.poly(pp.x, pp.z, 0.25, 4, { ...L, color: '#a77bd0', rot: 0, alpha: 0.8 });
+    }
+    dbg.end();
   }
 
   // ---------------- textos flutuantes (dano / errou) ----------------
@@ -771,6 +795,19 @@ export class Game extends EventTarget {
       f.el.style.opacity = String(Math.max(0, 1 - f.t / 0.9));
       if (f.t > 0.9) { f.el.remove(); this.floaters.splice(i, 1); }
     }
+  }
+
+  updateFps(dt) {
+    const f = this.fps;
+    f.frames++; f.t += dt;
+    if (f.t < 0.5) return;
+    if (f.el) {
+      f.el.hidden = !settings.showFps;
+      const v = Math.round(f.frames / f.t);
+      f.el.textContent = v + ' fps';
+      f.el.className = v < 25 ? 'bad' : v < 45 ? 'mid' : '';
+    }
+    f.frames = 0; f.t = 0;
   }
 
   updateWeapon() {
@@ -933,7 +970,7 @@ export class Game extends EventTarget {
   }
 }
 
-const OBJ_ACTIONS = { fruittree: 'Colher', tree: 'Sacudir', pine: 'Sacudir', bush: 'Mexer', rock: 'Ler lápide', sign: 'Ler', mailbox: 'Abrir', bed: 'Descansar', bookshelf: 'Ler', tv: 'Assistir' };
+const OBJ_ACTIONS = { fruittree: 'Colher', tree: 'Sacudir', pine: 'Sacudir', bush: 'Mexer', rock: 'Ler lápide', sign: 'Ler', mailbox: 'Abrir', bed: 'Descansar', bookshelf: 'Ler', tv: 'Assistir', lamp: 'Acender', bench: 'Sentar', chair: 'Sentar', table: 'Examinar', plant: 'Alimentar', fence: 'Examinar', flower_red: 'Cheirar', flower_yellow: 'Olhar', flower_blue: 'Colher' };
 
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }

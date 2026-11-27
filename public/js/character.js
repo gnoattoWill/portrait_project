@@ -47,11 +47,13 @@ function darken(hex, f = 0.75) {
 }
 
 // frame: 0 parado, 1/2 passos. back: costas.
-export function lookSvg(look, frame = 0, back = false) {
+// mode: 'full' (tudo), 'body' (sem rosto e sem mãos — usados como camadas separadas), 'face' (só o rosto)
+export function lookSvg(look, frame = 0, back = false, mode = 'full') {
   const L = normalizeLook(look);
   const leg = frame === 1 ? [-3, 3] : frame === 2 ? [3, -3] : [0, 0];
   const sk = L.skin, hc = L.hairColor, sc = L.shirtColor, pc = L.pantsColor;
-  const p = [];
+  const p = [], face = [];
+  if (mode === 'face') back = false;
   // pernas e sapatos
   p.push(`<ellipse cx="${24 + leg[0]}" cy="90" rx="7" ry="5" fill="#141018"/><ellipse cx="${40 + leg[1]}" cy="90" rx="7" ry="5" fill="#141018"/>`);
   if (L.shirt !== 'dress') p.push(`<rect x="22" y="70" width="8" height="18" fill="${pc}"/><rect x="34" y="70" width="8" height="18" fill="${pc}"/>`);
@@ -62,7 +64,7 @@ export function lookSvg(look, frame = 0, back = false) {
   if (L.shirt === 'cape') p.push(`<path d="M12 50q20 -8 40 0l6 34q-26 8 -52 0z" fill="${darken(sc, 0.6)}"/><path d="M16 74q0 -26 16 -26q16 0 16 26z" fill="${sc}"/><path d="M22 50l10 8l10 -8" fill="#b0203a"/>`);
   if (L.shirt === 'stripes') p.push(`<path d="M17 62h30M16 69h32" stroke="#fff" stroke-width="3" opacity=".8"/>`);
   if (L.shirt === 'overall') p.push(`<path d="M22 58h20v16h-20z" fill="${pc}"/><path d="M24 50v10M40 50v10" stroke="${pc}" stroke-width="3"/><circle cx="25" cy="60" r="1.6" fill="#ffd84a"/><circle cx="39" cy="60" r="1.6" fill="#ffd84a"/>`);
-  p.push(`<circle cx="14" cy="64" r="5" fill="${sk}"/><circle cx="50" cy="64" r="5" fill="${sk}"/>`);
+  if (mode === 'full') p.push(`<circle cx="14" cy="64" r="5" fill="${sk}"/><circle cx="50" cy="64" r="5" fill="${sk}"/>`);
   // cabelo de trás (longo)
   if (L.hair === 'twin' && !back) p.push(`<path d="M8 26q-10 10 -4 30q4 -10 8 -14zM56 26q10 10 4 30q-4 -10 -8 -14z" fill="${hc}"/>`);
   if (L.hair === 'long') p.push(`<path d="M8 30q0 -26 24 -26q24 0 24 26v26q-8 4 -14 -2h-20q-6 6 -14 2z" fill="${hc}"/>`);
@@ -77,29 +79,31 @@ export function lookSvg(look, frame = 0, back = false) {
   } else {
     // olhos
     const ec = L.eyeColor;
-    if (L.eyes === 'spiral') p.push(`<g fill="none" stroke="${ec}" stroke-width="1.8"><path d="M24 32m-4 0a4 4 0 1 0 8 0a3 3 0 1 0 -6 0a2 2 0 1 0 4 0"/><path d="M40 32m-4 0a4 4 0 1 0 8 0a3 3 0 1 0 -6 0a2 2 0 1 0 4 0"/></g>`);
-    else if (L.eyes === 'lashes') p.push(`<ellipse cx="24" cy="32" rx="4.2" ry="5.6" fill="${ec}"/><ellipse cx="40" cy="32" rx="4.2" ry="5.6" fill="${ec}"/><circle cx="25.4" cy="30" r="1.6" fill="#fff"/><circle cx="41.4" cy="30" r="1.6" fill="#fff"/><path d="M19 27l-3 -3M20 26l-1 -4M45 27l3 -3M44 26l1 -4" stroke="#141018" stroke-width="1.6" stroke-linecap="round"/><path d="M19.5 27q4.5 -3 9 0M35.5 27q4.5 -3 9 0" stroke="#141018" stroke-width="2" fill="none"/>`);
-    else if (L.eyes === 'happy') p.push(`<path d="M20 33q4 -6 8 0M36 33q4 -6 8 0" stroke="${ec}" stroke-width="2.6" fill="none" stroke-linecap="round"/>`);
-    else if (L.eyes === 'sleepy') p.push(`<path d="M20 32h8M36 32h8" stroke="${ec}" stroke-width="2.6" stroke-linecap="round"/><path d="M20 30q4 2 8 0M36 30q4 2 8 0" stroke="${ec}" stroke-width="1.2" fill="none"/>`);
+    if (L.eyes === 'spiral') face.push(`<g fill="none" stroke="${ec}" stroke-width="1.8"><path d="M24 32m-4 0a4 4 0 1 0 8 0a3 3 0 1 0 -6 0a2 2 0 1 0 4 0"/><path d="M40 32m-4 0a4 4 0 1 0 8 0a3 3 0 1 0 -6 0a2 2 0 1 0 4 0"/></g>`);
+    else if (L.eyes === 'lashes') face.push(`<ellipse cx="24" cy="32" rx="4.2" ry="5.6" fill="${ec}"/><ellipse cx="40" cy="32" rx="4.2" ry="5.6" fill="${ec}"/><circle cx="25.4" cy="30" r="1.6" fill="#fff"/><circle cx="41.4" cy="30" r="1.6" fill="#fff"/><path d="M19 27l-3 -3M20 26l-1 -4M45 27l3 -3M44 26l1 -4" stroke="#141018" stroke-width="1.6" stroke-linecap="round"/><path d="M19.5 27q4.5 -3 9 0M35.5 27q4.5 -3 9 0" stroke="#141018" stroke-width="2" fill="none"/>`);
+    else if (L.eyes === 'happy') face.push(`<path d="M20 33q4 -6 8 0M36 33q4 -6 8 0" stroke="${ec}" stroke-width="2.6" fill="none" stroke-linecap="round"/>`);
+    else if (L.eyes === 'sleepy') face.push(`<path d="M20 32h8M36 32h8" stroke="${ec}" stroke-width="2.6" stroke-linecap="round"/><path d="M20 30q4 2 8 0M36 30q4 2 8 0" stroke="${ec}" stroke-width="1.2" fill="none"/>`);
     else {
       const r = L.eyes === 'big' ? [4.2, 6] : [3, 4.5];
-      p.push(`<ellipse cx="24" cy="32" rx="${r[0]}" ry="${r[1]}" fill="${ec}"/><ellipse cx="40" cy="32" rx="${r[0]}" ry="${r[1]}" fill="${ec}"/><circle cx="25" cy="30.5" r="1.3" fill="#fff"/><circle cx="41" cy="30.5" r="1.3" fill="#fff"/>`);
+      face.push(`<ellipse cx="24" cy="32" rx="${r[0]}" ry="${r[1]}" fill="${ec}"/><ellipse cx="40" cy="32" rx="${r[0]}" ry="${r[1]}" fill="${ec}"/><circle cx="25" cy="30.5" r="1.3" fill="#fff"/><circle cx="41" cy="30.5" r="1.3" fill="#fff"/>`);
     }
-    if (L.extra === 'blush' || L.extra === 'none') p.push(`<ellipse cx="18" cy="40" rx="4" ry="2.5" fill="#ff8ac8" opacity="${L.extra === 'blush' ? 0.75 : 0.35}"/><ellipse cx="46" cy="40" rx="4" ry="2.5" fill="#ff8ac8" opacity="${L.extra === 'blush' ? 0.75 : 0.35}"/>`);
-    if (L.extra === 'stitches') p.push(`<path d="M12 22l8 8M14 28l4 -4M17 31l4 -4" stroke="#141018" stroke-width="1.4"/><path d="M44 40h8M46 38v4M50 38v4" stroke="#141018" stroke-width="1.4"/>`);
-    if (L.extra === 'bandage') p.push(`<g transform="rotate(-20 46 18)"><rect x="38" y="14" width="16" height="7" rx="3" fill="#f5e8e0"/><path d="M44 16v3M48 16v3" stroke="#e8b8b0" stroke-width="1"/></g>`);
-    if (L.extra === 'eyepatch') p.push(`<path d="M10 22l44 6" stroke="#141018" stroke-width="2"/><ellipse cx="40" cy="32" rx="7" ry="6.5" fill="#141018"/>` + '<path d="M37 31l3 3l3 -3" stroke="#e85a9a" stroke-width="1.5" fill="none"/>');
-    if (L.extra === 'freckles') p.push(['17,38', '20,40', '15,41', '47,38', '44,40', '49,41'].map(c => `<circle cx="${c.split(',')[0]}" cy="${c.split(',')[1]}" r=".9" fill="${darken(sk, 0.6)}"/>`).join(''));
+    if (L.extra === 'blush' || L.extra === 'none') face.push(`<ellipse cx="18" cy="40" rx="4" ry="2.5" fill="#ff8ac8" opacity="${L.extra === 'blush' ? 0.75 : 0.35}"/><ellipse cx="46" cy="40" rx="4" ry="2.5" fill="#ff8ac8" opacity="${L.extra === 'blush' ? 0.75 : 0.35}"/>`);
+    if (L.extra === 'stitches') face.push(`<path d="M12 22l8 8M14 28l4 -4M17 31l4 -4" stroke="#141018" stroke-width="1.4"/><path d="M44 40h8M46 38v4M50 38v4" stroke="#141018" stroke-width="1.4"/>`);
+    if (L.extra === 'bandage') face.push(`<g transform="rotate(-20 46 18)"><rect x="38" y="14" width="16" height="7" rx="3" fill="#f5e8e0"/><path d="M44 16v3M48 16v3" stroke="#e8b8b0" stroke-width="1"/></g>`);
+    if (L.extra === 'eyepatch') face.push(`<path d="M10 22l44 6" stroke="#141018" stroke-width="2"/><ellipse cx="40" cy="32" rx="7" ry="6.5" fill="#141018"/>` + '<path d="M37 31l3 3l3 -3" stroke="#e85a9a" stroke-width="1.5" fill="none"/>');
+    if (L.extra === 'freckles') face.push(['17,38', '20,40', '15,41', '47,38', '44,40', '49,41'].map(c => `<circle cx="${c.split(',')[0]}" cy="${c.split(',')[1]}" r=".9" fill="${darken(sk, 0.6)}"/>`).join(''));
     // boca
     const mc = '#3a1424';
-    if (L.mouth === 'open') p.push(`<path d="M27 41q5 7 10 0z" fill="${mc}"/>`);
-    else if (L.mouth === 'flat') p.push(`<path d="M28 43h8" stroke="${mc}" stroke-width="2" stroke-linecap="round"/>`);
-    else if (L.mouth === 'fang') p.push(`<path d="M28 42q4 4 8 0" stroke="${mc}" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M33 43.2l1.2 3l1.2 -3z" fill="#fff"/>`);
-    else if (L.mouth === 'stitched') p.push(`<path d="M26 43h12M28 41v4M32 41v4M36 41v4" stroke="${mc}" stroke-width="1.6" stroke-linecap="round"/>`);
-    else if (L.mouth === 'cat') p.push(`<path d="M27 41q2.5 3 5 0q2.5 3 5 0" stroke="${mc}" stroke-width="2" fill="none" stroke-linecap="round"/>`);
-    else p.push(`<path d="M28 42q4 4 8 0" stroke="${mc}" stroke-width="2" fill="none" stroke-linecap="round"/>`);
-    if (L.extra === 'mustache') p.push(`<path d="M22 39q5 -4 10 0q5 -4 10 0q-5 3 -10 0q-5 3 -10 0z" fill="${hc === '#e8e8e8' ? '#bbb' : hc}"/>`);
-    if (L.extra === 'glasses') p.push(`<g fill="none" stroke="#2a2a32" stroke-width="2"><circle cx="24" cy="32" r="6.5"/><circle cx="40" cy="32" r="6.5"/><path d="M30.5 32h3M10 30l7.5 1M54 30l-7.5 1"/></g>`);
+    if (L.mouth === 'open') face.push(`<path d="M27 41q5 7 10 0z" fill="${mc}"/>`);
+    else if (L.mouth === 'flat') face.push(`<path d="M28 43h8" stroke="${mc}" stroke-width="2" stroke-linecap="round"/>`);
+    else if (L.mouth === 'fang') face.push(`<path d="M28 42q4 4 8 0" stroke="${mc}" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M33 43.2l1.2 3l1.2 -3z" fill="#fff"/>`);
+    else if (L.mouth === 'stitched') face.push(`<path d="M26 43h12M28 41v4M32 41v4M36 41v4" stroke="${mc}" stroke-width="1.6" stroke-linecap="round"/>`);
+    else if (L.mouth === 'cat') face.push(`<path d="M27 41q2.5 3 5 0q2.5 3 5 0" stroke="${mc}" stroke-width="2" fill="none" stroke-linecap="round"/>`);
+    else face.push(`<path d="M28 42q4 4 8 0" stroke="${mc}" stroke-width="2" fill="none" stroke-linecap="round"/>`);
+    if (L.extra === 'mustache') face.push(`<path d="M22 39q5 -4 10 0q5 -4 10 0q-5 3 -10 0q-5 3 -10 0z" fill="${hc === '#e8e8e8' ? '#bbb' : hc}"/>`);
+    if (L.extra === 'glasses') face.push(`<g fill="none" stroke="#2a2a32" stroke-width="2"><circle cx="24" cy="32" r="6.5"/><circle cx="40" cy="32" r="6.5"/><path d="M30.5 32h3M10 30l7.5 1M54 30l-7.5 1"/></g>`);
+    if (mode === 'face') return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 96">${face.join('')}</svg>`;
+    if (mode !== 'body') p.push(...face);
     // cabelo da frente
     const H = {
       short: `<path d="M10 28q2 -22 22 -22q20 0 22 22q-6 -10 -22 -10q-16 0 -22 10z" fill="${hc}"/>`,
@@ -127,4 +131,10 @@ export function lookSvg(look, frame = 0, back = false) {
   };
   if (HAT[L.hat]) p.push(HAT[L.hat]);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 96">${p.join('')}</svg>`;
+}
+
+// mãozinha separada (segue a arma)
+export function handSvg(look) {
+  const L = normalizeLook(look);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="${L.skin}" stroke="#141018" stroke-width="1.6"/></svg>`;
 }

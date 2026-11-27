@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { curved, bendPoint } from './curve.js';
 import { svgCanvas, canvasTexture, drawEntry, entryAspect } from './textures.js';
-import { lookSvg, normalizeLook } from './character.js';
+import { lookSvg, normalizeLook, handSvg } from './character.js';
 import { shadowTexture } from './renderer.js';
 import { settings } from './settings.js';
 
@@ -10,11 +10,16 @@ const texCache = new Map();
 function avatarTextures(look) {
   const key = JSON.stringify(normalizeLook(look));
   if (texCache.has(key)) return texCache.get(key);
-  const set = { front: [], back: [], ready: null };
-  set.ready = Promise.all([0, 1, 2].flatMap(f => [
-    svgCanvas(lookSvg(look, f, false), 128, 192).then(c => { set.front[f] = canvasTexture(c); }),
-    svgCanvas(lookSvg(look, f, true), 128, 192).then(c => { set.back[f] = canvasTexture(c); }),
-  ]));
+  // corpo sem rosto/mãos + rosto e mão como camadas separadas (seguem a arma)
+  const set = { front: [], back: [], face: null, hand: null, ready: null };
+  set.ready = Promise.all([
+    ...[0, 1, 2].flatMap(f => [
+      svgCanvas(lookSvg(look, f, false, 'body'), 128, 192).then(c => { set.front[f] = canvasTexture(c); }),
+      svgCanvas(lookSvg(look, f, true, 'body'), 128, 192).then(c => { set.back[f] = canvasTexture(c); }),
+    ]),
+    svgCanvas(lookSvg(look, 0, false, 'face'), 128, 192).then(c => { set.face = canvasTexture(c); }),
+    svgCanvas(handSvg(look), 32, 32).then(c => { set.hand = canvasTexture(c); }),
+  ]);
   texCache.set(key, set);
   return set;
 }
@@ -57,6 +62,16 @@ export class Avatar {
     this.weapon = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.78).translate(0, 0.3, 0), this.weaponMat);
     this.weapon.frustumCulled = false; this.weapon.visible = false;
     this.swingArc = Math.PI * 100 / 180; this.swingDur = 0.22;
+    // rosto (filho do sprite) e mãos: camadas que acompanham a arma
+    this.faceMat = curved(new THREE.MeshBasicMaterial({ alphaTest: 0.5, side: THREE.DoubleSide }));
+    this.face = new THREE.Mesh(unitGeo, this.faceMat);
+    this.face.frustumCulled = false; this.face.visible = false;
+    this.sprite.add(this.face);
+    this.handMat = curved(new THREE.MeshBasicMaterial({ alphaTest: 0.5, side: THREE.DoubleSide }));
+    const handGeo = new THREE.PlaneGeometry(0.17, 0.17);
+    this.hands = [new THREE.Mesh(handGeo, this.handMat), new THREE.Mesh(handGeo, this.handMat)];
+    for (const hm of this.hands) { hm.frustumCulled = false; hm.visible = false; this.group.add(hm); }
+    this.wAng = 0; this.faceX = 0; this.faceY = 0;
     this.group.add(this.sprite, this.shadow, this.slash, this.weapon);
     scene.add(this.group);
     this.x = 0; this.y = 0; this.z = 0; this.rot = 0; this.speed = 0;
@@ -80,7 +95,11 @@ export class Avatar {
     this.name = name; this.look = normalizeLook(look); this.kind = 'person';
     this.w = SPR_W; this.h = SPR_H;
     this.tex = avatarTextures(this.look);
-    this.tex.ready.then(() => this.applyTex(true));
+    this.tex.ready.then(() => {
+      this.applyTex(true);
+      this.faceMat.map = this.tex.face; this.faceMat.needsUpdate = true;
+      this.handMat.map = this.tex.hand; this.handMat.needsUpdate = true;
+    });
     if (this.nameEl) this.nameEl.textContent = name;
   }
 
@@ -89,6 +108,7 @@ export class Avatar {
     this.w = entry.w || 1; this.h = entry.h || 1;
     const st = spriteTexture(entry, sheets);
     this.tex = null;
+    this.face.visible = false; for (const hm of this.hands) hm.visible = false;
     st.ready.then(() => { this.mat.map = st.tex; this.mat.needsUpdate = true; });
     if (this.nameEl) this.nameEl.textContent = name;
   }
@@ -151,11 +171,13 @@ export class Avatar {
       rz += Math.sin(t * Math.PI) * 0.25 * (side < 0 ? 1 : -1);
       swing = (t - 0.5) * this.swingArc; // varre o arco do ataque
     }
-    // arma: ângulo na tela a partir da direção no mundo (câmera fixa olhando para -z)
+    // ângulo da arma suavizado (no golpe acompanha rápido o arco)
+    const target = Math.atan2(dx, dz) - swing;
+    let dA = target - this.wAng; dA = Math.atan2(Math.sin(dA), Math.cos(dA));
+    this.wAng += dA * (1 - Math.exp(-(this.attackT > 0 ? 40 : 12) * dt));
+    const wdx = Math.sin(this.wAng), wdz = Math.cos(this.wAng);
+    const reach = 0.3 + (this.attackT > 0 ? 0.12 : 0);
     if (this.weaponKey) {
-      const reach = 0.3 + (this.attackT > 0 ? 0.12 : 0);
-      const wr = Math.atan2(dx, dz) - swing;
-      const wdx = Math.sin(wr), wdz = Math.cos(wr);
       this.weapon.position.set(wdx * reach, 0.6 + bob, wdz * reach);
       // "para cima" do sprite gira até (wdx, -wdz) na tela (afastar-se = subir);
       // a profundidade encurta a lâmina para ela não atravessar o chão
@@ -163,10 +185,32 @@ export class Avatar {
       this.weapon.rotation.set(0, camYaw, Math.atan2(-wdx, sy));
       this.weapon.scale.set(1, Math.max(0.45, Math.hypot(wdx, sy)), 1);
     }
+    if (this.kind === 'person' && this.tex?.face) {
+      // rosto olha para onde a arma (ou o corpo) aponta
+      const fxT = Math.max(-1, Math.min(1, wdx)) * 0.075, fyT = -wdz * 0.012 + (this.attackT > 0 ? 0.01 : 0);
+      const kf = 1 - Math.exp(-10 * dt);
+      this.faceX += (fxT - this.faceX) * kf; this.faceY += (fyT - this.faceY) * kf;
+      this.face.visible = !this.facingBack;
+      this.face.position.set(this.faceX * Math.sign(sx || 1), this.faceY, 0.004);
+      // mãos: a da arma segura o cabo; a outra balança do lado oposto
+      const [h1, h2] = this.hands;
+      h1.visible = h2.visible = true;
+      const swingArm = moving ? Math.sin(this.walkT * Math.PI) * 0.05 : 0;
+      if (this.weaponKey) {
+        h1.position.set(wdx * (reach - 0.02), 0.6 + bob + 0.02, wdz * (reach - 0.02) + 0.03);
+        const off = wdx >= 0 ? -1 : 1;
+        h2.position.set(off * 0.31, 0.5 + bob - swingArm, 0.03);
+      } else {
+        h1.position.set(0.31, 0.5 + bob + swingArm, 0.03);
+        h2.position.set(-0.31, 0.5 + bob - swingArm, 0.03);
+      }
+      h1.rotation.y = h2.rotation.y = camYaw;
+    }
     const sq = this.kind === 'creature' && moving ? 1 + Math.sin(this.walkT * Math.PI * 2) * 0.1 : 1 + bob * 0.6;
     this.sprite.scale.set(sx * this.w * (this.kind === 'creature' ? 2 - sq : 1), this.h * sq, 1);
     this.sprite.rotation.z = rz;
     if (this.flashT > 0) { this.flashT -= dt; this.mat.color.setRGB(1, 0.35, 0.35); } else this.mat.color.setRGB(1, 1, 1);
+    this.faceMat.color.copy(this.mat.color); this.handMat.color.copy(this.mat.color);
     // efeito do golpe
     if (this.attackT > 0) {
       const st = slashTexture();
