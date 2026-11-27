@@ -58,7 +58,7 @@ export class Game extends EventTarget {
     this.fps = { frames: 0, t: 0, el: document.getElementById('fps') };
     this.floaters = [];
     this.stamina = settings.staminaMax; this.staminaWait = 0; this.exhausted = false;
-    this.focus = null; this.focusKey = null;
+    this.focus = null; this.focusKey = null; this.lockCand = null; this.tapNow = null;
 
     addEventListener('resize', () => this.resize());
     onSettings(k => this.onSetting(k));
@@ -333,6 +333,7 @@ export class Game extends EventTarget {
     inp.on('invClose', () => this.emit('invwheel', { open: false }));
     inp.on('invStep', d => this.emit('invwheel', { step: d }));
     inp.on('invSelect', () => this.emit('invwheel', { select: true }));
+    inp.on('swipeV', d => { if (ok() && !this.talk) this.swipeV(d); });
     // construção
     const paint = (e, click) => {
       const cell = this.cellAt(e);
@@ -552,7 +553,7 @@ export class Game extends EventTarget {
   }
 
   // estilo Zelda/Souls: trava no inimigo mais à frente; repetir alterna entre alvos
-  cycleLock() {
+  cycleLock(dir = 1) {
     const p = this.player;
     const list = this.lockables().map(s => {
       const dx = s.av.x - p.x, dz = s.av.z - p.z, d = Math.hypot(dx, dz);
@@ -561,7 +562,7 @@ export class Game extends EventTarget {
     }).sort((a, b) => a.score - b.score).map(x => x.s);
     if (!list.length) { this.setLock(null); this.toast('Nenhum inimigo por perto para mirar.'); return; }
     const i = list.indexOf(this.lock);
-    this.setLock(i < 0 ? list[0] : list[(i + 1) % list.length]);
+    this.setLock(i < 0 ? list[0] : list[(i + dir + list.length) % list.length]);
   }
 
   screenOf(x, y, z) {
@@ -604,10 +605,12 @@ export class Game extends EventTarget {
   }
 
   updateFocus() {
-    const f = this.talk || this.dead ? null : this.interactables()[0] || null;
-    const key = f ? f.kind + (f.ref.id || f.ref.def?.id) : null;
-    if (key !== this.focusKey) { this.focusKey = key; this.emit('focus', f); }
-    this.focus = f;
+    this.focus = this.talk || this.dead ? null : this.interactables()[0] || null;
+    this.updateLockCandidate();
+    const a = this.tapAction();
+    const key = a ? a.label : null;
+    if (key !== this.focusKey) { this.focusKey = key; this.emit('focus', a); }
+    this.tapNow = a;
   }
 
   // Escolhe o que está sob o toque, com margem generosa: NPCs (mesmo andando),
@@ -642,29 +645,54 @@ export class Game extends EventTarget {
     return best;
   }
 
+  // inimigo destacado para travar com um toque em qualquer lugar (o mais perto e à frente)
+  updateLockCandidate() {
+    const p = this.player;
+    let best = null, bs = Infinity;
+    if (!this.lock && !this.talk && !this.dead) for (const s of this.lockables()) {
+      const dx = s.av.x - p.x, dz = s.av.z - p.z, d = Math.hypot(dx, dz);
+      if (d > settings.lockAutoRange) continue;
+      let a = Math.atan2(dx, dz) - p.rot; a = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+      const sc = d + a * 1.5;
+      if (sc < bs) { bs = sc; best = s; }
+    }
+    this.lockCand = best;
+  }
+
+  // o que um toque "no vazio" faria agora
+  tapAction() {
+    if (this.talk || this.dead) return null;
+    if (this.lock) return { kind: 'unlock', label: `Toque: destravar · ↑↓ trocar alvo`, act: () => this.setLock(null) };
+    const c = this.lockCand, f = this.focus;
+    const cd = c ? Math.hypot(c.av.x - this.player.x, c.av.z - this.player.z) : Infinity;
+    // inimigo destacado ganha de objetos; só conversa/porta bem mais perto ganham dele
+    if (c && (!f || f.kind === 'obj' || cd <= f.d + 1)) return { kind: 'lock', label: `Travar mira: ${c.def.name}`, act: () => this.setLock(c) };
+    if (f) return f;
+    return null;
+  }
+
   interactTap(e) {
     if (this.dead) return;
     const t = this.pickTarget(e);
+    // tocou direto num inimigo: trava / troca / destrava
     if (t?.kind === 'npc' && (t.ref.def.hostile || (t.ref.def.attackable && !t.ref.def.dialog.length))) {
       const npc = t.ref;
       if (this.lock === npc) return this.setLock(null);
       if (Math.hypot(npc.av.x - this.player.x, npc.av.z - this.player.z) > settings.lockRange) return this.toast('Longe demais para mirar.');
       return this.setLock(npc);
     }
-    if (t) {
-      const c = this.interactables().find(c => c.ref === t.ref);
-      if (c) return c.act();
-      return this.toast('Chegue mais perto para interagir.');
-    }
-    // tocar no vazio usa o alvo destacado (com pausa logo após uma conversa)
-    if (this.focus && performance.now() - (this.talkEndedAt || 0) > 700) return this.focus.act();
-    // sem nada perto: trava no inimigo mais próximo do toque, se houver
-    const g = this.cellAt(e);
-    if (g) {
-      const near = this.lockables().map(s => ({ s, d: Math.hypot(s.av.x - g.px, s.av.z - g.pz) })).sort((a, b) => a.d - b.d)[0];
-      if (near && near.d < 2.5) return this.setLock(near.s);
-    }
-    if (this.lock) this.setLock(null);
+    if (this.lock) return this.setLock(null); // travado: tocar em qualquer lugar destrava
+    // tocou direto em algo próximo: interage
+    if (t) { const c = this.interactables().find(c => c.ref === t.ref); if (c) return c.act(); }
+    // tocar em qualquer lugar: trava no inimigo destacado ou usa o objeto destacado
+    if (performance.now() - (this.talkEndedAt || 0) < 700) return;
+    const a = this.tapAction();
+    if (a) return a.act();
+    if (t) this.toast('Chegue mais perto para interagir.');
+  }
+
+  swipeV(dir) {
+    if (this.lock) this.cycleLock(dir);
   }
 
   updateLock(move) {
@@ -732,7 +760,12 @@ export class Game extends EventTarget {
     const ink = this.ink, W = settings.inkWidth, p = this.player;
     ink.begin(0); // sem "fervura": traço estável
     const PINK = '#ff8ac8', BLOOD = '#ff3a5a', BONE = '#efe6d8', VIOLET = '#a77bd0';
-    if (settings.showInteractLines && this.focus && !this.talk) {
+    if (settings.showInteractLines && this.tapNow?.kind === 'lock' && this.lockCand) {
+      const c = this.lockCand;
+      ink.line([[p.x, p.z], [c.av.x, c.av.z]], { width: W * 0.6, color: '#ff8a9a', dash: 0.3, alpha: 0.7, seed: 5 });
+      ink.poly(c.av.x, c.av.z, 0.5, 3, { width: W * 0.8, color: '#ff8a9a', alpha: 0.8, rot: -Math.PI / 2, seed: 9 });
+    }
+    if (settings.showInteractLines && this.focus && !this.talk && this.tapNow === this.focus) {
       const f = this.focus;
       ink.line([[p.x, p.z], [(p.x + f.x) / 2 + 0.12, (p.z + f.z) / 2 - 0.1], [f.x, f.z]], { width: W, color: PINK, dash: 0.35, seed: 3 });
       ink.poly(f.x, f.z, 0.42, 4, { width: W, color: PINK, rot: Math.PI / 4, seed: 7 });
@@ -949,7 +982,7 @@ export class Game extends EventTarget {
     }
     if (inp.consume('key:f') || inp.consume('key:j') || inp.consume('key: ') || inp.consume('attack')) this.attackTap();
     if (inp.consume('key:q') || inp.consume('key:tab')) this.cycleLock();
-    if (inp.consume('key:e') && this.focus) this.focus.act();
+    if (inp.consume('key:e') && this.tapNow) this.tapNow.act();
     if (inp.consume('key:g')) { setSetting('debugCollision', !settings.debugCollision); this.toast('Marcas de colisão: ' + (settings.debugCollision ? 'ligadas' : 'desligadas')); }
     if (inp.consume('key:i')) this.emit('openinventory');
   }

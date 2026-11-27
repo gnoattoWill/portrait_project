@@ -225,7 +225,7 @@ export class UI {
     g.addEventListener('saved', e => this.toast(g.mode === 'online' ? 'Mundo salvo no servidor' : `Jogo salvo (${Math.round(e.detail / 1024)} KB)`));
     g.addEventListener('togglebuild', () => this.toggleBuild());
     g.addEventListener('hp', () => this.renderHearts());
-    g.addEventListener('focus', e => { $('#hint').textContent = e.detail ? '👆 ' + e.detail.label : ''; });
+    g.addEventListener('focus', e => { const d = e.detail; const h = $('#hint'); h.textContent = d ? (d.kind === 'lock' ? '🎯 ' : d.kind === 'unlock' ? '🔓 ' : '👆 ') + d.label : ''; h.classList.toggle('lockhint', d?.kind === 'lock' || d?.kind === 'unlock'); });
     g.addEventListener('lock', e => { $('#hint').dataset.lock = e.detail || ''; });
     let stRaf = 0;
     g.addEventListener('stamina', () => {

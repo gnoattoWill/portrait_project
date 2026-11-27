@@ -61,7 +61,7 @@ export class Avatar {
     this.weaponMat = curved(new THREE.MeshBasicMaterial({ alphaTest: 0.5, side: THREE.DoubleSide }));
     this.weapon = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.78).translate(0, 0.3, 0), this.weaponMat);
     this.weapon.frustumCulled = false; this.weapon.visible = false;
-    this.swingArc = Math.PI * 100 / 180; this.swingDur = 0.22;
+    this.swingArc = Math.PI * 100 / 180; this.swingDur = 0.26; this.swingBase = 0; this.swingProgress = 0;
     // rosto (filho do sprite) e mãos: camadas que acompanham a arma
     this.faceMat = curved(new THREE.MeshBasicMaterial({ alphaTest: 0.5, side: THREE.DoubleSide }));
     this.face = new THREE.Mesh(unitGeo, this.faceMat);
@@ -72,6 +72,19 @@ export class Avatar {
     this.hands = [new THREE.Mesh(handGeo, this.handMat), new THREE.Mesh(handGeo, this.handMat)];
     for (const hm of this.hands) { hm.frustumCulled = false; hm.visible = false; this.group.add(hm); }
     this.wAng = 0; this.faceX = 0; this.faceY = 0;
+    // malha do rastro (espaço do mundo)
+    {
+      const N = 20, geo = new THREE.BufferGeometry();
+      const pos = new Float32Array(N * 2 * 6), col = new Float32Array(N * 2 * 8), idx = [];
+      for (const off of [0, N * 2]) for (let i = 0; i < N - 1; i++) { const a = off + i * 2; idx.push(a, a + 1, a + 3, a, a + 3, a + 2); }
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+      geo.setIndex(idx);
+      const mesh = new THREE.Mesh(geo, curved(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })));
+      mesh.frustumCulled = false; mesh.renderOrder = 6; mesh.visible = false;
+      scene.add(mesh);
+      this.trail = { N, mesh, pos, col, fade: 0, prog: 0 };
+    }
     this.group.add(this.sprite, this.shadow, this.slash, this.weapon);
     scene.add(this.group);
     this.x = 0; this.y = 0; this.z = 0; this.rot = 0; this.speed = 0;
@@ -129,7 +142,10 @@ export class Avatar {
   }
 
   flash() { this.flashT = 0.18; }
-  attack(dirRot, arc) { this.attackT = this.swingDur; if (arc) this.swingArc = arc; if (dirRot != null) this.rot = dirRot; }
+  attack(dirRot, arc) {
+    this.attackT = this.swingDur; if (arc) this.swingArc = arc; if (dirRot != null) this.rot = dirRot;
+    this.swingBase = this.rot; this.swingProgress = 0;
+  }
 
   setWeapon(svg) {
     if (!svg) { this.weapon.visible = false; this.weaponKey = null; return; }
@@ -167,12 +183,14 @@ export class Avatar {
     let swing = 0;
     if (this.attackT > 0) {
       this.attackT -= dt;
-      const t = 1 - Math.max(0, this.attackT) / this.swingDur;
-      rz += Math.sin(t * Math.PI) * 0.25 * (side < 0 ? 1 : -1);
+      const t0 = 1 - Math.max(0, this.attackT) / this.swingDur;
+      const t = 1 - (1 - t0) * (1 - t0); // ease-out: arranque rápido, final suave
+      this.swingProgress = t;
+      rz += Math.sin(t0 * Math.PI) * 0.25 * (side < 0 ? 1 : -1);
       swing = (t - 0.5) * this.swingArc; // varre o arco do ataque
     }
     // ângulo da arma suavizado (no golpe acompanha rápido o arco)
-    const target = Math.atan2(dx, dz) - swing;
+    const target = (this.attackT > 0 ? this.swingBase : Math.atan2(dx, dz)) - swing;
     let dA = target - this.wAng; dA = Math.atan2(Math.sin(dA), Math.cos(dA));
     this.wAng += dA * (1 - Math.exp(-(this.attackT > 0 ? 40 : 12) * dt));
     const wdx = Math.sin(this.wAng), wdz = Math.cos(this.wAng);
@@ -211,16 +229,8 @@ export class Avatar {
     this.sprite.rotation.z = rz;
     if (this.flashT > 0) { this.flashT -= dt; this.mat.color.setRGB(1, 0.35, 0.35); } else this.mat.color.setRGB(1, 1, 1);
     this.faceMat.color.copy(this.mat.color); this.handMat.color.copy(this.mat.color);
-    // efeito do golpe
-    if (this.attackT > 0) {
-      const st = slashTexture();
-      if (st.tex && this.slashMat.map !== st.tex) { this.slashMat.map = st.tex; this.slashMat.needsUpdate = true; }
-      this.slash.visible = true;
-      this.slash.position.set(dx * 0.7, 0.7, dz * 0.7);
-      this.slash.rotation.set(0, camYaw, 0);
-      this.slash.scale.x = side < 0 ? -1 : 1;
-      this.slashMat.opacity = Math.min(1, this.attackT / 0.1);
-    } else this.slash.visible = false;
+    this.slash.visible = false;
+    this.updateTrail(dt);
     this.shadow.visible = settings.shadows;
     this.shadow.scale.setScalar(Math.max(0.6, this.w / SPR_W));
     this.applyTex(false);
@@ -240,8 +250,53 @@ export class Avatar {
 
   setVisible(v) { this.group.visible = v; if (this.label) this.label.style.display = v ? '' : 'none'; if (!v && this.bubble) this.bubble.hidden = true; }
 
+  // posição do cabo e da ponta da arma para um ângulo do mundo (mesma conta do sprite)
+  weaponAt(wr, reach, bob) {
+    const wdx = Math.sin(wr), wdz = Math.cos(wr), sy = -wdz * 0.5;
+    const a = Math.atan2(-wdx, sy), L = 0.69 * Math.max(0.45, Math.hypot(wdx, sy));
+    const gx = this.group.position.x + wdx * reach, gy = this.group.position.y + 0.6 + bob, gz = this.group.position.z + wdz * reach + 0.02;
+    const ux = -Math.sin(a), uy = Math.cos(a);
+    return { bx: gx + ux * L * 0.25, by: gy + uy * L * 0.25, tx: gx + ux * L * 1.08, ty: gy + uy * L * 1.08, z: gz };
+  }
+
+  // rastro do golpe: desenhado pelo arco do ataque (suave em qualquer FPS),
+  // com brilho rosa largo + núcleo claro, alargando no meio e com brilho residual
+  updateTrail(dt) {
+    const tr = this.trail;
+    if (!this.weaponKey || !this.weapon.visible) { tr.mesh.visible = false; tr.fade = 0; return; }
+    if (this.attackT > 0) { tr.fade = 1; tr.prog = this.swingProgress; }
+    else if (tr.fade > 0) tr.fade = Math.max(0, tr.fade - dt / 0.16);
+    if (tr.fade <= 0) { tr.mesh.visible = false; return; }
+    tr.mesh.visible = true;
+    const N = tr.N, arc = this.swingArc, base = this.swingBase;
+    const head = tr.prog;                                  // até onde o golpe chegou (0..1)
+    const tail = Math.max(0, head - 0.6 - (1 - tr.fade) * 0.4) + (1 - tr.fade) * head * 0.6; // cauda que encolhe no fim
+    const reach = 0.3 + 0.12 * tr.fade;
+    const pos = tr.pos, col = tr.col;
+    for (let i = 0; i < N; i++) {
+      const k = i / (N - 1);                               // 0 = cauda, 1 = ponta atual
+      const sp = tail + (head - tail) * k;
+      const wr = base - (sp - 0.5) * arc;
+      const g = this.weaponAt(wr, reach, 0);
+      const flare = 1 + Math.sin(k * Math.PI) * 0.28;
+      const tx = g.bx + (g.tx - g.bx) * flare, ty = g.by + (g.ty - g.by) * flare;
+      const a = Math.pow(k, 1.4) * tr.fade;
+      // camada externa (larga, rosa/violeta)
+      pos.set([g.bx, g.by, g.z, tx, ty, g.z], i * 6);
+      const r = 1, gg = 0.35 + 0.3 * k, b = 0.85 - 0.15 * k;
+      col.set([r * 0.6, gg * 0.4, b, a * 0.15, r, gg, b, Math.min(1, a * 1.15)], i * 8);
+      // núcleo (fino, claro), perto da ponta
+      const cx0 = g.bx + (tx - g.bx) * 0.62, cy0 = g.by + (ty - g.by) * 0.62;
+      pos.set([cx0, cy0, g.z + 0.002, tx, ty, g.z + 0.002], (N + i) * 6);
+      col.set([1, 0.9, 0.97, 0, 1, 0.97, 1, a], (N + i) * 8);
+    }
+    const geo = tr.mesh.geometry;
+    geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true;
+  }
+
   dispose() {
     this.scene.remove(this.group);
+    this.scene.remove(this.trail.mesh);
     this.label?.remove(); this.bubble?.remove();
   }
 }

@@ -18,6 +18,7 @@ export const SETTINGS_DEF = [
   ] },
   { group: 'Combate', items: [
     { key: 'lockRange', label: 'Distância máxima da mira travada', type: 'range', min: 3, max: 30, step: 1, def: 14, unit: 'u' },
+    { key: 'lockAutoRange', label: 'Distância para destacar inimigo (toque em qualquer lugar trava)', type: 'range', min: 2, max: 20, step: 0.5, def: 8, unit: 'u' },
     { key: 'lockStrafe', label: 'Velocidade andando travado (%)', type: 'range', min: 30, max: 100, step: 5, def: 80 },
     { key: 'attackArc', label: 'Área do ataque (graus)', type: 'range', min: 20, max: 360, step: 5, def: 100, unit: '°' },
     { key: 'lunge', label: 'Avanço ao atacar', type: 'range', min: 0, max: 10, step: 0.5, def: 3.5 },

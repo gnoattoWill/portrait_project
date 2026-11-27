@@ -27,7 +27,7 @@ A tela é dividida em duas áreas (a altura é ajustável em ⚙️ → Controle
 |---|---|---|
 | 1/3 de baixo | arrastar em qualquer ponto | joystick transparente (360°, no máximo corre) |
 | 1/3 de baixo | toque rápido | atacar (na direção do alvo travado, se houver) |
-| 2/3 de cima | tocar num inimigo | travar/trocar/destravar a mira (estilo Zelda/Souls) |
+| 2/3 de cima | tocar em qualquer lugar com um inimigo destacado | travar a mira (estilo Zelda/Souls); travado, tocar destrava e deslizar ↑/↓ troca de alvo |
 | 2/3 de cima | tocar em NPC, objeto ou porta **próximos** | interage (linha rosa mostra o alvo; tocar em qualquer lugar usa o alvo destacado) |
 | 2/3 de cima | deslizar → | abre a lista de itens; ↑/↓ percorre, toque usa/equipa, ← fecha |
 | conversa | tocar em qualquer lugar | próxima fala (a câmera dá zoom) |

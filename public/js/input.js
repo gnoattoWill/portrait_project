@@ -112,7 +112,9 @@ export class Input {
       else if (p.moved < 30) this.fire('invSelect', e);
       else if (!p.stepped && Math.abs(dy) > 25) this.fire('invStep', dy > 0 ? 1 : -1);
     } else {
+      const vert = Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx) * 1.3;
       if (horiz && dx > 0) this.fire('invOpen', e);
+      else if (vert) this.fire('swipeV', dy > 0 ? 1 : -1);
       else if (p.moved < 30 || (!horiz && Math.abs(dy) < 40)) this.fire('interactTap', e);
     }
   }
