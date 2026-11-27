@@ -737,7 +737,7 @@ export class UI {
     };
     this.openModal('🧑 NPCs', content, [
       ['＋ Morador', () => add({ name: 'Morador', sprite: 'person', look: randomLook(), behavior: 'wander', radius: 3, dialog: ['Olá!'] }), 'primary'],
-      ['＋ Inimigo', () => add({ name: 'Slime', sprite: 'slime', behavior: 'wander', hostile: true, attackable: true, hp: 3, damage: 1, drop: 'goo', speed: 1.6 }), 'primary'],
+      ['＋ Inimigo', () => add({ name: 'Caranguejo', sprite: 'slime', behavior: 'wander', hostile: true, attackable: true, hp: 3, damage: 1, drop: 'shell', speed: 1.5 }), 'primary'],
       ['Fechar', () => this.closeModal()],
     ]);
   }

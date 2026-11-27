@@ -1,6 +1,6 @@
 // Personagens (jogador local e remotos) + física de movimento 360°.
 import * as THREE from 'three';
-import { curved, bendPoint } from './curve.js';
+import { curved, bendPoint, curveUniforms } from './curve.js';
 import { svgCanvas, canvasTexture, drawEntry, entryAspect } from './textures.js';
 import { lookSvg, normalizeLook, handSvg } from './character.js';
 import { shadowTexture } from './renderer.js';
@@ -34,6 +34,7 @@ function spriteTexture(entry, sheets) {
 }
 
 const SPR_W = 0.95, SPR_H = 1.42;
+const HAND_Y = 0.66; // altura da mão que segura a arma
 const unitGeo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
 const shadowGeo = new THREE.PlaneGeometry(0.75, 0.5).rotateX(-Math.PI / 2);
 
@@ -59,7 +60,7 @@ export class Avatar {
     this.slash.frustumCulled = false; this.slash.visible = false; this.slash.renderOrder = 6;
     // arma na mão: aponta sempre para onde o personagem olha
     this.weaponMat = curved(new THREE.MeshBasicMaterial({ alphaTest: 0.5, side: THREE.DoubleSide }));
-    this.weapon = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.78).translate(0, 0.3, 0), this.weaponMat);
+    this.weapon = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.7).translate(0, 0.27, 0), this.weaponMat);
     this.weapon.frustumCulled = false; this.weapon.visible = false;
     this.swingArc = Math.PI * 100 / 180; this.swingDur = 0.26; this.swingBase = 0; this.swingProgress = 0;
     // rosto (filho do sprite) e mãos: camadas que acompanham a arma
@@ -80,7 +81,7 @@ export class Avatar {
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
       geo.setIndex(idx);
-      const mesh = new THREE.Mesh(geo, curved(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })));
+      const mesh = new THREE.Mesh(geo, curved(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide })));
       mesh.frustumCulled = false; mesh.renderOrder = 6; mesh.visible = false;
       scene.add(mesh);
       this.trail = { N, mesh, pos, col, fade: 0, prog: 0 };
@@ -196,12 +197,11 @@ export class Avatar {
     const wdx = Math.sin(this.wAng), wdz = Math.cos(this.wAng);
     const reach = 0.3 + (this.attackT > 0 ? 0.12 : 0);
     if (this.weaponKey) {
-      this.weapon.position.set(wdx * reach, 0.6 + bob, wdz * reach);
-      // "para cima" do sprite gira até (wdx, -wdz) na tela (afastar-se = subir);
-      // a profundidade encurta a lâmina para ela não atravessar o chão
-      const sy = -wdz * 0.5;
-      this.weapon.rotation.set(0, camYaw, Math.atan2(-wdx, sy));
-      this.weapon.scale.set(1, Math.max(0.45, Math.hypot(wdx, sy)), 1);
+      this.weapon.position.set(wdx * reach, HAND_Y + bob, wdz * reach);
+      // "para cima" do sprite gira até (wdx, -wdz) na tela (afastar-se = subir).
+      // Tamanho sempre igual; a mão fica alta o bastante para a lâmina não entrar no chão.
+      this.weapon.rotation.set(0, camYaw, Math.atan2(-wdx, -wdz * 0.5));
+      this.weapon.scale.set(1, 1, 1);
     }
     if (this.kind === 'person' && this.tex?.face) {
       // rosto olha para onde a arma (ou o corpo) aponta
@@ -215,12 +215,12 @@ export class Avatar {
       h1.visible = h2.visible = true;
       const swingArm = moving ? Math.sin(this.walkT * Math.PI) * 0.05 : 0;
       if (this.weaponKey) {
-        h1.position.set(wdx * (reach - 0.02), 0.6 + bob + 0.02, wdz * (reach - 0.02) + 0.03);
+        h1.position.set(wdx * (reach - 0.02), HAND_Y + bob + 0.02, wdz * (reach - 0.02) + 0.03);
         const off = wdx >= 0 ? -1 : 1;
-        h2.position.set(off * 0.31, 0.5 + bob - swingArm, 0.03);
+        h2.position.set(off * 0.25, 0.54 + bob - swingArm, 0.03);
       } else {
-        h1.position.set(0.31, 0.5 + bob + swingArm, 0.03);
-        h2.position.set(-0.31, 0.5 + bob - swingArm, 0.03);
+        h1.position.set(0.25, 0.54 + bob + swingArm, 0.03);
+        h2.position.set(-0.25, 0.54 + bob - swingArm, 0.03);
       }
       h1.rotation.y = h2.rotation.y = camYaw;
     }
@@ -240,7 +240,12 @@ export class Avatar {
     if (!this.label) return;
     const p = bendPoint(new THREE.Vector3(this.x, this.y + this.h + 0.25, this.z));
     p.project(camera);
-    const vis = this.group.visible && p.z < 1 && p.z > -1;
+    // além da neblina o ponto já "dobrou" atrás do horizonte: esconde o nome
+    const c = curveUniforms.uCurveCenter.value;
+    const kz = curveUniforms.uCurveKz.value, kx = curveUniforms.uCurveKx.value;
+    const far = Math.abs(this.z - c.z) > Math.min(settings.fogFar * 0.7, kz > 1e-5 ? 0.9 / kz : 1e9)
+      || Math.abs(this.x - c.x) > Math.min(settings.fogFar * 0.7, kx > 1e-5 ? 0.9 / kx : 1e9);
+    const vis = this.group.visible && !far && p.z < 1 && p.z > -1;
     this.label.style.display = vis && (this.name || this.hpBar) ? '' : 'none';
     const tr = `translate(${(p.x * 0.5 + 0.5) * w}px, ${(-p.y * 0.5 + 0.5) * h}px)`;
     if (vis) this.label.style.transform = `${tr} translate(-50%,-100%)`;
@@ -252,9 +257,9 @@ export class Avatar {
 
   // posição do cabo e da ponta da arma para um ângulo do mundo (mesma conta do sprite)
   weaponAt(wr, reach, bob) {
-    const wdx = Math.sin(wr), wdz = Math.cos(wr), sy = -wdz * 0.5;
-    const a = Math.atan2(-wdx, sy), L = 0.69 * Math.max(0.45, Math.hypot(wdx, sy));
-    const gx = this.group.position.x + wdx * reach, gy = this.group.position.y + 0.6 + bob, gz = this.group.position.z + wdz * reach + 0.02;
+    const wdx = Math.sin(wr), wdz = Math.cos(wr);
+    const a = Math.atan2(-wdx, -wdz * 0.5), L = 0.62;
+    const gx = this.group.position.x + wdx * reach, gy = this.group.position.y + HAND_Y + bob, gz = this.group.position.z + wdz * reach + 0.02;
     const ux = -Math.sin(a), uy = Math.cos(a);
     return { bx: gx + ux * L * 0.25, by: gy + uy * L * 0.25, tx: gx + ux * L * 1.08, ty: gy + uy * L * 1.08, z: gz };
   }
@@ -284,12 +289,12 @@ export class Avatar {
       // camada externa (larga, rosa/violeta)
       pos.set([g.bx, g.by, g.z, tx, ty, g.z], i * 6);
       // véu: violeta místico na cauda -> verde tóxico na ponta
-      const r = 0.69 - 0.15 * k, gg = 0.42 + 0.58 * k, b = 1 - 0.58 * k;
+      const r = 0.75 + 0.25 * k, gg = 0.9 + 0.1 * k, b = 0.95;
       col.set([r * 0.5, gg * 0.4, b * 0.6, a * 0.15, r, gg, b, Math.min(1, a * 1.15)], i * 8);
       // núcleo (fino, claro), perto da ponta
       const cx0 = g.bx + (tx - g.bx) * 0.62, cy0 = g.by + (ty - g.by) * 0.62;
       pos.set([cx0, cy0, g.z + 0.002, tx, ty, g.z + 0.002], (N + i) * 6);
-      col.set([0.85, 1, 0.8, 0, 0.95, 1, 0.9, a], (N + i) * 8);
+      col.set([1, 1, 1, 0, 1, 1, 1, a], (N + i) * 8);
     }
     const geo = tr.mesh.geometry;
     geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true;

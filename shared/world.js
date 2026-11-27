@@ -3,7 +3,7 @@
 // os demais são interiores (casas, lojas, cavernas...). Toda alteração é feita
 // via operações (applyOp) para que possam ser replicadas na rede.
 
-import { DEFAULT_TILESET, TILESET_VERSION, tilesetMap } from './tileset.js';
+import { DEFAULT_TILESET, TILESET_VERSION, RETIRED_IDS, GROUND_REMAP, tilesetMap } from './tileset.js';
 
 export const WORLD_VERSION = 1;
 
@@ -312,10 +312,11 @@ function normalizeRoom(r) {
 export function normalizeWorld(w) {
   if (!w || typeof w !== 'object' || !w.rooms || !w.rooms.main) return createDefaultWorld();
   let ts = Array.isArray(w.tileset) ? w.tileset : clone(DEFAULT_TILESET);
-  if ((w.tilesetVersion || 1) < TILESET_VERSION) {
-    // atualiza a arte dos itens padrão, mantendo os personalizados
+  const migrate = (w.tilesetVersion || 1) < TILESET_VERSION;
+  if (migrate) {
+    // atualiza a arte dos itens padrão, remove os aposentados e mantém os personalizados
     const defs = new Map(DEFAULT_TILESET.map(e => [e.id, e]));
-    ts = ts.map(e => defs.has(e.id) ? clone(defs.get(e.id)) : e);
+    ts = ts.filter(e => !RETIRED_IDS.includes(e.id)).map(e => defs.has(e.id) ? clone(defs.get(e.id)) : e);
     for (const e of DEFAULT_TILESET) if (!ts.some(t => t.id === e.id)) ts.push(clone(e));
   }
   const out = {
@@ -327,43 +328,38 @@ export function normalizeWorld(w) {
     rooms: {},
   };
   for (const [id, r] of Object.entries(w.rooms)) out.rooms[id] = normalizeRoom({ ...r, id });
+  if (migrate) {
+    const ids = new Set(out.tileset.map(e => e.id));
+    for (const r of Object.values(out.rooms)) {
+      r.ground = r.ground.map(t => ids.has(t) ? t : (GROUND_REMAP[t] || (r.outdoor ? 'sand' : 'wood')));
+      if (!ids.has(r.floor)) r.floor = r.outdoor ? 'sand' : 'wood';
+      if (r.wall && !ids.has(r.wall)) r.wall = 'wallpaper';
+      for (const o of Object.values(r.objects)) if (!ids.has(o.t)) delete r.objects[o.id];
+      for (const n of Object.values(r.npcs)) if (n.sprite !== 'person' && !ids.has(n.sprite)) n.sprite = 'person';
+    }
+  }
   out.rooms.main.outdoor = true;
   out.rooms.main.wall = null;
   return out;
 }
 
-// ---------- Mundo padrão ----------
-export function createDefaultWorld(seed = 1234, W = 64, H = 64) {
+// ---------- Mundo padrão: ilha de praia ----------
+export function createDefaultWorld(seed = 1234, W = 56, H = 56) {
   const rnd = mulberry32(seed);
-  const world = { version: WORLD_VERSION, tilesetVersion: TILESET_VERSION, name: 'Ilha Maldita', tileset: clone(DEFAULT_TILESET), sheets: {}, rooms: {} };
-  const main = createRoom({ id: 'main', name: 'Ilha', w: W, h: H, floor: 'grass', outdoor: true });
+  const world = { version: WORLD_VERSION, tilesetVersion: TILESET_VERSION, name: 'Praia', tileset: clone(DEFAULT_TILESET), sheets: {}, rooms: {} };
+  const main = createRoom({ id: 'main', name: 'Praia', w: W, h: H, floor: 'sand', outdoor: true });
   world.rooms.main = main;
   const set = (x, z, t) => { if (x >= 0 && z >= 0 && x < W && z < H) main.ground[z * W + x] = t; };
   const get = (x, z) => main.ground[z * W + x];
 
+  // mar ao redor, faixa de água rasa, areia larga e grama no miolo
   for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
-    const d = Math.min(x, z, W - 1 - x, H - 1 - z) + Math.sin(x * 0.4 + z * 0.2) * 0.8;
-    let t = 'grass';
-    if (d < 3) t = 'deepwater';
-    else if (d < 5.2) t = 'sand';
-    else { const r = rnd(); if (r < 0.08) t = 'grass2'; else if (r < 0.13) t = 'grassdark'; }
-    set(x, z, t);
+    const d = Math.min(x, z, W - 1 - x, H - 1 - z) + Math.sin(x * 0.35 + z * 0.15) * 1.2;
+    set(x, z, d < 3 ? 'deepwater' : d < 4.6 ? 'water' : d < 11 ? 'sand' : 'grass');
   }
-  // rio
-  for (let z = 3; z < H - 3; z++) {
-    const cx = Math.round(44 + Math.sin(z * 0.16) * 3.5);
-    for (let x = cx - 1; x <= cx; x++) set(x, z, 'water');
-  }
-  // pontes de pedra
-  for (const bz of [18, 42]) {
-    const cx = Math.round(44 + Math.sin(bz * 0.16) * 3.5);
-    for (let x = cx - 2; x <= cx + 1; x++) { set(x, bz, 'stone'); set(x, bz + 1, 'stone'); }
-  }
-  // praça e trilhas
-  for (let z = 28; z <= 34; z++) for (let x = 20; x <= 28; x++) set(x, z, 'stone');
-  for (let x = 28; x <= 44; x++) { set(x, 18, get(x, 18) === 'water' ? 'stone' : 'path'); }
-  for (let z = 18; z <= 28; z++) set(30, z, 'path');
-  for (let z = 34; z <= 50; z++) set(24, z, 'path');
+  // deque até a água no sul
+  for (let z = 30; z < H - 2; z++) { set(27, z, 'path'); set(28, z, 'path'); }
+  for (let z = 24; z <= 29; z++) for (let x = 22; x <= 33; x++) set(x, z, 'path');
 
   const ts = tilesetMap(world.tileset);
   const place = (t, x, z, extra = {}) => {
@@ -371,52 +367,50 @@ export function createDefaultWorld(seed = 1234, W = 64, H = 64) {
     if (canPlace(main, o, ts)) { main.objects[o.id] = o; return o; }
     return null;
   };
-
-  const house = place('house_red', 21, 26);
-  const shop = place('shop', 29, 16);
-  for (const [src, opts] of [[house, { name: 'Minha casa', w: 10, h: 8, floor: 'wood', wall: 'wallpaper' }], [shop, { name: 'Loja', w: 12, h: 8, floor: 'tiles', wall: 'mint' }]]) {
+  const house = place('house_red', 18, 22);
+  const shop = place('shop', 30, 21);
+  for (const [src, opts] of [[house, { name: 'Cabana', w: 9, h: 7, floor: 'wood', wall: 'wallpaper' }], [shop, { name: 'Quiosque', w: 10, h: 7, floor: 'wood', wall: 'mint' }]]) {
     if (!src) continue;
     delete main.objects[src.id];
     for (const op of portalRoomOps(world, 'main', src, opts)) applyOp(world, op);
   }
-  // mobília inicial da casa
-  const home = Object.values(world.rooms).find(r => r.name === 'Minha casa');
+  const home = Object.values(world.rooms).find(r => r.name === 'Cabana');
   if (home) {
     const hp = (t, x, z) => { const o = { id: makeId('o'), t, x, z }; if (canPlace(home, o, ts)) home.objects[o.id] = o; };
-    hp('bed', 1, 1); hp('bookshelf', 4, 0); hp('tv', 7, 0); hp('plant', 9, 0); hp('rug', 4, 4); hp('table', 4, 3); hp('chair', 6, 3);
+    hp('bed', 1, 1); hp('plant', 8, 0); hp('table', 4, 3); hp('chair', 6, 3);
   }
+  place('sign', 25, 30); place('lamp', 20, 36); place('chair', 22, 37); place('lamp', 34, 38); place('chair', 36, 39);
+  for (let x = 12; x <= 16; x++) place('fence', x, 33);
 
-  place('mailbox', 25, 27); place('sign', 27, 34); place('lamp', 20, 34); place('lamp', 28, 28);
-  place('bench', 22, 35);
-  for (let x = 12; x <= 18; x++) place('fence', x, 40);
-
-  // vegetação
+  // vegetação (pouca): coqueiros na areia, arbustos e pedras na grama
   const occ = buildOccupancy(main, ts);
-  for (let i = 0; i < 420; i++) {
-    const x = 5 + Math.floor(rnd() * (W - 10)), z = 5 + Math.floor(rnd() * (H - 10));
+  for (let i = 0; i < 160; i++) {
+    const x = 4 + Math.floor(rnd() * (W - 8)), z = 4 + Math.floor(rnd() * (H - 8));
     const gt = get(x, z);
-    if (!gt.startsWith('grass')) continue;
-    if (x >= 18 && x <= 32 && z >= 14 && z <= 37) continue; // área central livre
+    if (gt !== 'sand' && gt !== 'grass') continue;
+    if (x >= 16 && x <= 36 && z >= 18 && z <= 42) continue; // área central livre
     if (occ.has(x + ',' + z)) continue;
     const r = rnd();
-    const t = r < 0.30 ? 'tree' : r < 0.40 ? 'fruittree' : r < 0.52 ? 'pine' : r < 0.6 ? 'bush' : r < 0.7 ? 'rock'
-      : r < 0.8 ? 'flower_red' : r < 0.9 ? 'flower_yellow' : 'flower_blue';
+    const t = gt === 'sand' ? (r < 0.22 ? 'tree' : r < 0.32 ? 'fruittree' : r < 0.38 ? 'rock' : null)
+      : (r < 0.12 ? 'tree' : r < 0.2 ? 'fruittree' : r < 0.32 ? 'bush' : r < 0.38 ? 'rock' : null);
+    if (!t) continue;
     const o = place(t, x, z);
     if (o) for (const [cx, cz] of objCells(o, ts.get(t))) occ.set(cx + ',' + cz, o.id);
   }
-  main.spawn = { x: 24.5, z: 31.5 };
+  main.spawn = { x: 27.5, z: 31.5 };
+
   const npc = (room, n) => { const s = sanitizeNpc({ id: makeId('n'), ...n }); room.npcs[s.id] = s; };
-  npc(main, { name: 'Bruxa Morgana', x: 26.5, z: 30.5, behavior: 'idle', look: { skin: '#9a96a8', hair: 'long', hairColor: '#d8d0c0', eyes: 'glow', eyeColor: '#b06aff', mouth: 'smirk', shirt: 'robe', shirtColor: '#3a2440', hat: 'hood', hatColor: '#1e1a24', extra: 'runes' },
-    dialog: ['Mais uma alma perdida na ilha... seja bem-vinda.', 'Arraste na parte de baixo da tela para andar. Um toque rápido lá embaixo ataca.', 'Toque em qualquer parte de cima para interagir com o que está perto, ou para travar a mira num inimigo.', 'Os lodos do outro lado do rio têm fome. Leve sua lâmina.'] });
-  npc(main, { name: 'Rato', x: 22.5, z: 37.5, behavior: 'wander', radius: 4, look: { skin: '#a8c0a8', hair: 'mohawk', hairColor: '#c0102a', eyes: 'angry', eyeColor: '#ffd23a', mouth: 'fangs', shirt: 'jacket', shirtColor: '#141018', pantsColor: '#2a2a34', extra: 'chain' },
-    dialog: ['Ei. Tá olhando o quê?', 'Sacode a árvore de frutos-sangue. Às vezes cai algo comível.'] });
-  npc(main, { name: 'Costurado', sprite: 'bunny', x: 14.5, z: 24.5, behavior: 'wander', radius: 5, speed: 2.2, dialog: ['*os pontos rangem*'] });
-  for (const [x, z] of [[52, 24], [54, 30], [51, 36], [55, 20]])
-    npc(main, { name: 'Lodo', sprite: 'slime', x: x + 0.5, z: z + 0.5, behavior: 'wander', radius: 3, speed: 1.6, hostile: true, attackable: true, hp: 3, damage: 1, drop: 'goo', dropChance: 0.8, respawn: 25 });
-  npc(main, { name: 'Lodo Ancestral', sprite: 'slime_blue', x: 55.5, z: 44.5, behavior: 'wander', radius: 2, speed: 1.2, hostile: true, attackable: true, hp: 12, damage: 2, drop: 'crown', dropChance: 1, respawn: 120, aggro: 6 });
-  npc(main, { name: 'Morcego de fenda', sprite: 'bat', x: 50.5, z: 12.5, behavior: 'wander', radius: 5, speed: 2.6, hostile: true, attackable: true, hp: 2, damage: 1, drop: 'feather', dropChance: 0.7, respawn: 30 });
-  const shopRoom = Object.values(world.rooms).find(r => r.name === 'Loja');
-  if (shopRoom) npc(shopRoom, { name: 'Alquimista Vex', x: 6.5, z: 2.5, behavior: 'idle', look: { skin: '#6a5a60', hair: 'bald', eyes: 'slit', eyeColor: '#3ad0b0', mouth: 'sewn', shirt: 'straps', shirtColor: '#2a2430', pantsColor: '#2e3a26', hat: 'tophat', hatColor: '#141018', extra: 'scar' },
-    dialog: ['Poções, venenos, maldições... tudo tem um preço.', 'O caldeirão ainda está borbulhando.', 'Volte quando a lua sangrar.'] });
+  npc(main, { name: 'Nina', x: 24.5, z: 27.5, behavior: 'idle', look: { skin: '#c99872', hair: 'tied', hairColor: '#2a1e18', shirt: 'tank', shirtColor: '#d0614a', pantsColor: '#24323a', hat: 'cap', hatColor: '#d0614a' },
+    dialog: ['Oi. Sou a salva-vidas daqui.', 'Arraste na parte de baixo da tela para andar. Um toque rápido lá embaixo ataca.', 'Toque em qualquer parte de cima para interagir com o que está perto ou travar a mira.', 'Cuidado com os caranguejos nas pontas da praia. Eles beliscam.'] });
+  npc(main, { name: 'Téo', x: 30.5, z: 33.5, behavior: 'wander', radius: 4, look: { skin: '#8a5a3c', hair: 'long', hairColor: '#d6b26a', shirt: 'open', shirtColor: '#3f8fa0', pantsColor: '#d0614a', hat: 'none' },
+    dialog: ['O mar tá bom hoje.', 'Os coqueiros com cocos às vezes deixam cair um. Vai lá olhar.'] });
+  npc(main, { name: 'Tartaruga', sprite: 'bunny', x: 40.5, z: 44.5, behavior: 'wander', radius: 4, speed: 0.6, dialog: ['...'] });
+  for (const [x, z] of [[8, 14], [46, 12], [9, 44], [47, 42]])
+    npc(main, { name: 'Caranguejo', sprite: 'slime', x: x + 0.5, z: z + 0.5, behavior: 'wander', radius: 3, speed: 1.5, hostile: true, attackable: true, hp: 3, damage: 1, drop: 'shell', dropChance: 0.7, respawn: 25 });
+  npc(main, { name: 'Caranguejo-rei', sprite: 'slime_blue', x: 46.5, z: 46.5, behavior: 'wander', radius: 2, speed: 1.1, hostile: true, attackable: true, hp: 12, damage: 2, drop: 'sword_iron', dropChance: 1, respawn: 120, aggro: 6 });
+  npc(main, { name: 'Gaivota', sprite: 'bat', x: 12.5, z: 8.5, behavior: 'wander', radius: 5, speed: 2.4, hostile: true, attackable: true, hp: 2, damage: 1, drop: 'shell', dropChance: 0.5, respawn: 30 });
+  const shopRoom = Object.values(world.rooms).find(r => r.name === 'Quiosque');
+  if (shopRoom) npc(shopRoom, { name: 'Dona Rosa', x: 5.5, z: 2.5, behavior: 'idle', look: { skin: '#e0b48e', hair: 'tied', hairColor: '#8a8a88', shirt: 'tee', shirtColor: '#f2ede2', pantsColor: '#3f8fa0', hat: 'straw' },
+    dialog: ['Bem-vinda ao quiosque.', 'Água de coco geladinha... quando o gerador funcionar.', 'Volte mais tarde.'] });
   return world;
 }

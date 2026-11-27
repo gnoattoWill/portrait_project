@@ -40,8 +40,8 @@ export const SETTINGS_DEF = [
     { key: 'curveForward', label: 'Curvatura frontal (1/raio)', type: 'range', min: 0, max: 0.12, step: 0.002, def: 0.04 },
     { key: 'curveSide', label: 'Curvatura lateral (1/raio)', type: 'range', min: 0, max: 0.08, step: 0.002, def: 0.0 },
     { key: 'curveIndoor', label: 'Curvatura em interiores (%)', type: 'range', min: 0, max: 100, step: 5, def: 0 },
-    { key: 'fogFar', label: 'Distância da neblina', type: 'range', min: 15, max: 150, step: 1, def: 42 },
-    { key: 'skyColor', label: 'Cor do céu', type: 'color', def: '#120e16' },
+    { key: 'fogFar', label: 'Distância da neblina', type: 'range', min: 15, max: 150, step: 1, def: 55 },
+    { key: 'skyColor', label: 'Cor do céu', type: 'color', def: '#a9d8e6' },
   ] },
   { group: 'Câmera', items: [
     { key: 'camDistance', label: 'Distância', type: 'range', min: 3, max: 30, step: 0.5, def: 10 },
@@ -62,7 +62,8 @@ export const SETTINGS_DEF = [
   ] },
   { group: 'Depuração', items: [
     { key: 'showFps', label: 'Mostrar FPS', type: 'bool', def: true },
-    { key: 'debugCollision', label: 'Mostrar marcas de colisão (tecla G)', type: 'bool', def: true },
+    { key: 'showAttackArc', label: 'Mostrar contorno do ataque no chão', type: 'bool', def: false },
+    { key: 'debugCollision', label: 'Mostrar marcas de colisão (tecla G)', type: 'bool', def: false },
     { key: 'showInteractLines', label: 'Mostrar linhas de interação', type: 'bool', def: true },
     { key: 'inkWidth', label: 'Espessura das linhas de interação/mira', type: 'range', min: 0.02, max: 0.2, step: 0.005, def: 0.07 },
   ] },
@@ -85,13 +86,13 @@ for (const g of SETTINGS_DEF) for (const it of g.items) defaults[it.key] = it.de
 export const settings = { ...defaults };
 const listeners = new Set();
 
-const SETTINGS_VERSION = 4;
+const SETTINGS_VERSION = 5;
 export function loadSettings() {
   try {
     const st = JSON.parse(localStorage.getItem(KEY) || '{}');
     if ((st._v || 1) < 2) { delete st.skyColor; delete st.fogFar; }
     if ((st._v || 1) < 3) delete st.lockRange;
-    if ((st._v || 1) < 4) { delete st.skyColor; }
+    if ((st._v || 1) < 5) { delete st.skyColor; delete st.fogFar; delete st.debugCollision; }
     Object.assign(settings, st);
   } catch {}
   settings._v = SETTINGS_VERSION;

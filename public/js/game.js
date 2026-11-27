@@ -21,11 +21,11 @@ export class Game extends EventTarget {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 400);
-    this.scene.add(new THREE.HemisphereLight(0xd8d0e8, 0x2a2430, 1.8));
-    const sun = new THREE.DirectionalLight(0xc8ffd8, 0.9);
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0xb8a888, 2.1));
+    const sun = new THREE.DirectionalLight(0xfff2dc, 1.2);
     sun.position.set(-0.5, 1, 0.7);
     this.scene.add(sun);
-    this.scene.fog = new THREE.Fog(0x120e16, 16, 40);
+    this.scene.fog = new THREE.Fog(0xa9d8e6, 22, 55);
 
     this.view = new WorldView(this.scene);
     this.input = new Input(canvas);
@@ -103,7 +103,7 @@ export class Game extends EventTarget {
     await this.view.setWorld(world);
     if (!this.player) this.player = new Avatar(this.scene, { name: settings.playerName, look: this.effectiveLook(), labels: this.labels });
     this.pickups.clear();
-    this.inv = new Inventory(playerState?.inv || { slots: [{ id: 'sword_wood', n: 1 }, { id: 'fruit', n: 3 }, { id: 'net', n: 1 }], weapon: 'sword_wood' });
+    this.inv = new Inventory(playerState?.inv || { slots: [{ id: 'sword_wood', n: 1 }, { id: 'fruit', n: 2 }], weapon: 'sword_wood' });
     this.hp = Math.min(settings.playerMaxHp, playerState?.hp ?? settings.playerMaxHp);
     this.stats = playerState?.stats || {};
     this.player.setProfile(settings.playerName, this.effectiveLook());
@@ -145,7 +145,7 @@ export class Game extends EventTarget {
   applyLook() {
     const r = this.room;
     const indoor = r && !r.outdoor;
-    const sky = indoor ? new THREE.Color(0x08060a) : new THREE.Color(settings.skyColor);
+    const sky = indoor ? new THREE.Color(0x1a2228) : new THREE.Color(settings.skyColor);
     this.scene.background = sky;
     this.scene.fog.color.copy(sky);
     const far = settings.fogFar;
@@ -631,7 +631,7 @@ export class Game extends EventTarget {
       if (kind === 'npc') { if (score < 1.7 && score < bn) { bn = score; bestNpc = { kind, ref }; } return; }
       if (score < 1.25 && score < bs) { bs = score; best = { kind, ref }; }
     };
-    for (const s of this.npcs.list.values()) if (!s.deadUntil) consider('npc', s, s.av.x, s.av.z, s.av.h, s.av.w);
+    for (const s of this.npcs.list.values()) if (!s.deadUntil && Math.hypot(s.av.x - p.x, s.av.z - p.z) < 16) consider('npc', s, s.av.x, s.av.z, s.av.h, s.av.w);
     for (const o of Object.values(this.room.objects)) {
       const en = this.view.ts.get(o.t);
       if (!en || en.flat) continue;
@@ -735,22 +735,16 @@ export class Game extends EventTarget {
       if (Math.random() < ch) this.pickups.drop(item, o.x + 0.5, o.z + 1.1); else this.toast(msg);
     };
     switch (o.t) {
-      case 'fruittree': return give('fruit', 0.85, 'Nenhuma maçã caiu...');
-      case 'tree': case 'pine': return give('wood', 0.35, 'A árvore balançou.');
-      case 'rock': return this.toast(o.label || 'Aqui jaz... um segredo. 🦇');
-      case 'bush': return give('fruit', 0.1, 'Os olhinhos do arbusto piscaram para você.');
-      case 'sign': return this.toast(o.label || 'A placa diz: "Cuidado com as gosminhas!"');
-      case 'mailbox': return this.toast('Nenhuma carta... só teias de aranha.');
-      case 'bed': this.heal(settings.playerMaxHp); this.stamina = settings.staminaMax; this.emit('stamina'); return this.toast('Você tirou um cochilo no caixão. Vida e stamina cheias!');
-      case 'bookshelf': return this.toast('Um grimório: "Feitiços fofos para noites sombrias".');
-      case 'tv': return this.toast('O fantasminha da TV acenou para você.');
-      case 'lamp': return this.toast('A chama roxa tremeluziu mais forte.');
-      case 'bench': case 'chair': this.stamina = settings.staminaMax; this.emit('stamina'); return this.toast('Você sentou um pouquinho. Stamina cheia!');
-      case 'plant': return this.toast('A planta carnívora mastigou... nada. Ela parece feliz.');
-      case 'flower_red': return this.toast('Cheiro de chuva e mistério.');
-      case 'flower_yellow': return this.toast('A flor piscou de volta. 👁');
-      case 'flower_blue': return give('fruit', 0.25, 'O cogumelo deu uma risadinha.');
-      case 'table': return this.toast('Uma vela que nunca derrete.');
+      case 'fruittree': return give('fruit', 0.8, 'Nenhum coco caiu.');
+      case 'tree': return give('wood', 0.25, 'O coqueiro balançou.');
+      case 'rock': return give('shell', 0.3, 'Só areia embaixo da pedra.');
+      case 'bush': return this.toast('Só folhas.');
+      case 'sign': return this.toast(o.label || 'A placa diz: "Proibido nadar depois das bandeiras vermelhas."');
+      case 'bed': this.heal(settings.playerMaxHp); this.stamina = settings.staminaMax; this.emit('stamina'); return this.toast('Você descansou. Vida e stamina cheias.');
+      case 'lamp': case 'chair': this.stamina = settings.staminaMax; this.emit('stamina'); return this.toast('Você descansou na sombra. Stamina cheia.');
+      case 'table': return this.toast('Uma mesa simples de madeira.');
+      case 'plant': return this.toast('Uma planta bem cuidada.');
+      case 'fence': return this.toast('Cerca de corda.');
       default: return this.toast(en.name);
     }
   }
@@ -759,11 +753,11 @@ export class Game extends EventTarget {
   drawInk(time) {
     const ink = this.ink, W = settings.inkWidth, p = this.player;
     ink.begin(0); // sem "fervura": traço estável
-    const PINK = '#8aff6a', BLOOD = '#ff2a3a', BONE = '#d8d0c0', VIOLET = '#b06aff';
+    const PINK = '#f08a3a', BLOOD = '#d8453a', BONE = '#ffffff', VIOLET = '#3f8fa0';
     if (settings.showInteractLines && this.tapNow?.kind === 'lock' && this.lockCand) {
       const c = this.lockCand;
-      ink.line([[p.x, p.z], [c.av.x, c.av.z]], { width: W * 0.6, color: '#ff5a5a', dash: 0.3, alpha: 0.7, seed: 5 });
-      ink.poly(c.av.x, c.av.z, 0.5, 3, { width: W * 0.8, color: '#ff5a5a', alpha: 0.8, rot: -Math.PI / 2, seed: 9 });
+      ink.line([[p.x, p.z], [c.av.x, c.av.z]], { width: W * 0.6, color: '#d8453a', dash: 0.3, alpha: 0.7, seed: 5 });
+      ink.poly(c.av.x, c.av.z, 0.5, 3, { width: W * 0.8, color: '#d8453a', alpha: 0.8, rot: -Math.PI / 2, seed: 9 });
     }
     if (settings.showInteractLines && this.focus && !this.talk && this.tapNow === this.focus) {
       const f = this.focus;
@@ -775,7 +769,7 @@ export class Game extends EventTarget {
       ink.line([[p.x, p.z], [t.av.x, t.av.z]], { width: W * 1.1, color: BLOOD, seed: 13 });
       ink.poly(t.av.x, t.av.z, 0.55, 3, { width: W * 1.2, color: BLOOD, rot: time * 1.5, seed: 17 });
     }
-    if (p.attackT > 0) ink.sector(p.x, p.z, p.rot, settings.attackArc * Math.PI / 180, settings.attackRange + 0.3, { width: W * 0.9, color: BONE, alpha: 0.9, seed: 21 });
+    if (settings.showAttackArc && p.attackT > 0) ink.sector(p.x, p.z, p.rot, settings.attackArc * Math.PI / 180, settings.attackRange + 0.3, { width: W * 0.9, color: BONE, alpha: 0.9, seed: 21 });
     ink.end();
   }
 
@@ -792,20 +786,20 @@ export class Game extends EventTarget {
     const R = 6, cx = Math.floor(p.x), cz = Math.floor(p.z);
     for (let z = cz - R; z <= cz + R; z++) for (let x = cx - R; x <= cx + R; x++) {
       if (!this.view.isBlocked(x, z) || Math.hypot(x + 0.5 - p.x, z + 0.5 - p.z) > R) continue;
-      dbg.line([[x + 0.08, z + 0.08], [x + 0.92, z + 0.08], [x + 0.92, z + 0.92], [x + 0.08, z + 0.92]], { ...L, color: '#ff4a6a', closed: true });
+      dbg.line([[x + 0.08, z + 0.08], [x + 0.92, z + 0.08], [x + 0.92, z + 0.92], [x + 0.08, z + 0.92]], { ...L, color: '#d8453a', closed: true });
     }
-    dbg.poly(p.x, p.z, settings.playerRadius, 8, { ...L, color: '#efe6d8', alpha: 0.8 });
-    dbg.poly(p.x, p.z, settings.interactRange, 16, { ...L, color: '#8aff6a', alpha: 0.3 });
+    dbg.poly(p.x, p.z, settings.playerRadius, 8, { ...L, color: '#24323a', alpha: 0.8 });
+    dbg.poly(p.x, p.z, settings.interactRange, 16, { ...L, color: '#f08a3a', alpha: 0.4 });
     for (const s of this.npcs.list.values()) {
       if (s.deadUntil) continue;
-      dbg.poly(s.av.x, s.av.z, 0.3, 6, { ...L, color: s.def.hostile ? '#ff4a6a' : '#b06aff', alpha: 0.8 });
-      if (s.def.hostile) dbg.poly(s.av.x, s.av.z, s.def.aggro, 20, { ...L, color: '#ff4a6a', alpha: 0.2 });
+      dbg.poly(s.av.x, s.av.z, 0.3, 6, { ...L, color: s.def.hostile ? '#d8453a' : '#3f8fa0', alpha: 0.8 });
+      if (s.def.hostile) dbg.poly(s.av.x, s.av.z, s.def.aggro, 20, { ...L, color: '#d8453a', alpha: 0.25 });
     }
     for (const o of Object.values(this.room.objects)) {
       const en = this.view.ts.get(o.t);
       if (en?.cat !== 'portal') continue;
       const pp = portalPoint(o, en);
-      if (Math.hypot(pp.x - p.x, pp.z - p.z) < R) dbg.poly(pp.x, pp.z, 0.25, 4, { ...L, color: '#b06aff', rot: 0, alpha: 0.8 });
+      if (Math.hypot(pp.x - p.x, pp.z - p.z) < R) dbg.poly(pp.x, pp.z, 0.25, 4, { ...L, color: '#3f8fa0', rot: 0, alpha: 0.8 });
     }
     dbg.end();
   }
@@ -910,7 +904,7 @@ export class Game extends EventTarget {
     if (!o) return;
     this.view.shake(id);
     if ((this.objHitCd.get(id) || 0) > now) return;
-    const table = { fruittree: [['fruit', 0.6], ['wood', 0.2]], tree: [['wood', 0.35]], pine: [['wood', 0.35]], rock: [['stone', 0.4]], bush: [['fruit', 0.08]] }[o.t];
+    const table = { fruittree: [['fruit', 0.5], ['wood', 0.15]], tree: [['wood', 0.25]], rock: [['shell', 0.15]] }[o.t];
     if (!table) return;
     this.objHitCd.set(id, now + 2500);
     for (const [item, ch] of table) if (Math.random() < ch) { this.pickups.drop(item, o.x + 0.5, o.z + 1.1); break; }
@@ -1003,7 +997,7 @@ export class Game extends EventTarget {
   }
 }
 
-const OBJ_ACTIONS = { fruittree: 'Colher', tree: 'Sacudir', pine: 'Sacudir', bush: 'Mexer', rock: 'Ler lápide', sign: 'Ler', mailbox: 'Abrir', bed: 'Descansar', bookshelf: 'Ler', tv: 'Assistir', lamp: 'Acender', bench: 'Sentar', chair: 'Sentar', table: 'Examinar', plant: 'Alimentar', fence: 'Examinar', flower_red: 'Cheirar', flower_yellow: 'Olhar', flower_blue: 'Colher' };
+const OBJ_ACTIONS = { fruittree: 'Pegar coco', tree: 'Sacudir', bush: 'Olhar', rock: 'Virar pedra', sign: 'Ler', bed: 'Descansar', lamp: 'Sentar na sombra', chair: 'Sentar', table: 'Olhar', plant: 'Olhar', fence: 'Olhar' };
 
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
