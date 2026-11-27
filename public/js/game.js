@@ -162,6 +162,7 @@ export class Game extends EventTarget {
 
   onSetting(k) {
     this.applyLook();
+    this.input.layout(); // divisória/joystick sempre refletem as configurações
     if (k === 'renderScale' || k === '*') this.resize();
     if (k === 'spriteRes' || k === 'shadows' || k === '*') this.world && this.view.refreshTileset();
     if (k === 'showGrid') this.view.setGrid(this.build.active && settings.showGrid);
@@ -496,6 +497,7 @@ export class Game extends EventTarget {
     curveUniforms.uCurveCenter.value.set(this.camTarget.x, 0, this.camTarget.z);
 
     this.view.update(this.camYaw, dt);
+    this.view.animateWater(this.clock.elapsedTime);
     this.drawInk(this.clock.elapsedTime);
     this.drawDebug(this.clock.elapsedTime);
     this.updateFps(dt);
@@ -586,7 +588,7 @@ export class Game extends EventTarget {
   interactables() {
     const p = this.player, R = settings.interactRange, out = [];
     for (const s of this.npcs.list.values()) {
-      if (s.deadUntil || s.def.hostile) continue;
+      if (s.deadUntil || s.def.hostile || (s.def.attackable && !s.def.dialog.length)) continue;
       const d = Math.hypot(s.av.x - p.x, s.av.z - p.z) - 0.3;
       if (d <= R) out.push({ kind: 'npc', ref: s, d, x: s.av.x, z: s.av.z, label: `Conversar com ${s.def.name}`, act: () => this.startTalk(s) });
     }

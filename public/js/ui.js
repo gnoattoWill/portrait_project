@@ -611,9 +611,12 @@ export class UI {
     if (cmd.open === 'container') { this.contP.idx = 0; show('cont', true); show('inv', true); return; }
     if (cmd.closeContainer) { show('cont', false); show('inv', false); return; }
     if (cmd.swipe) {
-      // fecha deslizando para fora: inventário para a direita, baú para a esquerda (ou qualquer lado com os dois)
-      if (this.contP.open) { g.closeContainer(); return; }
-      if (cmd.swipe === 'right') show('inv', false);
+      // → fecha tudo; ← guarda o item selecionado no baú, ou larga no chão se não houver baú
+      if (cmd.swipe === 'right') { if (this.contP.open) g.closeContainer(); else show('inv', false); return; }
+      const sl = g.inv.slots[this.invP.idx];
+      if (!this.invP.open || !sl) return;
+      if (g.container?.kind === 'chest') g.storeInContainer(sl.id);
+      else { g.dropItem(sl.id); this.toast(`Largou: ${ITEMS[sl.id]?.name || sl.id}`); }
       return;
     }
     const side = cmd.side || (typeof cmd.tap === 'string' ? cmd.tap : null);
@@ -629,8 +632,7 @@ export class UI {
     if (cmd.tap) {
       if (key === 'cont') return g.takeFromContainer(this.contP.idx);
       const sl = g.inv.slots[this.invP.idx];
-      if (!sl) return;
-      if (this.contP.open) g.storeInContainer(sl.id); else g.useItem(sl.id);
+      if (sl) g.useItem(sl.id);
     }
   }
 
@@ -648,21 +650,20 @@ export class UI {
       const eq = isInv && (g.inv.weapon === sl.id || g.inv.hat === sl.id);
       let act;
       if (!isInv) act = 'pegar';
-      else if (this.contP.open) act = chest ? 'guardar' : '';
       else act = it.kind === 'food' ? 'comer' : it.kind === 'weapon' ? (eq ? 'guardar' : 'empunhar') : it.kind === 'hat' ? (eq ? 'tirar' : 'vestir') : 'examinar';
       return h('div', { class: 'wrow ' + cls + (eq ? ' eq' : '') },
         h('img', { src: svgToDataUrl(it.svg), alt: '' }),
-        h('div', { class: 'wtxt' }, h('b', {}, it.name + (sl.n > 1 ? ` ×${sl.n}` : '')), cls === 'cur' && act ? h('small', {}, `toque: ${act}`) : null));
+        h('div', { class: 'wtxt' }, h('b', {}, it.name + (sl.n > 1 ? ` ×${sl.n}` : '')), cls === 'cur' && act ? h('small', {}, `toque: ${act}` + (isInv ? (chest ? ' · ← guardar' : ' · ← largar') : '')) : null));
     };
-    if (!slots.length) list.replaceChildren(h('div', { class: 'wrow cur' }, h('div', { class: 'wtxt' }, h('b', {}, isInv ? 'Inventário vazio' : 'Vazio'), h('small', {}, isInv ? 'deslize → para fechar' : 'deslize ← para fechar'))));
+    if (!slots.length) list.replaceChildren(h('div', { class: 'wrow cur' }, h('div', { class: 'wtxt' }, h('b', {}, isInv ? 'Inventário vazio' : 'Vazio'), h('small', {}, 'deslize → para fechar'))));
     else list.replaceChildren(row(P.idx - 1, 'prev'), row(P.idx, 'cur'), row(P.idx + 1, 'next'));
     list.classList.remove('up', 'down');
     if (dir) { void list.offsetWidth; list.classList.add(dir > 0 ? 'down' : 'up'); }
     const c = g.container;
     root.querySelector('.pos').textContent = (isInv ? 'Inventário' : c?.kind === 'chest' ? 'Baú' : `Saque: ${c?.ref?.def?.name || ''}`) + (slots.length ? ` · ${P.idx + 1}/${slots.length}` : '');
     root.querySelector('.help').textContent = isInv
-      ? (this.contP.open ? '↑↓ deste lado · toque guarda' : '↑↓ deslize · toque usa · → fecha')
-      : '↑↓ deste lado · toque pega · ← fecha';
+      ? (this.contP.open ? '↑↓ deste lado · ← ' + (chest ? 'guarda' : 'larga') + ' · → fecha' : '↑↓ · toque usa · ← larga · → fecha')
+      : '↑↓ deste lado · toque pega · → fecha';
   }
 
   // ---------- vida ----------
@@ -763,6 +764,7 @@ export class UI {
     };
     this.openModal('🧑 NPCs', content, [
       ['＋ Morador', () => add({ name: 'Morador', sprite: 'person', look: randomLook(), behavior: 'wander', radius: 3, dialog: ['Olá!'] }), 'primary'],
+      ['＋ Boneco de treino', () => add({ name: 'Boneco de treino', sprite: 'dummy', behavior: 'idle', speed: 0, dummy: true, attackable: true, hostile: false, hp: 30, damage: 0, drop: '', respawn: 3, dialog: [] }), 'primary'],
       ['＋ Inimigo', () => add({ name: 'Caranguejo', sprite: 'slime', behavior: 'wander', hostile: true, attackable: true, hp: 3, damage: 1, drop: 'shell', speed: 1.5 }), 'primary'],
       ['Fechar', () => this.closeModal()],
     ]);

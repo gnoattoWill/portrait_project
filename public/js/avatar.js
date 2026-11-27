@@ -155,8 +155,12 @@ export class Avatar {
     this.hp = hp; this.maxHp = max;
     if (!this.label) return;
     if (max == null) { this.hpBar?.remove(); this.hpBar = null; return; }
-    if (!this.hpBar) { this.hpBar = document.createElement('i'); this.hpBar.className = 'hpbar'; this.hpBar.appendChild(document.createElement('b')); this.label.appendChild(this.hpBar); }
+    if (!this.hpBar) { this.hpBar = document.createElement('i'); this.hpBar.className = 'hpbar'; this.hpBar.style.display = 'none'; this.hpBar.appendChild(document.createElement('b')); this.label.appendChild(this.hpBar); }
     this.hpBar.firstChild.style.width = Math.max(0, hp / max * 100) + '%';
+  }
+
+  showHp(on) {
+    if (this.hpBar && this._hpOn !== on) { this._hpOn = on; this.hpBar.style.display = on ? '' : 'none'; }
   }
 
   say(text, ms = 3500) {
@@ -170,6 +174,7 @@ export class Avatar {
   attack(dirRot, arc) {
     this.attackT = this.swingDur; if (arc) this.swingArc = arc; if (dirRot != null) this.rot = dirRot;
     this.swingBase = this.rot; this.swingProgress = 0;
+    this.punchSide = !this.punchSide; // sem arma: alterna as mãos
   }
 
   setWeapon(svg) {
@@ -238,11 +243,24 @@ export class Avatar {
       const [h1, h2] = this.hands;
       h1.visible = h2.visible = true;
       const swingArm = moving ? Math.sin(this.walkT * Math.PI) * 0.05 : 0;
-      if (this.weaponKey) {
+      if (!this.weaponKey && this.attackT > 0) {
+        // soco: a mão avança na direção do golpe e volta; a outra fica perto do corpo
+        const t0 = 1 - Math.max(0, this.attackT) / this.swingDur;
+        const r = 0.22 + Math.sin(t0 * Math.PI) * 0.68;
+        const bx = Math.sin(this.swingBase), bz = Math.cos(this.swingBase);
+        const side = this.punchSide ? 1 : -1, px = bz * side * 0.12, pz = -bx * side * 0.12;
+        const [hp, ho] = this.punchSide ? [h1, h2] : [h2, h1];
+        hp.position.set(bx * r + px, HAND_Y - 0.06 + bob, bz * r + pz + 0.06);
+        hp.scale.setScalar(1 + Math.sin(t0 * Math.PI) * 0.6);
+        ho.position.set(-side * 0.28 * (bz >= 0 ? 1 : -1), 0.52 + bob, 0.03);
+        ho.scale.setScalar(1);
+      } else if (this.weaponKey) {
+        h1.scale.setScalar(1); h2.scale.setScalar(1);
         h1.position.set(wdx * (reach - 0.02), HAND_Y + bob + 0.02, wdz * (reach - 0.02) + 0.03);
         const off = wdx >= 0 ? -1 : 1;
         h2.position.set(off * 0.3, 0.5 + bob - swingArm + Math.sin(this.walkT * 2.2) * 0.015, 0.03);
       } else {
+        h1.scale.setScalar(1); h2.scale.setScalar(1);
         h1.position.set(0.3, 0.5 + bob + swingArm + Math.sin(this.walkT * 2.2) * 0.015, 0.03);
         h2.position.set(-0.3, 0.5 + bob - swingArm - Math.sin(this.walkT * 2.2) * 0.015, 0.03);
       }

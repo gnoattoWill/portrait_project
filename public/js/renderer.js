@@ -9,6 +9,21 @@ import { settings } from './settings.js';
 
 const WALL_H = 2.6;
 
+let waveTex = null;
+// textura de ondas (transparente, repetida por tile)
+export function waveTexture() {
+  if (waveTex) return waveTex;
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  const wave = (x, y, w) => { ctx.beginPath(); ctx.moveTo(x, y); ctx.bezierCurveTo(x + w * 0.25, y - 6, x + w * 0.5, y - 6, x + w * 0.5, y); ctx.bezierCurveTo(x + w * 0.75, y + 6, x + w, y + 6, x + w, y); ctx.stroke(); };
+  wave(10, 30, 46); wave(70, 84, 44); wave(30, 110, 30);
+  ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2; wave(78, 22, 34); wave(8, 70, 30);
+  waveTex = canvasTexture(c, { repeat: true });
+  waveTex.repeat.set(0.5, 0.5);
+  return waveTex;
+}
+
 let blobTex = null;
 export function shadowTexture() {
   if (blobTex) return blobTex;
@@ -31,7 +46,7 @@ export class WorldView {
     this.objMeshes = new Map(); // objId -> group
     this.entryCache = new Map(); // entryId -> {key, mat, geo, flat}
     this.billboards = [];
-    this.groundMesh = null; this.wallGroup = null; this.ocean = null; this.grid = null;
+    this.groundMesh = null; this.wallGroup = null; this.ocean = null; this.waves = null; this.grid = null;
     this.atlas = null; this.atlasKey = '';
     this.occ = new Map();
     this.shaking = new Set();
@@ -95,6 +110,7 @@ export class WorldView {
   clearRoom() {
     for (const g of this.objMeshes.values()) this.root.remove(g);
     this.objMeshes.clear(); this.billboards = [];
+    this.waves = null;
     for (const k of ['groundMesh', 'wallGroup', 'ocean', 'grid']) {
       const m = this[k];
       if (!m) continue;
@@ -209,26 +225,58 @@ export class WorldView {
     this.buildWallsTex(id).then(t => t && build(t));
   }
 
+  // Mar ao redor do mapa: anel fixo de células de 1 unidade (curva sem "atravessar"
+  // o chão ao longe) + camada de ondas animadas sobre toda a água.
   buildOcean() {
-    if (!this.room.outdoor) return;
-    const e = this.ts.get('deepwater') || [...this.ts.values()].find(t => t.cat === 'ground' && !t.walk);
-    const size = 320;
-    const geo = new THREE.PlaneGeometry(size, size, 128, 128).rotateX(-Math.PI / 2);
-    const mat = curved(new THREE.MeshLambertMaterial({ color: 0x3d8ad0 }));
-    const m = new THREE.Mesh(geo, mat);
-    m.position.y = -0.01;
-    m.frustumCulled = false;
-    this.ocean = m; this.root.add(m);
-    if (e) drawEntry(e, this.world.sheets, 128, 128).then(c => {
-      const t = canvasTexture(c, { repeat: true });
-      t.repeat.set(size, size);
-      mat.map = t; mat.color.set(0xffffff); mat.needsUpdate = true;
-    });
+    const r = this.room;
+    const M = 64; // margem de mar em volta do mapa
+    const pos = [], uv = [], idx = [], wpos = [], wuv = [], widx = [];
+    const quad = (P, U, I, x, z, y) => {
+      const k = P.length / 3;
+      P.push(x, y, z + 1, x + 1, y, z + 1, x + 1, y, z, x, y, z);
+      U.push(x, -(z + 1), x + 1, -(z + 1), x + 1, -z, x, -z);
+      I.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    };
+    if (r.outdoor) {
+      for (let z = -M; z < r.h + M; z++) for (let x = -M; x < r.w + M; x++) {
+        if (x >= 0 && z >= 0 && x < r.w && z < r.h) continue;
+        quad(pos, uv, idx, x, z, -0.01);
+        quad(wpos, wuv, widx, x, z, 0.004);
+      }
+    }
+    // ondas também sobre os tiles de água do mapa
+    for (let z = 0; z < r.h; z++) for (let x = 0; x < r.w; x++) {
+      const e = this.ts.get(r.ground[z * r.w + x]);
+      if (e && e.walk === false) quad(wpos, wuv, widx, x, z, 0.004);
+    }
+    const mk = (P, U, I) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); return g; };
+    const group = new THREE.Group();
+    if (pos.length) {
+      const e = this.ts.get('deepwater') || [...this.ts.values()].find(t => t.cat === 'ground' && !t.walk);
+      const mat = curved(new THREE.MeshBasicMaterial({ color: 0x2b7c98 }));
+      const m = new THREE.Mesh(mk(pos, uv, idx), mat); m.frustumCulled = false;
+      group.add(m);
+      if (e) drawEntry(e, this.world.sheets, 128, 128).then(c => {
+        const t = canvasTexture(c, { repeat: true });
+        mat.map = t; mat.color.set(0xffffff); mat.needsUpdate = true;
+      });
+    }
+    if (wpos.length) {
+      const m = new THREE.Mesh(mk(wpos, wuv, widx), curved(new THREE.MeshBasicMaterial({ map: waveTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })));
+      m.frustumCulled = false; m.renderOrder = 1;
+      this.waves = m;
+      group.add(m);
+    }
+    this.ocean = group; this.root.add(group);
   }
 
-  followOcean(x, z) {
-    if (this.ocean) this.ocean.position.set(Math.round(x), this.ocean.position.y, Math.round(z));
+  animateWater(t) {
+    const tex = waveTexture();
+    tex.offset.set(t * 0.035, Math.sin(t * 0.7) * 0.06);
+    if (this.waves) this.waves.material.opacity = 0.75 + Math.sin(t * 1.3) * 0.2;
   }
+
+  followOcean() { /* o mar agora é um anel fixo em volta do mapa */ }
 
   // ---------- grade (modo construção) ----------
   setGrid(on) {
@@ -266,7 +314,8 @@ export class WorldView {
         depthWrite: !e.flat, polygonOffset: !!e.flat, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
       }));
       let geo;
-      if (e.flat) geo = new THREE.PlaneGeometry(e.w, e.h).rotateX(-Math.PI / 2);
+      // deitados: subdivididos para acompanhar a curvatura sem afundar no chão
+      if (e.flat) geo = new THREE.PlaneGeometry(e.w, e.h, Math.ceil(e.w * 3), Math.ceil(e.h * 3)).rotateX(-Math.PI / 2);
       else geo = new THREE.PlaneGeometry(e.w, e.h).translate(0, e.h / 2, 0);
       const out = { key, mat, geo, flat: !!e.flat, aspect };
       this.entryCache.set(id, out);

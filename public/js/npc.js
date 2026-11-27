@@ -92,8 +92,8 @@ export class NpcManager {
       s.hp -= dmg;
       g.floatText(s.av.x, s.av.z, '-' + dmg, 'dmg', s.av.h);
       s.av.flash(); s.av.setHp(s.hp, s.def.hp);
-      const k = settings.knockback / Math.max(d, 0.3);
-      s.kx = ox * k; s.kz = oz * k;
+      s.combatT = 5;
+      if (!s.def.dummy && s.def.speed > 0) { const k = settings.knockback / Math.max(d, 0.3); s.kx = ox * k; s.kz = oz * k; }
       s.wait = 0.4;
       if (s.hp <= 0) this.kill(s);
     }
@@ -106,8 +106,10 @@ export class NpcManager {
     const respawn = s.def.respawn > 0 ? performance.now() + s.def.respawn * 1000 : Infinity;
     s.deadUntil = respawn;
     s.loot = [];
-    if (s.def.drop && ITEMS[s.def.drop] && Math.random() < s.def.dropChance) s.loot.push({ id: s.def.drop, n: 1 });
-    if (Math.random() < 0.25) s.loot.push({ id: 'fruit', n: 1 });
+    if (!s.def.dummy) {
+      if (s.def.drop && ITEMS[s.def.drop] && Math.random() < s.def.dropChance) s.loot.push({ id: s.def.drop, n: 1 });
+      if (Math.random() < 0.25) s.loot.push({ id: 'fruit', n: 1 });
+    } else s.loot = null; // boneco não tem saque
     s.av.setCorpse(true);
     s.kx = s.kz = 0;
     this.dead.set(g.roomId + ':' + s.def.id, { until: respawn, loot: s.loot, x: s.av.x, z: s.av.z });
@@ -128,6 +130,10 @@ export class NpcManager {
         av.setVisible(true);
       }
       const toP = Math.hypot(p.x - av.x, p.z - av.z);
+      // barra de vida só em combate e de perto (sendo atacado, atacando ou na mira)
+      s.combatT = Math.max(0, (s.combatT || 0) - dt);
+      if (def.hostile && !g.dead && toP < def.aggro) s.combatT = Math.max(s.combatT, 1.5);
+      av.showHp(def.attackable && toP < 7 && (s.combatT > 0 || g.lock === s));
       let tx = null, tz = null, speed = def.speed;
       s.wait -= dt; s.atkCd -= dt;
       const homeD = Math.hypot(av.x - def.x, av.z - def.z);

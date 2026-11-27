@@ -7,7 +7,7 @@
 //  objetos: w,h (tamanho em unidades do mundo), solid, flat (deitado no chão),
 //           fw,fd (pegada em tiles: largura x profundidade)
 
-export const TILESET_VERSION = 5;
+export const TILESET_VERSION = 6;
 
 const L = '#24323a'; // traço
 const O = `stroke="${L}" stroke-width="1.8" stroke-linejoin="round"`;
@@ -38,11 +38,17 @@ export const DEFAULT_TILESET = [
   { id: 'wood', name: 'Piso de madeira', cat: 'ground', walk: true, side: '#5e4632',
     svg: g('<rect y="0" width="64" height="15" fill="#c4a27a"/><rect y="16" width="64" height="15" fill="#b8956c"/><rect y="32" width="64" height="15" fill="#c4a27a"/><rect y="48" width="64" height="16" fill="#b8956c"/><path d="M20 0v15M50 16v15M10 32v15M38 48v16" stroke="#8a6a48" stroke-width="1.2"/>', '#8a6a48') },
 
+  { id: 'rock', name: 'Chão de rocha', cat: 'ground', walk: true, side: '#3a3632',
+    svg: g('<path d="M0 22l14 -4l18 6l16 -6l16 4M0 46l20 -4l14 6l14 -4l16 2" stroke="#4e4842" stroke-width="1.6" fill="none"/>' + dots('#6e665c', [[10, 10], [44, 30], [24, 56], [54, 54]], 1.6), '#5e5850') },
+
   // ---------------- PAREDES (interiores) ----------------
   { id: 'wallpaper', name: 'Ripas de madeira clara', cat: 'wall',
     svg: S('0 0 64 160', '<rect width="64" height="160" fill="#e8dcc4"/><path d="M0 20h64M0 40h64M0 60h64M0 80h64M0 100h64M0 120h64" stroke="#cdbd9e" stroke-width="1.2"/><rect y="128" width="64" height="32" fill="#8a6a48"/>') },
   { id: 'mint', name: 'Reboco azul', cat: 'wall',
     svg: S('0 0 64 160', '<rect width="64" height="160" fill="#9cc6cf"/>' + dots('#8ab6c0', [[12, 30], [44, 60], [20, 96], [50, 110]], 2) + '<rect y="130" width="64" height="30" fill="#f2ede2"/>') },
+
+  { id: 'cavewall', name: 'Parede de rocha', cat: 'wall',
+    svg: S('0 0 64 160', '<rect width="64" height="160" fill="#4e4842"/><path d="M0 30l20 -8l22 10l22 -6M0 70l16 6l26 -8l22 6M0 112l24 -6l18 8l22 -4" stroke="#3a3632" stroke-width="2.4" fill="none"/>' + dots('#625a52', [[12, 50], [46, 90], [28, 134]], 3) + '<rect y="140" width="64" height="20" fill="#3a3632"/>') },
 
   // ---------------- OBJETOS ----------------
   { id: 'tree', name: 'Coqueiro', cat: 'object', w: 2.0, h: 3.2, solid: true,
@@ -72,6 +78,8 @@ export const DEFAULT_TILESET = [
     svg: S('0 0 64 52', `<path d="M6 22q0 -16 26 -16q26 0 26 16z" fill="#a8774e" ${O}/><rect x="6" y="22" width="52" height="26" rx="3" fill="#9a6a44" ${O}/><path d="M6 30h52" stroke="${L}" stroke-width="1.6"/><rect x="28" y="26" width="8" height="10" rx="1.5" fill="#e0a83a" ${O}/><path d="M14 8v40M50 8v40" stroke="#7a5236" stroke-width="2.4"/>`) },
 
   // ---------------- CRIATURAS (sprites para NPCs) ----------------
+  { id: 'dummy', name: 'Boneco de treino', cat: 'creature', w: 0.85, h: 1.35,
+    svg: S('0 0 54 86', `<rect x="24" y="44" width="6" height="40" fill="#8a6a48" ${O}/><path d="M18 84h18" stroke="${L}" stroke-width="3"/><rect x="6" y="40" width="42" height="6" rx="2" fill="#8a6a48" ${O}/><path d="M12 46q-2 24 15 26q17 -2 15 -26z" fill="#d8c08a" ${O}/><path d="M18 52l18 12M36 52l-18 12" stroke="#b89a62" stroke-width="2"/><circle cx="27" cy="22" r="14" fill="#d8c08a" ${O}/><path d="M21 19l4 4M25 19l-4 4M29 19l4 4M33 19l-4 4" stroke="${L}" stroke-width="1.8"/><path d="M22 29h10" stroke="${L}" stroke-width="1.6"/><circle cx="27" cy="58" r="5" fill="none" stroke="#d0614a" stroke-width="2"/><circle cx="27" cy="58" r="1.6" fill="#d0614a"/>`) },
   { id: 'slime', name: 'Caranguejo', cat: 'creature', w: 0.9, h: 0.6,
     svg: S('0 0 72 46', `<path d="M10 24l-8 -10l6 -6l6 8M62 24l8 -10l-6 -6l-6 8" fill="#c4553e" ${O}/><path d="M14 34l-8 10M22 38l-4 8M58 34l8 10M50 38l4 8" stroke="${L}" stroke-width="2.4"/><ellipse cx="36" cy="30" rx="22" ry="13" fill="#d0614a" ${O}/><path d="M30 18v-8M42 18v-8" stroke="${L}" stroke-width="2"/><circle cx="30" cy="9" r="3" fill="#ffffff" ${O}/><circle cx="42" cy="9" r="3" fill="#ffffff" ${O}/><circle cx="30" cy="9" r="1.2" fill="${L}"/><circle cx="42" cy="9" r="1.2" fill="${L}"/>`) },
   { id: 'slime_blue', name: 'Caranguejo-rei', cat: 'creature', w: 1.4, h: 0.95,
@@ -88,12 +96,18 @@ export const DEFAULT_TILESET = [
     svg: S('0 0 136 112', `<rect x="12" y="40" width="112" height="70" fill="#e8dcc4" ${O}/><path d="M0 42l14 -34h108l14 34z" fill="#3f8fa0" ${O}/><path d="M34 8l-8 34M58 8l-4 34M82 8l4 34M106 8l8 34" stroke="#e8e2d4" stroke-width="5"/><rect x="12" y="62" width="112" height="10" fill="#b8956c" ${O}/><rect x="56" y="76" width="26" height="34" fill="#6e5238" ${O}/><path d="M24 50h24M90 50h24" stroke="#8a6a48" stroke-width="2"/>`) },
   { id: 'door', name: 'Porta', cat: 'portal', w: 1.0, h: 2.0, solid: true,
     svg: S('0 0 48 96', `<rect x="4" y="4" width="40" height="92" fill="#8a6a48" ${O}/><rect x="10" y="12" width="28" height="34" fill="#9c7b56" ${O}/><rect x="10" y="54" width="28" height="36" fill="#9c7b56" ${O}/><circle cx="35" cy="52" r="2.4" fill="#e0a83a"/>`) },
+  { id: 'cave', name: 'Entrada de caverna', cat: 'portal', w: 2.6, h: 2.2, solid: true, fw: 2, fd: 1,
+    svg: S('0 0 104 88', `<path d="M2 88l6 -46l20 -30l26 -10l26 8l18 26l4 52z" fill="#8a8680" ${O}/><path d="M20 40l14 -18M70 22l14 16" stroke="#a8a49c" stroke-width="3" fill="none"/><path d="M30 88q0 -38 22 -40q22 2 22 40z" fill="#24201c" ${O}/>`) },
+  { id: 'passage', name: 'Passagem na rocha', cat: 'portal', w: 1.4, h: 1.8, solid: true,
+    svg: S('0 0 60 76', `<path d="M2 76l4 -50l20 -22l18 2l14 24l0 46z" fill="#5e5850" ${O}/><path d="M16 76q0 -34 14 -36q14 2 14 36z" fill="#1a1714" ${O}/>`) },
+  { id: 'stairs', name: 'Escada para baixo', cat: 'portal', w: 1.4, h: 1.4, solid: false, flat: true,
+    svg: S('0 0 64 64', `<rect x="3" y="3" width="58" height="58" rx="3" fill="#3a3632" ${O}/><rect x="9" y="9" width="46" height="10" fill="#8a8680"/><rect x="13" y="22" width="38" height="9" fill="#706a62"/><rect x="17" y="34" width="30" height="8" fill="#56504a"/><rect x="21" y="45" width="22" height="7" fill="#3e3a36"/><rect x="25" y="54" width="14" height="4" fill="#24201c"/>`) },
   { id: 'exitmat', name: 'Saída (tapete)', cat: 'portal', w: 1.2, h: 0.8, solid: false, flat: true,
     svg: S('0 0 72 48', `<rect x="3" y="3" width="66" height="42" rx="3" fill="#c4a27a" ${O}/><path d="M22 24h26M40 15l9 9l-9 9" stroke="#5e4632" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`) },
 ];
 
 // ids do tileset antigo que não existem mais (para limpar saves antigos)
-export const RETIRED_IDS = ['grass2', 'grassdark', 'stone', 'tiles', 'carpet', 'brick', 'planks', 'pine', 'flower_red', 'flower_yellow', 'flower_blue', 'bench', 'mailbox', 'bookshelf', 'rug', 'tv', 'ghost', 'house_blue', 'cave'];
+export const RETIRED_IDS = ['grass2', 'grassdark', 'stone', 'tiles', 'carpet', 'brick', 'planks', 'pine', 'flower_red', 'flower_yellow', 'flower_blue', 'bench', 'mailbox', 'bookshelf', 'rug', 'tv', 'ghost', 'house_blue'];
 export const GROUND_REMAP = { grass2: 'grass', grassdark: 'grass', stone: 'path', tiles: 'wood', carpet: 'wood' };
 
 export function tilesetMap(entries) {

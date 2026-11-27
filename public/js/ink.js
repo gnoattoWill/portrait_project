@@ -42,8 +42,16 @@ export class InkLayer {
   // polilinha angular: pontos tremidos, segmentos com leve afinamento nas pontas
   line(pts, { width = 0.07, color = INK, alpha = 1, closed = false, jitter = 0.03, outline = true, dash = 0, y = 0.035, seed = 0 } = {}) {
     if (pts.length < 2) return;
-    const P = pts.map((p, i) => [p[0] + (this.rnd(seed + i * 3.1) - 0.5) * jitter * 2, p[1] + (this.rnd(seed + i * 5.7 + 1) - 0.5) * jitter * 2]);
+    let P = pts.map((p, i) => [p[0] + (this.rnd(seed + i * 3.1) - 0.5) * jitter * 2, p[1] + (this.rnd(seed + i * 5.7 + 1) - 0.5) * jitter * 2]);
     if (closed) P.push(P[0]);
+    // subdivide trechos longos: a curvatura do mundo dobra os vértices, e um
+    // segmento comprido "afundaria" no chão no meio
+    const Q = [P[0]];
+    for (let i = 1; i < P.length; i++) {
+      const a = P[i - 1], b = P[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5));
+      for (let k = 1; k <= n; k++) Q.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
+    }
+    P = Q;
     const segs = [];
     for (let i = 0; i < P.length - 1; i++) {
       if (dash) {
@@ -56,7 +64,7 @@ export class InkLayer {
       } else segs.push([P[i], P[i + 1]]);
     }
     segs.forEach(([a, b], i) => {
-      const w = width * (0.8 + this.rnd(seed + i * 9.3) * 0.4);
+      const w = jitter ? width * (0.8 + this.rnd(seed + i * 9.3) * 0.4) : width;
       // estende um pouco cada segmento para cantos "vazados" e angulosos
       const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, e = w * 0.6;
       const a2 = [a[0] - dx / l * e, a[1] - dz / l * e], b2 = [b[0] + dx / l * e, b[1] + dz / l * e];

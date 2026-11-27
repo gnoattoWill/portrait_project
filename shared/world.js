@@ -45,6 +45,7 @@ export function sanitizeNpc(n) {
     sprite: typeof n.sprite === 'string' ? n.sprite.slice(0, 48) : 'person',
     behavior: NPC_BEHAVIORS.some(b => b[0] === n.behavior) ? n.behavior : 'wander',
     speed: num(n.speed, 1.4, 0, 12), radius: num(n.radius, 3, 0, 50),
+    dummy: !!n.dummy,
     hostile: !!n.hostile, attackable: n.attackable === undefined ? !!n.hostile : !!n.attackable,
     hp: num(n.hp, 3, 1, 999), damage: num(n.damage, 1, 0, 99), aggro: num(n.aggro, 5, 0, 50),
     drop: typeof n.drop === 'string' ? n.drop.slice(0, 32) : '', dropChance: num(n.dropChance, 0.7, 0, 1),
@@ -390,6 +391,32 @@ export function createDefaultWorld(seed = 1234, W = 56, H = 56) {
     if (canPlace(home, c, ts)) home.objects[c.id] = c;
   }
   place('chest', 41, 30, { items: [{ id: 'shell', n: 2 }, { id: 'fruit', n: 1 }] });
+
+  // caverna: entrada -> salão -> câmara da escada -> nível 2
+  const rockRoom = { floor: 'rock', wall: 'cavewall' };
+  const caveDoor = place('cave', 38, 14);
+  if (caveDoor) {
+    delete main.objects[caveDoor.id];
+    const [c1, p1] = portalRoomOps(world, 'main', caveDoor, { name: 'Caverna', w: 14, h: 10, ...rockRoom });
+    applyOp(world, c1); applyOp(world, p1);
+    const cave = world.rooms[c1.room.id];
+    const passage = { id: makeId('o'), t: 'passage', x: 11, z: 1 };
+    const [c2, p2] = portalRoomOps(world, cave.id, passage, { name: 'Câmara da escada', w: 8, h: 7, ...rockRoom });
+    applyOp(world, c2); applyOp(world, p2);
+    const chamber = world.rooms[c2.room.id];
+    const stairs = { id: makeId('o'), t: 'stairs', x: 3, z: 2 };
+    const [c3, p3] = portalRoomOps(world, chamber.id, stairs, { name: 'Caverna — nível 2', w: 16, h: 12, ...rockRoom });
+    applyOp(world, c3); applyOp(world, p3);
+    const deep = world.rooms[c3.room.id];
+    const ch = { id: makeId('o'), t: 'chest', x: 13, z: 1, items: [{ id: 'fruit', n: 3 }, { id: 'shell', n: 4 }] };
+    if (canPlace(deep, ch, ts)) deep.objects[ch.id] = ch;
+    for (const [x, z] of [[3, 3], [11, 5], [6, 7]]) { const r = { id: makeId('o'), t: 'rock', x, z }; if (canPlace(deep, r, ts)) deep.objects[r.id] = r; }
+    for (const [x, z] of [[4.5, 5.5], [10.5, 3.5]]) {
+      const n = sanitizeNpc({ id: makeId('n'), name: 'Caranguejo da caverna', sprite: 'slime', x, z, behavior: 'wander', radius: 2, speed: 1.4, hostile: true, attackable: true, hp: 4, damage: 1, drop: 'shell', dropChance: 0.8, respawn: 40 });
+      deep.npcs[n.id] = n;
+    }
+    for (const [x, z] of [[2, 1], [9, 6]]) { const r = { id: makeId('o'), t: 'rock', x, z }; if (canPlace(cave, r, ts)) cave.objects[r.id] = r; }
+  }
   place('sign', 25, 30); place('lamp', 20, 36); place('chair', 22, 37); place('lamp', 34, 38); place('chair', 36, 39);
   for (let x = 12; x <= 16; x++) place('fence', x, 33);
 
@@ -415,6 +442,7 @@ export function createDefaultWorld(seed = 1234, W = 56, H = 56) {
     dialog: ['Oi. Sou a salva-vidas daqui.', 'Arraste na parte de baixo da tela para andar. Um toque rápido lá embaixo ataca.', 'Toque em qualquer parte de cima para interagir com o que está perto ou travar a mira.', 'Cuidado com os caranguejos nas pontas da praia. Eles beliscam.'] });
   npc(main, { name: 'Téo', x: 30.5, z: 33.5, behavior: 'wander', radius: 4, look: { skin: '#8a5a3c', hair: 'long', hairColor: '#d6b26a', shirt: 'open', shirtColor: '#3f8fa0', pantsColor: '#d0614a', hat: 'none' },
     dialog: ['O mar tá bom hoje.', 'Os coqueiros com cocos às vezes deixam cair um. Vai lá olhar.'] });
+  npc(main, { name: 'Boneco de treino', sprite: 'dummy', x: 32.5, z: 27.5, behavior: 'idle', speed: 0, dummy: true, attackable: true, hostile: false, hp: 30, damage: 0, drop: '', respawn: 3, dialog: [] });
   npc(main, { name: 'Tartaruga', sprite: 'bunny', x: 40.5, z: 44.5, behavior: 'wander', radius: 4, speed: 0.6, dialog: ['...'] });
   for (const [x, z] of [[8, 14], [46, 12], [9, 44], [47, 42]])
     npc(main, { name: 'Caranguejo', sprite: 'slime', x: x + 0.5, z: z + 0.5, behavior: 'wander', radius: 3, speed: 1.5, hostile: true, attackable: true, hp: 3, damage: 1, drop: 'shell', dropChance: 0.7, respawn: 25 });
