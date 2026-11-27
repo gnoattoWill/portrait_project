@@ -89,8 +89,9 @@ export class Input {
     else if (p.zone === 'act' && this.invOpen) {
       // deslizar para cima/baixo percorre a lista do inventário
       const STEP = 46;
-      while (e.clientY - p.lastY > STEP) { p.lastY += STEP; p.stepped = true; this.fire('invStep', 1); }
-      while (e.clientY - p.lastY < -STEP) { p.lastY -= STEP; p.stepped = true; this.fire('invStep', -1); }
+      const side = p.x0 < innerWidth / 2 ? 'left' : 'right';
+      while (e.clientY - p.lastY > STEP) { p.lastY += STEP; p.stepped = true; this.fire('panelStep', { d: 1, side }); }
+      while (e.clientY - p.lastY < -STEP) { p.lastY -= STEP; p.stepped = true; this.fire('panelStep', { d: -1, side }); }
     }
     if (e.pointerType === 'mouse') this.fire('hover', e);
   }
@@ -108,12 +109,14 @@ export class Input {
     const dx = e.clientX - p.x0, dy = e.clientY - p.y0;
     const horiz = Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.3;
     if (this.invOpen) {
-      if (horiz && dx < 0) this.fire('invClose', e);
-      else if (p.moved < 30) this.fire('invSelect', e);
-      else if (!p.stepped && Math.abs(dy) > 25) this.fire('invStep', dy > 0 ? 1 : -1);
+      // algum painel aberto (inventário à direita, baú/saque à esquerda)
+      const side = p.x0 < innerWidth / 2 ? 'left' : 'right';
+      if (horiz) this.fire('panelSwipe', { dir: dx > 0 ? 'right' : 'left' });
+      else if (p.moved < 30) this.fire('panelTap', { side });
+      else if (!p.stepped && Math.abs(dy) > 25) this.fire('panelStep', { d: dy > 0 ? 1 : -1, side });
     } else {
       const vert = Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx) * 1.3;
-      if (horiz && dx > 0) this.fire('invOpen', e);
+      if (horiz && dx < 0) this.fire('invOpen', e); // deslizar ← abre o inventário (vem da direita)
       else if (vert) this.fire('swipeV', dy > 0 ? 1 : -1);
       else if (p.moved < 30 || (!horiz && Math.abs(dy) < 40)) this.fire('interactTap', e);
     }

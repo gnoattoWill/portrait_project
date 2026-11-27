@@ -65,7 +65,6 @@ export const SETTINGS_DEF = [
     { key: 'showAttackArc', label: 'Mostrar contorno do ataque no chão', type: 'bool', def: false },
     { key: 'debugCollision', label: 'Mostrar marcas de colisão (tecla G)', type: 'bool', def: false },
     { key: 'showInteractLines', label: 'Mostrar linhas de interação', type: 'bool', def: true },
-    { key: 'inkWidth', label: 'Espessura das linhas de interação/mira', type: 'range', min: 0.02, max: 0.2, step: 0.005, def: 0.07 },
   ] },
   { group: 'Gráficos', items: [
     { key: 'renderScale', label: 'Escala de resolução', type: 'range', min: 0.3, max: 2, step: 0.05, def: 1 },

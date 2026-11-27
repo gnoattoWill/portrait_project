@@ -166,6 +166,7 @@ export function applyOp(world, op) {
       if ('flip' in patch) o.flip = !!patch.flip;
       if ('link' in patch) o.link = patch.link ? { room: String(patch.link.room), x: +patch.link.x, z: +patch.link.z } : undefined;
       if ('label' in patch) o.label = String(patch.label || '').slice(0, 60);
+      if ('items' in patch) o.items = sanitizeItems(patch.items);
       return true;
     }
     case 'npcAdd': {
@@ -263,11 +264,18 @@ function resizeRoom(r, w, h) {
   r.spawn = { x: Math.min(r.spawn.x, w - 0.5), z: Math.min(r.spawn.z, h - 0.5) };
 }
 
+// conteúdo de baús: [{id, n}]
+export function sanitizeItems(list) {
+  if (!Array.isArray(list)) return [];
+  return list.filter(i => i && typeof i.id === 'string' && (i.n | 0) > 0).slice(0, 40).map(i => ({ id: i.id.slice(0, 32), n: Math.min(999, i.n | 0) }));
+}
+
 function sanitizeObj(o) {
   const r = { id: String(o.id), t: String(o.t), x: Math.round(+o.x || 0), z: Math.round(+o.z || 0) };
   if (o.flip) r.flip = true;
   if (o.label) r.label = String(o.label).slice(0, 60);
   if (o.link && o.link.room) r.link = { room: String(o.link.room), x: +o.link.x || 0, z: +o.link.z || 0 };
+  if (Array.isArray(o.items)) r.items = sanitizeItems(o.items);
   return r;
 }
 
@@ -378,7 +386,10 @@ export function createDefaultWorld(seed = 1234, W = 56, H = 56) {
   if (home) {
     const hp = (t, x, z) => { const o = { id: makeId('o'), t, x, z }; if (canPlace(home, o, ts)) home.objects[o.id] = o; };
     hp('bed', 1, 1); hp('plant', 8, 0); hp('table', 4, 3); hp('chair', 6, 3);
+    const c = { id: makeId('o'), t: 'chest', x: 6, z: 0, items: [{ id: 'straw_hat', n: 1 }, { id: 'fruit', n: 2 }] };
+    if (canPlace(home, c, ts)) home.objects[c.id] = c;
   }
+  place('chest', 41, 30, { items: [{ id: 'shell', n: 2 }, { id: 'fruit', n: 1 }] });
   place('sign', 25, 30); place('lamp', 20, 36); place('chair', 22, 37); place('lamp', 34, 38); place('chair', 36, 39);
   for (let x = 12; x <= 16; x++) place('fence', x, 33);
 

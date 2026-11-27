@@ -210,3 +210,27 @@ body.talking #hud-right, body.talking #hearts, body.talking #hint { opacity: 0; 
 #talkbox { border-color: #2f8a96; }
 #talkbox .who { color: #ffffff; }
 #hint.lockhint { border-color: #d0614a !important; color: #24323a !important; }
+
+/* FPS no topo (abaixo da stamina) */
+#fps { position: static !important; transform: none !important; display: inline-block; width: fit-content; margin-top: 2px; }
+/* inventário vem da direita; baú/saque da esquerda */
+#invwheel { left: auto !important; right: 0; padding: 10px max(14px, env(safe-area-inset-right)) 10px 14px !important; transform: translateX(110%); }
+#invwheel.open { transform: none; }
+#invwheel .list { align-items: flex-end; }
+#invwheel .pos, #invwheel .help { text-align: right; }
+#invwheel .wrow { flex-direction: row-reverse; text-align: right; padding: 6px 8px 6px 14px; clip-path: polygon(14px 0, 100% 0, 100% 100%, 14px 100%, 0 50%); }
+#invwheel .wrow.cur { padding: 10px 10px 10px 26px; }
+#invwheel .wrow.prev, #invwheel .wrow.next { transform-origin: right center; }
+#lootwheel { position: fixed; left: 0; top: 18%; z-index: 7; padding: 10px 14px 10px max(14px, env(safe-area-inset-left)); transform: translateX(-110%); transition: transform .2s ease-out; pointer-events: none; }
+#lootwheel.open { transform: none; }
+#lootwheel .list { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+#lootwheel .list.up { animation: wup .16s ease-out; }
+#lootwheel .list.down { animation: wdown .16s ease-out; }
+#lootwheel .pos { font-size: 12px; font-weight: 800; color: var(--muted); margin-bottom: 4px; }
+#lootwheel .help { font-size: 11px; color: var(--muted); margin-top: 6px; }
+#lootwheel .wrow.cur { border-color: #d0614a; box-shadow: 0 0 0 2px #d0614a; }
+#lootwheel .wrow small { color: #d0614a; }
+#invwheel .wrow, #lootwheel .wrow { max-width: 47vw; }
+#invwheel .wtxt, #lootwheel .wtxt { min-width: 0; }
+#invwheel .wtxt b, #lootwheel .wtxt b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 520px) { .wrow.cur img { width: 40px !important; height: 40px !important; } .wrow.cur b { font-size: 15px !important; } }

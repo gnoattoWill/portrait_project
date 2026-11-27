@@ -7,7 +7,7 @@
 //  objetos: w,h (tamanho em unidades do mundo), solid, flat (deitado no chão),
 //           fw,fd (pegada em tiles: largura x profundidade)
 
-export const TILESET_VERSION = 4;
+export const TILESET_VERSION = 5;
 
 const L = '#24323a'; // traço
 const O = `stroke="${L}" stroke-width="1.8" stroke-linejoin="round"`;
@@ -67,6 +67,9 @@ export const DEFAULT_TILESET = [
     svg: S('0 0 116 64', `<rect x="4" y="6" width="14" height="56" fill="#8a6a48" ${O}/><rect x="10" y="28" width="102" height="22" fill="#f2ede2" ${O}/><rect x="44" y="26" width="68" height="24" fill="#3f8fa0" ${O}/><rect x="18" y="20" width="22" height="12" rx="3" fill="#ffffff" ${O}/><rect x="104" y="40" width="8" height="22" fill="#8a6a48" ${O}/>`) },
   { id: 'plant', name: 'Vaso com planta', cat: 'object', w: 0.7, h: 1.0, solid: true,
     svg: S('0 0 44 64', `<path d="M10 42h24l-4 20h-16z" fill="#c07a52" ${O}/><path d="M22 44q-16 -10 -14 -32q10 8 14 32zM22 44q16 -10 14 -32q-10 8 -14 32zM22 44q-2 -22 0 -40q4 18 0 40z" fill="#4f8a54" ${O}/>`) },
+
+  { id: 'chest', name: 'Baú', cat: 'object', w: 1.0, h: 0.8, solid: true,
+    svg: S('0 0 64 52', `<path d="M6 22q0 -16 26 -16q26 0 26 16z" fill="#a8774e" ${O}/><rect x="6" y="22" width="52" height="26" rx="3" fill="#9a6a44" ${O}/><path d="M6 30h52" stroke="${L}" stroke-width="1.6"/><rect x="28" y="26" width="8" height="10" rx="1.5" fill="#e0a83a" ${O}/><path d="M14 8v40M50 8v40" stroke="#7a5236" stroke-width="2.4"/>`) },
 
   // ---------------- CRIATURAS (sprites para NPCs) ----------------
   { id: 'slime', name: 'Caranguejo', cat: 'creature', w: 0.9, h: 0.6,

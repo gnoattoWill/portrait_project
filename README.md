@@ -29,7 +29,8 @@ A tela é dividida em duas áreas (a altura é ajustável em ⚙️ → Controle
 | 1/3 de baixo | toque rápido | atacar (na direção do alvo travado, se houver) |
 | 2/3 de cima | tocar em qualquer lugar com um inimigo destacado | travar a mira (estilo Zelda/Souls); travado, tocar destrava e deslizar ↑/↓ troca de alvo |
 | 2/3 de cima | tocar em NPC, objeto ou porta **próximos** | interage (linha rosa mostra o alvo; tocar em qualquer lugar usa o alvo destacado) |
-| 2/3 de cima | deslizar → | abre a lista de itens; ↑/↓ percorre, toque usa/equipa, ← fecha |
+| 2/3 de cima | deslizar ← | abre o inventário (vem da direita); ↑/↓ percorre, toque usa/equipa, → fecha |
+| baú / corpo | tocar para interagir | abre o painel da esquerda; metade esquerda: ↑/↓ e toque pega; metade direita: inventário (toque guarda no baú) |
 | conversa | tocar em qualquer lugar | próxima fala (a câmera dá zoom) |
 
 No teclado: WASD/setas andam, Shift corre, F/Espaço atacam, Q/Tab travam/alternam a mira, E interage, I abre itens, G liga as marcas de colisão, B construção.
@@ -53,6 +54,7 @@ A câmera é fixa. Portas só abrem tocando nelas.
 - **Personagem** (👤): pele, cabelo, olhos, boca, roupa, calça, chapéu e acessório, tudo em SVG.
 - **NPCs** (🧑): moradores e criaturas que ficam parados, passeiam ou seguem o jogador, com diálogo.
   Editor por cômodo: aparência, movimento, velocidade, hostil/atacável, vida, dano, visão, item que solta e tempo para renascer.
+- **Pilhagem e baús**: inimigos derrotados deixam o corpo no chão com saque até renascer; baús guardam itens no mundo (salvos e sincronizados). Itens no chão só são pegos ao interagir.
 - **Combate por chance**: arco de ataque configurável (100° padrão), espada sempre apontando para onde o personagem olha, avanço curto ao golpear; a chance de acerto cai com a stamina, gasta ao atacar e correr.
 - **Depuração**: linhas de tinta grossas e angulares mostram colisões, raios de interação, visão dos inimigos e o arco do golpe.
 - **Combate**: tocar/clicar ataca na direção do toque; inimigos têm barra de vida, recebem empurrão e soltam itens.

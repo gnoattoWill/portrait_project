@@ -48,48 +48,47 @@ function shade(hex, f = 0.8) {
   return '#' + ((1 << 24) | (c[0] << 16) | (c[1] << 8) | c[2]).toString(16).slice(1);
 }
 
+// Estilo fofo: cabeça grande e redonda, corpinho pequeno, sem braços —
+// as mãos flutuam (camadas separadas no jogo; desenhadas soltas no modo 'full').
 // mode: 'full' (tudo), 'body' (sem rosto e sem mãos), 'face' (só o rosto)
 export function lookSvg(look, frame = 0, back = false, mode = 'full') {
   const P = normalizeLook(look);
   if (mode === 'face') back = false;
-  const leg = frame === 1 ? [-2.5, 2.5] : frame === 2 ? [2.5, -2.5] : [0, 0];
+  const step = frame === 1 ? [-2, 2] : frame === 2 ? [2, -2] : [0, 0];
   const sk = P.skin, hc = P.hairColor, sc = P.shirtColor, pc = P.pantsColor;
   const p = [];
-  // rosto simples: olhos, sobrancelhas e boca
-  const face = `<circle cx="27" cy="25" r="1.5" fill="${L}"/><circle cx="37" cy="25" r="1.5" fill="${L}"/><path d="M24.5 21.5h5M34.5 21.5h5" stroke="${shade(hc, 0.9)}" stroke-width="1.4" stroke-linecap="round"/><path d="M29.5 31h5" stroke="${L}" stroke-width="1.4" stroke-linecap="round"/>`;
+  // rosto: olhos redondos com brilho, boquinha e bochechas leves
+  const face = `<circle cx="25.5" cy="35" r="2.6" fill="${L}"/><circle cx="38.5" cy="35" r="2.6" fill="${L}"/><circle cx="26.3" cy="34.1" r=".9" fill="#fff"/><circle cx="39.3" cy="34.1" r=".9" fill="#fff"/><ellipse cx="21" cy="40.5" rx="2.6" ry="1.5" fill="#e8907a" opacity=".45"/><ellipse cx="43" cy="40.5" rx="2.6" ry="1.5" fill="#e8907a" opacity=".45"/><path d="M29.5 41q2.5 2 5 0" stroke="${L}" stroke-width="1.5" fill="none" stroke-linecap="round"/>`;
   if (mode === 'face') return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 96">${face}</svg>`;
 
-  // pernas e chinelos
-  p.push(`<rect x="${24 + leg[0]}" y="66" width="7" height="24" fill="${sk}" ${O}/><rect x="${33 + leg[1]}" y="66" width="7" height="24" fill="${sk}" ${O}/>`);
-  p.push(`<path d="M${22 + leg[0]} 94h11v-3h-11zM${31 + leg[1]} 94h11v-3h-11z" fill="${L}"/>`);
-  // short
-  p.push(`<path d="M22 58h20l1 14h-9l-2 -6l-2 6h-9z" fill="${pc}" ${O}/>`);
-  // tronco
-  if (P.shirt === 'tank') p.push(`<path d="M22 60l1 -18l4 -4h10l4 4l1 18z" fill="${sc}" ${O}/><path d="M17 42l5 0M47 42l-5 0" stroke="${sk}" stroke-width="5"/>`);
-  else if (P.shirt === 'open') p.push(`<path d="M20 60l0 -18l6 -5h12l6 5l0 18z" fill="${sk}" ${O}/><path d="M20 60l0 -18l6 -5h4l-1 23zM44 60l0 -18l-6 -5h-4l1 23z" fill="${sc}" ${O}/>`);
-  else p.push(`<path d="M20 60l0 -18l6 -5h12l6 5l0 18z" fill="${sc}" ${O}/>`);
-  // braços (sem as mãos, que são camadas)
-  p.push(`<path d="M19 42l-4 16M45 42l4 16" stroke="${P.shirt === 'tank' ? sk : sc}" stroke-width="5.5" stroke-linecap="round"/>`);
-  if (mode === 'full') p.push(`<circle cx="15" cy="60" r="3.2" fill="${sk}" ${O}/><circle cx="49" cy="60" r="3.2" fill="${sk}" ${O}/>`);
-  // pescoço e cabeça
-  p.push(`<rect x="29" y="33" width="6" height="5" fill="${shade(sk, 0.9)}"/>`);
-  if (P.hair === 'long') p.push(`<path d="M18 26q0 -16 14 -16q14 0 14 16v14h-28z" fill="${hc}" ${O}/>`);
-  p.push(`<path d="M20 24q0 -12 12 -12q12 0 12 12q0 11 -12 11q-12 0 -12 -11z" fill="${sk}" ${O}/>`);
+  // pezinhos
+  p.push(`<ellipse cx="${26 + step[0]}" cy="90" rx="5.5" ry="3.5" fill="${L}"/><ellipse cx="${38 + step[1]}" cy="90" rx="5.5" ry="3.5" fill="${L}"/>`);
+  // perninhas + short
+  p.push(`<rect x="${24 + step[0]}" y="78" width="5" height="10" fill="${sk}" ${O}/><rect x="${35 + step[1]}" y="78" width="5" height="10" fill="${sk}" ${O}/>`);
+  p.push(`<path d="M21 72h22v6q0 3 -3 3h-16q-3 0 -3 -3z" fill="${pc}" ${O}/>`);
+  // corpinho arredondado
+  if (P.shirt === 'open') p.push(`<rect x="20" y="52" width="24" height="24" rx="9" fill="${sk}" ${O}/><path d="M20 61q0 -9 9 -9h1v24h-1q-9 0 -9 -9zM44 61q0 -9 -9 -9h-1v24h1q9 0 9 -9z" fill="${sc}" ${O}/>`);
+  else p.push(`<rect x="20" y="52" width="24" height="24" rx="9" fill="${sc}" ${O}/>`);
+  if (P.shirt === 'tank') p.push(`<path d="M25 53q7 6 14 0" stroke="${sk}" stroke-width="3" fill="none"/>`);
+  if (mode === 'full') p.push(`<circle cx="13" cy="63" r="4" fill="${sk}" ${O}/><circle cx="51" cy="63" r="4" fill="${sk}" ${O}/>`);
+  // cabeça grande
+  if (P.hair === 'long') p.push(`<path d="M13 34q0 -21 19 -21q19 0 19 21v18q-4 3 -8 0h-22q-4 3 -8 0z" fill="${hc}" ${O}/>`);
+  p.push(`<circle cx="32" cy="34" r="17.5" fill="${sk}" ${O}/>`);
   if (back) {
-    if (P.hair !== 'bald') p.push(`<path d="M19.5 26q0 -15 12.5 -15q12.5 0 12.5 15q-2 6 -12.5 6q-10.5 0 -12.5 -6z" fill="${hc}" ${O}/>`);
-    if (P.hair === 'tied') p.push(`<circle cx="32" cy="12" r="4" fill="${hc}" ${O}/>`);
+    if (P.hair !== 'bald') p.push(`<path d="M14.3 36q-1 -20 17.7 -20q18.7 0 17.7 20q-4 12 -17.7 12q-13.7 0 -17.7 -12z" fill="${hc}" ${O}/>`);
+    if (P.hair === 'tied') p.push(`<circle cx="32" cy="14" r="5" fill="${hc}" ${O}/>`);
   } else {
     if (mode !== 'body') p.push(face);
     const H = {
-      short: `<path d="M19.5 23q0 -12 12.5 -12q12.5 0 12.5 12q-4 -5 -12.5 -5q-8.5 0 -12.5 5z" fill="${hc}" ${O}/>`,
-      long: `<path d="M19 26q0 -15 13 -15q13 0 13 15q-3 -7 -13 -8q-10 1 -13 8z" fill="${hc}" ${O}/>`,
-      tied: `<circle cx="32" cy="10" r="4" fill="${hc}" ${O}/><path d="M19.5 22q0 -11 12.5 -11q12.5 0 12.5 11q-5 -4 -12.5 -4q-7.5 0 -12.5 4z" fill="${hc}" ${O}/>`,
+      short: `<path d="M14.5 32q0 -15.5 17.5 -15.5q17.5 0 17.5 15.5q-6 -7 -17.5 -7q-11.5 0 -17.5 7z" fill="${hc}" ${O}/>`,
+      long: `<path d="M14 36q0 -19.5 18 -19.5q18 0 18 19.5q-4 -10 -18 -11q-14 1 -18 11z" fill="${hc}" ${O}/>`,
+      tied: `<circle cx="32" cy="13" r="5" fill="${hc}" ${O}/><path d="M14.5 31q0 -14.5 17.5 -14.5q17.5 0 17.5 14.5q-7 -6 -17.5 -6q-10.5 0 -17.5 6z" fill="${hc}" ${O}/>`,
       bald: '',
     };
     p.push(H[P.hair] ?? H.short);
   }
-  if (P.hat === 'cap') p.push(back ? `<path d="M19.5 20q0 -10 12.5 -10q12.5 0 12.5 10z" fill="${sc}" ${O}/>` : `<path d="M19.5 20q0 -10 12.5 -10q12.5 0 12.5 10z" fill="${sc}" ${O}/><path d="M18 20h20q6 0 8 3h-28z" fill="${shade(sc, 0.8)}" ${O}/>`);
-  if (P.hat === 'straw') p.push(`<ellipse cx="32" cy="17" rx="19" ry="4" fill="#d8c08a" ${O}/><path d="M23 17q0 -9 9 -9q9 0 9 9z" fill="#e2cc98" ${O}/><path d="M23 15h18" stroke="#8a6a48" stroke-width="2"/>`);
+  if (P.hat === 'cap') p.push(back ? `<path d="M14.5 28q0 -12 17.5 -12q17.5 0 17.5 12z" fill="${sc}" ${O}/>` : `<path d="M14.5 28q0 -12 17.5 -12q17.5 0 17.5 12z" fill="${sc}" ${O}/><path d="M12 28h24q9 0 11 4h-35z" fill="${shade(sc, 0.8)}" ${O}/>`);
+  if (P.hat === 'straw') p.push(`<ellipse cx="32" cy="22" rx="24" ry="5" fill="#d8c08a" ${O}/><path d="M20 22q0 -12 12 -12q12 0 12 12z" fill="#e2cc98" ${O}/><path d="M20 19.5h24" stroke="#8a6a48" stroke-width="2.4"/>`);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 96">${p.join('')}</svg>`;
 }
 

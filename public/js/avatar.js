@@ -69,7 +69,7 @@ export class Avatar {
     this.face.frustumCulled = false; this.face.visible = false;
     this.sprite.add(this.face);
     this.handMat = curved(new THREE.MeshBasicMaterial({ alphaTest: 0.5, side: THREE.DoubleSide }));
-    const handGeo = new THREE.PlaneGeometry(0.17, 0.17);
+    const handGeo = new THREE.PlaneGeometry(0.15, 0.15);
     this.hands = [new THREE.Mesh(handGeo, this.handMat), new THREE.Mesh(handGeo, this.handMat)];
     for (const hm of this.hands) { hm.frustumCulled = false; hm.visible = false; this.group.add(hm); }
     this.wAng = 0; this.faceX = 0; this.faceY = 0;
@@ -125,6 +125,30 @@ export class Avatar {
     this.face.visible = false; for (const hm of this.hands) hm.visible = false;
     st.ready.then(() => { this.mat.map = st.tex; this.mat.needsUpdate = true; });
     if (this.nameEl) this.nameEl.textContent = name;
+  }
+
+  // corpo caído (pode ser pilhado): criaturas ficam de barriga pra cima, pessoas deitadas
+  setCorpse(on) {
+    this.corpse = on;
+    this.group.visible = true;
+    if (this.label) this.label.style.display = on ? 'none' : '';
+    this.weapon.visible = !on && !!this.weaponKey;
+    for (const hm of this.hands) hm.visible = false;
+    this.face.visible = false;
+    this.trail.mesh.visible = false;
+    if (on) {
+      this.facingBack = false; this.speed = 0; this.attackT = 0;
+      this.applyTex(true);
+      const k = this.kind === 'creature';
+      this.sprite.rotation.set(0, 0, k ? Math.PI : Math.PI / 2);
+      this.sprite.position.set(0, k ? this.h * 0.95 : 0.12, 0);
+      this.sprite.scale.set(this.w, this.h, 1);
+      this.mat.color.setRGB(0.62, 0.62, 0.62);
+      this.shadow.scale.setScalar(Math.max(0.8, this.h / SPR_H * 1.4));
+    } else {
+      this.sprite.rotation.set(0, 0, 0); this.sprite.position.set(0, 0, 0);
+      this.mat.color.setRGB(1, 1, 1);
+    }
   }
 
   setHp(hp, max) {
@@ -217,10 +241,10 @@ export class Avatar {
       if (this.weaponKey) {
         h1.position.set(wdx * (reach - 0.02), HAND_Y + bob + 0.02, wdz * (reach - 0.02) + 0.03);
         const off = wdx >= 0 ? -1 : 1;
-        h2.position.set(off * 0.25, 0.54 + bob - swingArm, 0.03);
+        h2.position.set(off * 0.3, 0.5 + bob - swingArm + Math.sin(this.walkT * 2.2) * 0.015, 0.03);
       } else {
-        h1.position.set(0.25, 0.54 + bob + swingArm, 0.03);
-        h2.position.set(-0.25, 0.54 + bob - swingArm, 0.03);
+        h1.position.set(0.3, 0.5 + bob + swingArm + Math.sin(this.walkT * 2.2) * 0.015, 0.03);
+        h2.position.set(-0.3, 0.5 + bob - swingArm - Math.sin(this.walkT * 2.2) * 0.015, 0.03);
       }
       h1.rotation.y = h2.rotation.y = camYaw;
     }
@@ -237,7 +261,7 @@ export class Avatar {
   }
 
   updateLabel(camera, w, h) {
-    if (!this.label) return;
+    if (!this.label || this.corpse) return;
     const p = bendPoint(new THREE.Vector3(this.x, this.y + this.h + 0.25, this.z));
     p.project(camera);
     // além da neblina o ponto já "dobrou" atrás do horizonte: esconde o nome

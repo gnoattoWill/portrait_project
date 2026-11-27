@@ -30,8 +30,12 @@ export class NpcManager {
     av.x = def.x; av.z = def.z;
     const st = { def, av, hp: def.hp, atkCd: 0, wait: Math.random() * 2, target: null, talk: 0, kx: 0, kz: 0, vx: 0, vz: 0 };
     if (def.attackable) av.setHp(def.hp, def.hp);
-    const deadUntil = this.dead.get(g.roomId + ':' + def.id);
-    if (deadUntil && deadUntil > performance.now()) { st.deadUntil = deadUntil; av.setVisible(false); }
+    const dead = this.dead.get(g.roomId + ':' + def.id);
+    if (dead && dead.until > performance.now()) {
+      st.deadUntil = dead.until; st.loot = dead.loot;
+      av.x = dead.x; av.z = dead.z;
+      av.update(0, g.camYaw, null); av.setCorpse(true);
+    }
     this.list.set(def.id, st);
     return st;
   }
@@ -96,13 +100,17 @@ export class NpcManager {
     return n;
   }
 
+  // o corpo fica no chão com o saque até o NPC renascer
   kill(s) {
     const g = this.game;
-    s.av.setVisible(false);
     const respawn = s.def.respawn > 0 ? performance.now() + s.def.respawn * 1000 : Infinity;
     s.deadUntil = respawn;
-    this.dead.set(g.roomId + ':' + s.def.id, respawn);
-    if (s.def.drop && ITEMS[s.def.drop] && Math.random() < s.def.dropChance) g.pickups.drop(s.def.drop, s.av.x, s.av.z);
+    s.loot = [];
+    if (s.def.drop && ITEMS[s.def.drop] && Math.random() < s.def.dropChance) s.loot.push({ id: s.def.drop, n: 1 });
+    if (Math.random() < 0.25) s.loot.push({ id: 'fruit', n: 1 });
+    s.av.setCorpse(true);
+    s.kx = s.kz = 0;
+    this.dead.set(g.roomId + ':' + s.def.id, { until: respawn, loot: s.loot, x: s.av.x, z: s.av.z });
     g.stats.kills = (g.stats.kills || 0) + 1;
     g.toast(`${s.def.name} derrotado!`);
   }
@@ -113,7 +121,9 @@ export class NpcManager {
       const { def, av } = s;
       if (s.deadUntil) {
         if (now < s.deadUntil) continue;
-        s.deadUntil = 0; this.dead.delete(g.roomId + ':' + def.id);
+        s.deadUntil = 0; s.loot = null; this.dead.delete(g.roomId + ':' + def.id);
+        if (g.container?.ref === s) g.closeContainer();
+        av.setCorpse(false);
         s.hp = def.hp; av.x = def.x; av.z = def.z; av.setHp(def.hp, def.attackable ? def.hp : null);
         av.setVisible(true);
       }
@@ -185,6 +195,16 @@ const itemGeo = new THREE.PlaneGeometry(0.55, 0.55).translate(0, 0.3, 0);
 
 export class Pickups {
   constructor(game) { this.game = game; this.items = []; }
+  take(it) {
+    const g = this.game, i = this.items.indexOf(it);
+    if (i < 0) return;
+    g.inv.add(it.id);
+    g.toast(`+1 ${ITEMS[it.id].name}`);
+    g.dirty = true;
+    g.scene.remove(it.mesh);
+    this.items.splice(i, 1);
+    g.emit('inventory');
+  }
   clear() { for (const it of this.items) this.game.scene.remove(it.mesh); this.items = []; }
   drop(id, x, z) {
     const m = new THREE.Mesh(itemGeo, itemMaterial(id));
@@ -203,14 +223,7 @@ export class Pickups {
       if (!it.mesh.visible) continue;
       it.mesh.position.set(it.x, g.view.heightAt(it.x, it.z) + Math.abs(Math.sin(it.t * 3)) * 0.12, it.z);
       it.mesh.rotation.y = g.camYaw;
-      if (it.t > 0.5 && Math.hypot(p.x - it.x, p.z - it.z) < 0.7) {
-        g.inv.add(it.id);
-        g.toast(`+1 ${ITEMS[it.id].name}`);
-        g.dirty = true;
-        g.scene.remove(it.mesh);
-        this.items.splice(i, 1);
-        g.emit('inventory');
-      }
+      void p; // só é pego ao interagir (veja take)
     }
   }
 }

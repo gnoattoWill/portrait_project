@@ -54,6 +54,7 @@ export class UI {
     this.modal.querySelector('.x').onclick = () => this.closeModal();
     this.modal.addEventListener('pointerdown', e => { if (e.target === this.modal) this.closeModal(); });
     this.buildCat = 'ground';
+    this.invP = { open: false, idx: 0 }; this.contP = { open: false, idx: 0 };
     this.bindHud();
     this.bindGame();
     this.showStart();
@@ -240,8 +241,9 @@ export class UI {
         el.dataset.chance = Math.round(g.hitChance() * 100) + '%';
       });
     });
-    g.addEventListener('invwheel', e => this.wheel(e.detail));
-    g.addEventListener('inventory', () => { if (this.wheelOpen) this.renderWheel(); });
+    g.addEventListener('panel', e => this.panel(e.detail));
+    g.addEventListener('inventory', () => { if (this.invP.open) this.renderList('inv'); if (this.contP.open) this.renderList('cont'); });
+    g.addEventListener('ops', () => { if (this.contP.open) this.renderList('cont'); });
     const tb = $('#talkbox');
     tb.addEventListener('pointerdown', e => { e.preventDefault(); g.advanceTalk(); });
     g.addEventListener('talk', e => {
@@ -590,53 +592,77 @@ export class UI {
   }
 
   // ---------- inventário por gestos (lista vertical que entra pela esquerda) ----------
-  wheel(cmd) {
-    const g = this.game, el = $('#invwheel');
-    if (cmd.open) {
-      if (this.wheelOpen) return;
-      this.wheelOpen = true; g.input.invOpen = true;
-      this.wheelIdx = Math.max(0, Math.min(this.wheelIdx || 0, g.inv.slots.length - 1));
-      el.hidden = false; requestAnimationFrame(() => el.classList.add('open'));
-      $('#hint').classList.add('dim');
-      this.renderWheel();
-    } else if (cmd.open === false) {
-      this.wheelOpen = false; g.input.invOpen = false;
-      el.classList.remove('open');
-      $('#hint').classList.remove('dim');
-      setTimeout(() => { if (!this.wheelOpen) el.hidden = true; }, 220);
-    } else if (cmd.step && this.wheelOpen) {
-      const n = g.inv.slots.length;
+  // Painéis por gestos: inventário entra pela DIREITA; baú/saque pela ESQUERDA.
+  // Com os dois abertos, a metade esquerda da tela controla o baú e a direita o inventário.
+  panel(cmd) {
+    const g = this.game;
+    this.invP ||= { open: false, idx: 0 };
+    this.contP ||= { open: false, idx: 0 };
+    const show = (key, on) => {
+      const P = key === 'inv' ? this.invP : this.contP, el = $(key === 'inv' ? '#invwheel' : '#lootwheel');
+      if (P.open === on) { if (on) this.renderList(key); return; }
+      P.open = on;
+      if (on) { el.hidden = false; requestAnimationFrame(() => el.classList.add('open')); this.renderList(key); }
+      else { el.classList.remove('open'); setTimeout(() => { if (!P.open) el.hidden = true; }, 220); }
+      g.input.invOpen = this.invP.open || this.contP.open;
+      $('#hint').classList.toggle('dim', g.input.invOpen);
+    };
+    if (cmd.open === 'inv') return show('inv', true);
+    if (cmd.open === 'container') { this.contP.idx = 0; show('cont', true); show('inv', true); return; }
+    if (cmd.closeContainer) { show('cont', false); show('inv', false); return; }
+    if (cmd.swipe) {
+      // fecha deslizando para fora: inventário para a direita, baú para a esquerda (ou qualquer lado com os dois)
+      if (this.contP.open) { g.closeContainer(); return; }
+      if (cmd.swipe === 'right') show('inv', false);
+      return;
+    }
+    const side = cmd.side || (typeof cmd.tap === 'string' ? cmd.tap : null);
+    const key = this.contP.open ? (side === 'right' ? 'inv' : 'cont') : 'inv';
+    if (cmd.step) {
+      const P = key === 'inv' ? this.invP : this.contP;
+      const n = key === 'inv' ? g.inv.slots.length : g.containerItems().length;
       if (!n) return;
-      const ni = Math.max(0, Math.min(n - 1, this.wheelIdx + cmd.step));
-      if (ni === this.wheelIdx) return;
-      this.wheelIdx = ni;
-      this.renderWheel(cmd.step);
-    } else if (cmd.select && this.wheelOpen) {
-      const sl = g.inv.slots[this.wheelIdx];
-      if (sl) g.useItem(sl.id);
-      this.renderWheel();
+      const ni = Math.max(0, Math.min(n - 1, P.idx + cmd.step));
+      if (ni !== P.idx) { P.idx = ni; this.renderList(key, cmd.step); }
+      return;
+    }
+    if (cmd.tap) {
+      if (key === 'cont') return g.takeFromContainer(this.contP.idx);
+      const sl = g.inv.slots[this.invP.idx];
+      if (!sl) return;
+      if (this.contP.open) g.storeInContainer(sl.id); else g.useItem(sl.id);
     }
   }
 
-  renderWheel(dir = 0) {
-    const g = this.game, list = $('#invwheel .list');
-    const slots = g.inv.slots;
-    this.wheelIdx = Math.max(0, Math.min(this.wheelIdx, slots.length - 1));
+  renderList(key, dir = 0) {
+    const g = this.game, isInv = key === 'inv';
+    const P = isInv ? this.invP : this.contP;
+    const root = $(isInv ? '#invwheel' : '#lootwheel'), list = root.querySelector('.list');
+    const slots = isInv ? g.inv.slots : g.containerItems();
+    P.idx = Math.max(0, Math.min(P.idx, slots.length - 1));
+    const chest = g.container?.kind === 'chest';
     const row = (k, cls) => {
       const sl = slots[k];
       if (!sl) return h('div', { class: 'wrow ghost ' + cls });
-      const it = ITEMS[sl.id];
-      const eq = g.inv.weapon === sl.id || g.inv.hat === sl.id;
-      const act = it.kind === 'food' ? 'comer' : it.kind === 'weapon' ? (eq ? 'guardar' : 'empunhar') : it.kind === 'hat' ? (eq ? 'tirar' : 'vestir') : 'examinar';
+      const it = ITEMS[sl.id] || { name: sl.id, svg: '<svg xmlns="http://www.w3.org/2000/svg"/>' };
+      const eq = isInv && (g.inv.weapon === sl.id || g.inv.hat === sl.id);
+      let act;
+      if (!isInv) act = 'pegar';
+      else if (this.contP.open) act = chest ? 'guardar' : '';
+      else act = it.kind === 'food' ? 'comer' : it.kind === 'weapon' ? (eq ? 'guardar' : 'empunhar') : it.kind === 'hat' ? (eq ? 'tirar' : 'vestir') : 'examinar';
       return h('div', { class: 'wrow ' + cls + (eq ? ' eq' : '') },
         h('img', { src: svgToDataUrl(it.svg), alt: '' }),
-        h('div', { class: 'wtxt' }, h('b', {}, it.name + (sl.n > 1 ? ` ×${sl.n}` : '')), cls === 'cur' ? h('small', {}, `toque: ${act}`) : null));
+        h('div', { class: 'wtxt' }, h('b', {}, it.name + (sl.n > 1 ? ` ×${sl.n}` : '')), cls === 'cur' && act ? h('small', {}, `toque: ${act}`) : null));
     };
-    if (!slots.length) list.replaceChildren(h('div', { class: 'wrow cur' }, h('div', { class: 'wtxt' }, h('b', {}, 'Inventário vazio'), h('small', {}, 'deslize ← para fechar'))));
-    else list.replaceChildren(row(this.wheelIdx - 1, 'prev'), row(this.wheelIdx, 'cur'), row(this.wheelIdx + 1, 'next'));
+    if (!slots.length) list.replaceChildren(h('div', { class: 'wrow cur' }, h('div', { class: 'wtxt' }, h('b', {}, isInv ? 'Inventário vazio' : 'Vazio'), h('small', {}, isInv ? 'deslize → para fechar' : 'deslize ← para fechar'))));
+    else list.replaceChildren(row(P.idx - 1, 'prev'), row(P.idx, 'cur'), row(P.idx + 1, 'next'));
     list.classList.remove('up', 'down');
     if (dir) { void list.offsetWidth; list.classList.add(dir > 0 ? 'down' : 'up'); }
-    $('#invwheel .pos').textContent = slots.length ? `${this.wheelIdx + 1}/${slots.length}` : '';
+    const c = g.container;
+    root.querySelector('.pos').textContent = (isInv ? 'Inventário' : c?.kind === 'chest' ? 'Baú' : `Saque: ${c?.ref?.def?.name || ''}`) + (slots.length ? ` · ${P.idx + 1}/${slots.length}` : '');
+    root.querySelector('.help').textContent = isInv
+      ? (this.contP.open ? '↑↓ deste lado · toque guarda' : '↑↓ deslize · toque usa · → fecha')
+      : '↑↓ deste lado · toque pega · ← fecha';
   }
 
   // ---------- vida ----------

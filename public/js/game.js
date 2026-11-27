@@ -58,6 +58,7 @@ export class Game extends EventTarget {
     this.fps = { frames: 0, t: 0, el: document.getElementById('fps') };
     this.floaters = [];
     this.stamina = settings.staminaMax; this.staminaWait = 0; this.exhausted = false;
+    this.container = null;
     this.focus = null; this.focusKey = null; this.lockCand = null; this.tapNow = null;
 
     addEventListener('resize', () => this.resize());
@@ -128,6 +129,7 @@ export class Game extends EventTarget {
     const r = this.view.room;
     this.npcs.setRoom(r);
     this.setLock(null); if (this.talk) this.endTalk();
+    this.closeContainer();
     this.player.x = clamp(x, 0.3, r.w - 0.3); this.player.z = clamp(z, 0.3, r.h - 0.3);
     this.ctrl.vx = this.ctrl.vz = 0;
     this.portalArmed = false;
@@ -329,10 +331,10 @@ export class Game extends EventTarget {
     // zona de cima: interagir / travar mira
     inp.on('interactTap', e => { if (!ok()) return; if (this.talk) return this.advanceTalk(); this.interactTap(e); });
     // gestos do inventário (parte de cima)
-    inp.on('invOpen', () => { if (ok() && !this.talk) this.emit('invwheel', { open: true }); });
-    inp.on('invClose', () => this.emit('invwheel', { open: false }));
-    inp.on('invStep', d => this.emit('invwheel', { step: d }));
-    inp.on('invSelect', () => this.emit('invwheel', { select: true }));
+    inp.on('invOpen', () => { if (ok() && !this.talk) this.emit('panel', { open: 'inv' }); });
+    inp.on('panelStep', a => this.emit('panel', { step: a.d, side: a.side }));
+    inp.on('panelTap', a => this.emit('panel', { tap: a.side }));
+    inp.on('panelSwipe', a => this.emit('panel', { swipe: a.dir }));
     inp.on('swipeV', d => { if (ok() && !this.talk) this.swipeV(d); });
     // construção
     const paint = (e, click) => {
@@ -454,6 +456,7 @@ export class Game extends EventTarget {
     this.player.update(dt, this.camYaw, (x, z) => this.view.heightAt(x, z));
     this.checkPortals();
     this.updateFocus();
+    this.checkContainerRange();
     this.combatFrame(dt);
     if (this.input.enabled) this.npcs.update(dt);
     this.pickups.update(dt);
@@ -587,9 +590,24 @@ export class Game extends EventTarget {
       const d = Math.hypot(s.av.x - p.x, s.av.z - p.z) - 0.3;
       if (d <= R) out.push({ kind: 'npc', ref: s, d, x: s.av.x, z: s.av.z, label: `Conversar com ${s.def.name}`, act: () => this.startTalk(s) });
     }
+    for (const s of this.npcs.list.values()) {
+      if (!s.deadUntil || !s.loot) continue;
+      const d = Math.hypot(s.av.x - p.x, s.av.z - p.z) - 0.3;
+      if (d <= R) out.push({ kind: 'loot', ref: s, d, x: s.av.x, z: s.av.z, label: s.loot.length ? `Pilhar: ${s.def.name}` : `${s.def.name} (vazio)`, act: () => this.openContainer('corpse', s) });
+    }
+    for (const it of this.pickups.items) {
+      if (it.room !== this.roomId) continue;
+      const d = Math.hypot(it.x - p.x, it.z - p.z);
+      if (d <= R) out.push({ kind: 'item', ref: it, d: d - 0.3, x: it.x, z: it.z, label: `Pegar: ${ITEMS[it.id]?.name || it.id}`, act: () => this.pickups.take(it) });
+    }
     for (const o of Object.values(this.room.objects)) {
       const en = this.view.ts.get(o.t);
       if (!en) continue;
+      if (o.t === 'chest') {
+        const d = this.distToObj(o, en), c = objCenter(o, en);
+        if (d <= R) out.push({ kind: 'chest', ref: o, d, x: c.x, z: c.z, label: 'Abrir baú', act: () => this.openContainer('chest', o) });
+        continue;
+      }
       if (en.cat === 'portal') {
         const pp = portalPoint(o, en);
         const d = Math.hypot(pp.x - p.x, pp.z - p.z);
@@ -600,7 +618,7 @@ export class Game extends EventTarget {
       const d = this.distToObj(o, en);
       if (d <= R) { const c = objCenter(o, en); out.push({ kind: 'obj', ref: o, d, x: c.x, z: c.z, label: (OBJ_ACTIONS[o.t] || 'Examinar') + ': ' + en.name, act: () => this.interactObject(o, en) }); }
     }
-    const bias = { npc: -0.4, portal: -0.25, obj: 0 };
+    const bias = { npc: -0.4, item: -0.35, loot: -0.3, chest: -0.2, portal: -0.25, obj: 0 };
     return out.sort((a, b) => (a.d + bias[a.kind]) - (b.d + bias[b.kind]));
   }
 
@@ -628,10 +646,15 @@ export class Game extends EventTarget {
       const rh = Math.max(34, Math.abs(base.y - top.y) * 0.6), rw = Math.max(34, Math.abs(side.x - base.x) * 1.1);
       let score = Math.hypot((tx - c.x) / rw, (ty - c.y) / rh);
       if (ground) { const gd = Math.hypot(ground.px - (wx ?? x), ground.pz - (wz ?? z)); if (gd < 1.1) score = Math.min(score, 0.6 + gd * 0.3); }
-      if (kind === 'npc') { if (score < 1.7 && score < bn) { bn = score; bestNpc = { kind, ref }; } return; }
+      if (kind === 'npc' || kind === 'loot' || kind === 'item') { if (score < 1.7 && score < bn) { bn = score; bestNpc = { kind, ref }; } return; }
       if (score < 1.25 && score < bs) { bs = score; best = { kind, ref }; }
     };
-    for (const s of this.npcs.list.values()) if (!s.deadUntil && Math.hypot(s.av.x - p.x, s.av.z - p.z) < 16) consider('npc', s, s.av.x, s.av.z, s.av.h, s.av.w);
+    for (const s of this.npcs.list.values()) {
+      if (Math.hypot(s.av.x - p.x, s.av.z - p.z) > 16) continue;
+      if (!s.deadUntil) consider('npc', s, s.av.x, s.av.z, s.av.h, s.av.w);
+      else if (s.loot) consider('loot', s, s.av.x, s.av.z, 0.5, 1);
+    }
+    for (const it of this.pickups.items) if (it.room === this.roomId) consider('item', it, it.x, it.z, 0.6, 0.6);
     for (const o of Object.values(this.room.objects)) {
       const en = this.view.ts.get(o.t);
       if (!en || en.flat) continue;
@@ -751,25 +774,27 @@ export class Game extends EventTarget {
 
   // ---------------- tinta: linhas de interação e marcas de colisão ----------------
   drawInk(time) {
-    const ink = this.ink, W = settings.inkWidth, p = this.player;
+    const ink = this.ink, p = this.player;
     ink.begin(0); // sem "fervura": traço estável
     const PINK = '#f08a3a', BLOOD = '#d8453a', BONE = '#ffffff', VIOLET = '#3f8fa0';
+    // linhas leves: traço fino, tracejado, translúcido, sem contorno nem tremor
+    const T = { width: 0.022, outline: false, jitter: 0 };
     if (settings.showInteractLines && this.tapNow?.kind === 'lock' && this.lockCand) {
       const c = this.lockCand;
-      ink.line([[p.x, p.z], [c.av.x, c.av.z]], { width: W * 0.6, color: '#d8453a', dash: 0.3, alpha: 0.7, seed: 5 });
-      ink.poly(c.av.x, c.av.z, 0.5, 3, { width: W * 0.8, color: '#d8453a', alpha: 0.8, rot: -Math.PI / 2, seed: 9 });
+      ink.line([[p.x, p.z], [c.av.x, c.av.z]], { ...T, color: BLOOD, alpha: 0.45, dash: 0.22 });
+      ink.poly(c.av.x, c.av.z, 0.42, 20, { ...T, color: BLOOD, alpha: 0.6 });
     }
     if (settings.showInteractLines && this.focus && !this.talk && this.tapNow === this.focus) {
       const f = this.focus;
-      ink.line([[p.x, p.z], [(p.x + f.x) / 2 + 0.12, (p.z + f.z) / 2 - 0.1], [f.x, f.z]], { width: W, color: PINK, dash: 0.35, seed: 3 });
-      ink.poly(f.x, f.z, 0.42, 4, { width: W, color: PINK, rot: Math.PI / 4, seed: 7 });
+      ink.line([[p.x, p.z], [f.x, f.z]], { ...T, color: PINK, alpha: 0.5, dash: 0.22 });
+      ink.poly(f.x, f.z, 0.34, 20, { ...T, color: PINK, alpha: 0.7 });
     }
     const t = this.lockTarget();
     if (t) {
-      ink.line([[p.x, p.z], [t.av.x, t.av.z]], { width: W * 1.1, color: BLOOD, seed: 13 });
-      ink.poly(t.av.x, t.av.z, 0.55, 3, { width: W * 1.2, color: BLOOD, rot: time * 1.5, seed: 17 });
+      ink.line([[p.x, p.z], [t.av.x, t.av.z]], { ...T, width: 0.03, color: BLOOD, alpha: 0.6 });
+      ink.poly(t.av.x, t.av.z, 0.5, 24, { ...T, width: 0.03, color: BLOOD, alpha: 0.75 });
     }
-    if (settings.showAttackArc && p.attackT > 0) ink.sector(p.x, p.z, p.rot, settings.attackArc * Math.PI / 180, settings.attackRange + 0.3, { width: W * 0.9, color: BONE, alpha: 0.9, seed: 21 });
+    if (settings.showAttackArc && p.attackT > 0) ink.sector(p.x, p.z, p.rot, settings.attackArc * Math.PI / 180, settings.attackRange + 0.3, { width: 0.025, outline: false, jitter: 0, color: BONE, alpha: 0.6 });
     ink.end();
   }
 
@@ -822,6 +847,63 @@ export class Game extends EventTarget {
       f.el.style.opacity = String(Math.max(0, 1 - f.t / 0.9));
       if (f.t > 0.9) { f.el.remove(); this.floaters.splice(i, 1); }
     }
+  }
+
+  // ---------------- baús e pilhagem ----------------
+  containerItems(c = this.container) {
+    if (!c) return [];
+    return c.kind === 'chest' ? (c.ref.items || []) : (c.ref.loot || []);
+  }
+
+  openContainer(kind, ref) {
+    this.container = { kind, ref };
+    this.emit('panel', { open: 'container' });
+  }
+
+  closeContainer() {
+    if (!this.container) return;
+    this.container = null;
+    this.emit('panel', { closeContainer: true });
+  }
+
+  async takeFromContainer(idx) {
+    const c = this.container;
+    if (!c) return;
+    const list = this.containerItems().map(i => ({ ...i }));
+    const it = list[idx];
+    if (!it) return;
+    this.inv.add(it.id, 1);
+    if (--it.n <= 0) list.splice(idx, 1);
+    if (c.kind === 'chest') await this.doOps([{ type: 'updateObj', room: this.roomId, id: c.ref.id, patch: { items: list } }]);
+    else { c.ref.loot.length = 0; c.ref.loot.push(...list); }
+    this.dirty = true;
+    this.toast(`+1 ${ITEMS[it.id]?.name || it.id}`);
+    this.updateWeapon();
+    this.emit('inventory');
+  }
+
+  async storeInContainer(id) {
+    const c = this.container;
+    if (!c || c.kind !== 'chest') { this.toast('Não dá para guardar itens aqui.'); return; }
+    if (!this.inv.remove(id, 1)) return;
+    const list = this.containerItems().map(i => ({ ...i }));
+    const ex = list.find(i => i.id === id);
+    if (ex) ex.n++; else list.push({ id, n: 1 });
+    await this.doOps([{ type: 'updateObj', room: this.roomId, id: c.ref.id, patch: { items: list } }]);
+    if (ITEMS[id]?.kind === 'hat') this.setLook(this.look);
+    this.dirty = true;
+    this.updateWeapon();
+    this.emit('inventory');
+  }
+
+  checkContainerRange() {
+    const c = this.container;
+    if (!c) return;
+    const p = this.player;
+    let x, z;
+    if (c.kind === 'chest') { if (!this.room.objects[c.ref.id]) return this.closeContainer(); const en = this.view.ts.get(c.ref.t); const cc = objCenter(c.ref, en); x = cc.x; z = cc.z; }
+    else { if (!c.ref.deadUntil) return this.closeContainer(); x = c.ref.av.x; z = c.ref.av.z; }
+    if (Math.hypot(x - p.x, z - p.z) > settings.interactRange + 1.5) this.closeContainer();
   }
 
   updateFps(dt) {
