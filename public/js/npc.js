@@ -6,6 +6,7 @@ import { svgCanvas, canvasTexture } from './textures.js';
 import { ITEMS } from './items.js';
 import { settings } from './settings.js';
 import { sanitizeNpc, makeId } from '/shared/world.js';
+import { sound } from './audio.js';
 
 const NPC_R = 0.3;
 
@@ -90,7 +91,7 @@ export class NpcManager {
       if (d > range + NPC_R) continue;
       if (d > 0.35 && (ox * dx + oz * dz) / d < Math.cos(arc)) continue;
       n++;
-      if (Math.random() > chance) { g.floatText(s.av.x, s.av.z, 'Errou!', 'miss', s.av.h); continue; }
+      if (Math.random() > chance) { g.floatText(s.av.x, s.av.z, 'Errou!', 'miss', s.av.h); sound.play('miss'); continue; }
       this.damageNpc(s, dmg, px, pz);
     }
     return n;
@@ -101,9 +102,11 @@ export class NpcManager {
     if (s.deadUntil) return;
     s.hp -= dmg;
     g.floatText(s.av.x, s.av.z, '-' + dmg, 'dmg', s.av.h);
-    s.av.flash(); s.av.setHp(s.hp, s.maxHp);
+    s.av.hurt(fromX ?? g.player.x, fromZ ?? g.player.z); s.av.setHp(s.hp, s.maxHp);
     s.combatT = 5;
     g.hitFeedback(s.hp <= 0 ? 1.6 : 1, true);
+    g.comicHit(s.av.x, s.av.z, s.av.h, s.hp <= 0);
+    sound.play(s.hp <= 0 ? 'kill' : 'hit');
     const ox = s.av.x - fromX, oz = s.av.z - fromZ, d = Math.hypot(ox, oz) || 1;
     // chefes e golpes em andamento não são empurrados (armadura de ataque)
     const armored = s.def.boss || s.ai.state === 'attack' || s.ai.state === 'charge';
@@ -222,11 +225,13 @@ export class NpcManager {
     s.tele = null;
     const aggro = def.aggro * settings.enemyAggroMul / 100;
     const seen = !g.dead && toP < aggro;
-    if (def.boss && s.hp <= s.maxHp * settings.bossPhase2 / 100 && !s.phase2) { s.phase2 = true; g.toast(`${def.name} ficou furioso!`); g.floatText(av.x, av.z, 'FÚRIA!', 'dmg', av.h); }
+    // jogador morto: ninguém continua atacando — todos desistem e voltam para casa
+    if (g.dead) { if (A.state !== 'idle' && A.state !== 'return') { A.state = 'return'; av.windup = 0; } s.combatT = 0; }
+    if (def.boss && s.hp <= s.maxHp * settings.bossPhase2 / 100 && !s.phase2) { s.phase2 = true; g.toast(`${def.name} ficou furioso!`); sound.play('roar'); g.floatText(av.x, av.z, 'FÚRIA!', 'dmg', av.h); }
     const spBoss = s.phase2 ? 1.35 : 1;
     switch (A.state) {
       case 'idle': case 'return':
-        if (seen && homeD < leash) { A.state = 'alert'; A.t = settings.aiReaction; g.floatText(av.x, av.z, '!', 'alert', av.h); s.combatT = 3; return { tx: null, speed: 0 }; }
+        if (seen && homeD < leash) { A.state = 'alert'; A.t = settings.aiReaction; g.floatText(av.x, av.z, '!', 'alert', av.h); sound.play('alert'); s.combatT = 3; return { tx: null, speed: 0 }; }
         if (A.state === 'return') { if (homeD < 0.6) A.state = 'idle'; return { tx: def.x, tz: def.z, speed: sp }; }
         return null; // patrulha normal (passear/parado)
       case 'alert':
@@ -336,8 +341,9 @@ export class NpcManager {
 
   strike(s, mult = 1) {
     const g = this.game, p = g.player;
+    if (g.dead) return;
     if (Math.random() * 100 < settings.npcHitChance) g.damagePlayer(Math.max(0.5, Math.round(s.def.damage * mult * settings.enemyDmgMul / 100 * 2) / 2), s.av.x, s.av.z, s.def.name);
-    else g.floatText(p.x, p.z, 'Desviou!', 'miss', p.h);
+    else { g.floatText(p.x, p.z, 'Desviou!', 'miss', p.h); sound.play('miss'); }
   }
 
   // chefe invoca ajudantes temporários (não são salvos no mundo)
@@ -373,7 +379,7 @@ export class Pickups {
   take(it) {
     const g = this.game, i = this.items.indexOf(it);
     if (i < 0) return;
-    g.inv.add(it.id, it.n || 1);
+    g.inv.add(it.id, it.n || 1); sound.play('pickup');
     g.toast(`+${it.n || 1} ${ITEMS[it.id].name}`);
     g.dirty = true;
     g.scene.remove(it.mesh);
@@ -428,6 +434,7 @@ export class Projectiles {
     const mesh = new THREE.Mesh(kind === 'arrow' ? projGeo.arrow : projGeo.ball, projMaterial(kind));
     mesh.frustumCulled = false;
     g.scene.add(mesh);
+    if (owner === 'enemy') sound.play('shoot');
     if (owner === 'enemy') dmg = Math.max(0.5, Math.round(dmg * settings.projDmgMul / 100 * 2) / 2);
     const p = { x: x + Math.sin(dir) * 0.35, z: z + Math.cos(dir) * 0.35, vx: Math.sin(dir) * sp, vz: Math.cos(dir) * sp, dir, dmg, owner, kind, from, chance, life: 3, mesh, spin: 0 };
     this.list.push(p);
@@ -450,7 +457,7 @@ export class Projectiles {
       if (!dead && p.owner === 'player') for (const s of g.npcs.list.values()) {
         if (s.deadUntil || !s.def.attackable) continue;
         if (Math.hypot(p.x - s.av.x, p.z - s.av.z) < 0.3 + 0.18 * (s.def.boss ? 2.5 : 1)) {
-          if (Math.random() > p.chance) g.floatText(s.av.x, s.av.z, 'Errou!', 'miss', s.av.h);
+          if (Math.random() > p.chance) { g.floatText(s.av.x, s.av.z, 'Errou!', 'miss', s.av.h); sound.play('miss'); }
           else g.npcs.damageNpc(s, p.dmg, p.x - p.vx, p.z - p.vz);
           dead = true; break;
         }

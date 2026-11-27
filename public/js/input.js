@@ -60,7 +60,9 @@ export class Input {
     if (e.button === 2) return;
     this.canvas.setPointerCapture?.(e.pointerId);
     const zone = this.zoneOf(e.clientY);
-    const p = { zone, x0: e.clientX, y0: e.clientY, t0: e.timeStamp || performance.now(), moved: 0, lastY: e.clientY, stepped: false };
+    const p = { zone, x0: e.clientX, y0: e.clientY, t0: e.timeStamp || performance.now(), moved: 0, gesture: null };
+    // inventário: um gesto por vez — um segundo dedo na parte de cima é ignorado
+    if (zone === 'act' && !this.buildMode && [...this.pointers.values()].some(q => q.zone === 'act' && !q.ignore)) p.ignore = true;
     this.pointers.set(e.pointerId, p);
     if (zone === 'move' && !this.joy.active) {
       this.joy.active = true; this.joy.id = e.pointerId;
@@ -86,11 +88,12 @@ export class Input {
       this.joy.x = dx; this.joy.y = dy;
       this.knob.style.transform = `translate(${dx * R * 0.6}px, ${dy * R * 0.6}px)`;
     } else if (p.zone === 'act' && this.buildMode) this.fire('buildMove', e);
-    else if (p.zone === 'act') {
-      // inventário fixo: deslizar ↑↓ percorre a lista
-      const STEP = 46;
-      while (e.clientY - p.lastY > STEP) { p.lastY += STEP; p.stepped = true; this.fire('invStep', 1); }
-      while (e.clientY - p.lastY < -STEP) { p.lastY -= STEP; p.stepped = true; this.fire('invStep', -1); }
+    else if (p.zone === 'act' && !p.ignore && !p.gesture) {
+      // inventário: cada toque faz UM gesto só. O primeiro movimento claro decide:
+      // vertical = anda 1 item na lista; horizontal = usar/jogar fora (ao soltar)
+      const dx = e.clientX - p.x0, dy = e.clientY - p.y0;
+      if (Math.abs(dy) > 40 && Math.abs(dy) > Math.abs(dx) * 1.2) { p.gesture = 'step'; this.fire('invStep', dy > 0 ? 1 : -1); }
+      else if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2) p.gesture = 'horiz';
     }
     if (e.pointerType === 'mouse') this.fire('hover', e);
   }
@@ -105,13 +108,12 @@ export class Input {
     if (p.zone === 'act' && this.buildMode) { this.fire('buildUp', e); return; }
     if (cancel && !(p.zone === 'move' && quick)) return;
     if (p.zone === 'move' && quick) { this.fire(this.buildMode ? 'buildTap' : 'attackTap', e); return; }
-    if (p.zone !== 'act') return;
+    if (p.zone !== 'act' || p.ignore) return;
     const dx = e.clientX - p.x0, dy = e.clientY - p.y0;
-    const horiz = Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.3;
     // 2/3 de cima: ← usa o item ativo, → joga fora, ↑↓ percorre, toque interage/mira
-    if (horiz) this.fire(dx < 0 ? 'invUse' : 'invDrop', e);
-    else if (p.moved < 30 || (!p.stepped && Math.abs(dy) < 40)) this.fire('interactTap', e);
-    else if (!p.stepped && Math.abs(dy) > 25) this.fire('invStep', dy > 0 ? 1 : -1);
+    if (p.gesture === 'step') return;
+    if (p.gesture === 'horiz') { if (Math.abs(dx) > 55) this.fire(dx < 0 ? 'invUse' : 'invDrop', e); return; }
+    if (p.moved < 30) this.fire('interactTap', e);
   }
 
   endJoy() {

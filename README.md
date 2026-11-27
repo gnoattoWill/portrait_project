@@ -85,6 +85,12 @@ A câmera é fixa. Portas só abrem tocando nelas.
 - Ao morrer o personagem tomba no lugar e levanta ao renascer.
 - **Densidade máxima de pixels** (Gráficos) limita a resolução real para manter o FPS.
 
+### Som
+- Efeitos e música sintetizados (Web Audio, sem arquivos). A trilha muda na praia, nos interiores, nas cavernas e no combate. Aba **Som** nas configurações (volumes, ligar/desligar, BPM, passos).
+
+### Placas
+- Toque numa placa para ler; **✏️ Escrever** troca a mensagem (até 200 letras, salva no mundo).
+
 ## Estrutura
 
 ```

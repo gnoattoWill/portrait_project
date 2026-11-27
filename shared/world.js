@@ -176,7 +176,7 @@ export function applyOp(world, op) {
       const patch = op.patch || {};
       if ('flip' in patch) o.flip = !!patch.flip;
       if ('link' in patch) o.link = patch.link ? { room: String(patch.link.room), x: +patch.link.x, z: +patch.link.z } : undefined;
-      if ('label' in patch) o.label = String(patch.label || '').slice(0, 60);
+      if ('label' in patch) o.label = String(patch.label || '').slice(0, 200);
       if ('items' in patch) o.items = sanitizeItems(patch.items);
       return true;
     }
@@ -285,7 +285,7 @@ export function sanitizeItems(list) {
 function sanitizeObj(o) {
   const r = { id: String(o.id), t: String(o.t), x: Math.round(+o.x || 0), z: Math.round(+o.z || 0) };
   if (o.flip) r.flip = true;
-  if (o.label) r.label = String(o.label).slice(0, 60);
+  if (o.label) r.label = String(o.label).slice(0, 200);
   if (o.stress) r.stress = true;
   if (o.link && o.link.room) r.link = { room: String(o.link.room), x: +o.link.x || 0, z: +o.link.z || 0 };
   if (Array.isArray(o.items)) r.items = sanitizeItems(o.items);

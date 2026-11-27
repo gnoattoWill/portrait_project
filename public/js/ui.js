@@ -8,6 +8,7 @@ import { DEFAULT_TILESET } from '/shared/tileset.js';
 import { makeId, clone, normalizeWorld, sanitizeEntry, NPC_BEHAVIORS, ROOM_KINDS, NPC_AI } from '/shared/world.js';
 import { LOOK_OPTIONS, DEFAULT_LOOK, lookSvg, normalizeLook, randomLook } from './character.js';
 import { ITEMS } from './items.js';
+import { sound } from './audio.js';
 
 const STANDALONE = !!window.__STANDALONE__;
 
@@ -64,6 +65,7 @@ export class UI {
 
   // ---------- modal genérico ----------
   openModal(title, content, buttons = []) {
+    sound.play('ui');
     this.modal.querySelector('h2').textContent = title;
     const c = this.modal.querySelector('.content');
     c.replaceChildren(content);
@@ -84,19 +86,30 @@ export class UI {
     setTimeout(() => d.remove(), 3300);
   }
   // diálogos próprios (confirm/prompt nativos não funcionam dentro de artifacts)
-  dialog(msg, { input = null, ok = 'OK', cancel = 'Cancelar' } = {}) {
+  dialog(msg, { input = null, ok = 'OK', cancel = 'Cancelar', multiline = false, max = 0, cls = '' } = {}) {
     return new Promise(resolve => {
-      const inp = input != null ? h('input', { value: input, style: 'width:100%' }) : null;
+      const inp = input != null ? h(multiline ? 'textarea' : 'input', { value: input, rows: multiline ? 4 : undefined, maxLength: max || undefined, style: 'width:100%;font:inherit' }) : null;
       const close = v => { ov.remove(); resolve(v); };
-      const ov = h('div', { class: 'dialog' }, h('div', { class: 'dbox' },
+      const ov = h('div', { class: 'dialog' }, h('div', { class: 'dbox ' + cls },
         h('p', {}, msg), inp,
         h('div', { class: 'split', style: 'margin-top:10px' },
           cancel ? h('button', { class: 'btn', onclick: () => close(input != null ? null : false) }, cancel) : null,
           h('button', { class: 'btn primary', onclick: () => close(input != null ? inp.value : true) }, ok))));
       document.body.append(ov);
       inp?.focus();
-      inp?.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') close(inp.value); });
+      inp?.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter' && !multiline) close(inp.value); });
     });
+  }
+  // placa: mostra a mensagem e deixa escrever uma nova (fica salva no mundo, e no online todos veem)
+  async readSign(o) {
+    const g = this.game;
+    const text = o.label || 'Proibido nadar depois das bandeiras vermelhas.';
+    const edit = await this.dialog(text, { ok: '✏️ Escrever', cancel: 'Fechar', cls: 'signbox' });
+    if (!edit) return;
+    const v = await this.dialog('Mensagem da placa:', { input: o.label || '', multiline: true, max: 200, ok: 'Salvar', cls: 'signbox' });
+    if (v == null) return;
+    await g.doOps([{ type: 'updateObj', room: g.roomId, id: o.id, patch: { label: v.trim() } }]);
+    this.toast(v.trim() ? 'Mensagem escrita na placa.' : 'Placa apagada.');
   }
   confirm(msg) { return this.dialog(msg); }
   prompt(msg, def = '') { return this.dialog(msg, { input: def }); }
@@ -227,6 +240,7 @@ export class UI {
   bindGame() {
     const g = this.game;
     g.addEventListener('toast', e => this.toast(e.detail));
+    g.addEventListener('sign', e => this.readSign(e.detail));
     g.addEventListener('room', e => { this.setRoomName(e.detail); if (g.build.active) this.renderBuildbar(); });
     g.addEventListener('fade', e => $('#fade').classList.toggle('on', e.detail));
     g.addEventListener('players', () => this.updateBadge());
@@ -822,9 +836,16 @@ export class UI {
   settingField(it) {
     const v = settings[it.key];
     if (it.type === 'range') {
-      const val = h('span', { class: 'val' }, fmt(v, it));
-      return h('label', { class: 'field' }, h('span', {}, it.label + ' ', val),
-        h('input', { type: 'range', min: it.min, max: it.max, step: it.step, value: v, oninput: e => { setSetting(it.key, +e.target.value); val.textContent = fmt(+e.target.value, it); } }));
+      // número escrito (em vez de barra): digite o valor ou use − / +
+      const dec = String(it.step).includes('.') ? String(it.step).split('.')[1].length : 0;
+      const clamp = x => Math.min(it.max, Math.max(it.min, Math.round(x / it.step) * it.step));
+      const put = x => { x = +clamp(x).toFixed(dec); inp.value = x; setSetting(it.key, x); };
+      const inp = h('input', { type: 'number', inputmode: 'decimal', min: it.min, max: it.max, step: it.step, value: v, class: 'num',
+        onchange: e => { const x = parseFloat(String(e.target.value).replace(',', '.')); if (Number.isFinite(x)) put(x); else e.target.value = settings[it.key]; },
+        onkeydown: e => e.stopPropagation() });
+      const bump = d => h('button', { type: 'button', class: 'nbtn', 'aria-label': d < 0 ? 'Diminuir' : 'Aumentar', onclick: e => { e.preventDefault(); put((+settings[it.key] || 0) + d * it.step); } }, d < 0 ? '−' : '+');
+      return h('div', { class: 'field numfield' }, h('span', { class: 'nlabel' }, it.label),
+        h('span', { class: 'nrow' }, bump(-1), inp, bump(1), h('small', { class: 'muted' }, `${it.min}–${it.max}`)));
     }
     if (it.type === 'action') return h('button', { class: 'btn', style: 'margin:3px 4px 3px 0', onclick: () => this.game.runAction(it.action) }, it.label);
     if (it.type === 'bool') return h('label', { class: 'field inline' }, it.label, h('input', { type: 'checkbox', checked: !!v, onchange: e => setSetting(it.key, e.target.checked) }));
@@ -850,7 +871,6 @@ export class UI {
     );
     const sTabs = h('div', { class: 'mtabs' }, SETTINGS_DEF.map((grp, i) => h('button', { class: 'btn', onclick: () => this.openSettings(i) }, grp.group)));
     this.openModal('Menu', h('div', {}, grid, h('h3', {}, 'Configurações'), sTabs, h('h3', {}, 'Jogo salvo'),
-      h('p', { class: 'muted' }, online ? 'No multijogador o mundo é salvo automaticamente no servidor (pasta saves/).' : `Salvamento local no navegador. Salvamento automático: ${settings.autosave ? 'a cada ' + settings.autosave + 's' : 'desligado'}.`),
       h('p', { class: 'muted' }, online ? 'No multijogador o mundo é salvo automaticamente no servidor (pasta saves/).' : `Salvamento local no navegador. Salvamento automático: ${settings.autosave ? 'a cada ' + settings.autosave + 's' : 'desligado'}.`),
       h('label', { class: 'field' }, 'Nome do mundo', h('input', { value: g.world.name, onchange: e => { g.world.name = e.target.value || 'Mundo'; g.dirty = true; } })),
     ), [

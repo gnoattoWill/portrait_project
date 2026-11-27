@@ -52,6 +52,7 @@ export class InkLayer {
       for (let k = 1; k <= n; k++) Q.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
     }
     P = Q;
+    if (!jitter && !dash) return this.strip(P, width, color, alpha, y + 0.002, closed);
     const segs = [];
     for (let i = 0; i < P.length - 1; i++) {
       if (dash) {
@@ -66,11 +67,32 @@ export class InkLayer {
     segs.forEach(([a, b], i) => {
       const w = jitter ? width * (0.8 + this.rnd(seed + i * 9.3) * 0.4) : width;
       // estende um pouco cada segmento para cantos "vazados" e angulosos
-      const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, e = w * 0.6;
+      // traço "desenhado" (com tremor): pontas estendidas e afinadas. Traço limpo (sem tremor):
+      // largura constante e sem sobreposição — senão as emendas translúcidas viram pontilhado
+      const clean = !jitter;
+      const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, e = clean ? 0 : w * 0.6;
       const a2 = [a[0] - dx / l * e, a[1] - dz / l * e], b2 = [b[0] + dx / l * e, b[1] + dz / l * e];
-      if (outline && color !== INK) this.quad(a2, b2, w * 1.9, w * 1.6, INK, alpha, y);
-      this.quad(a2, b2, w, w * 0.75, color, alpha, y + 0.002);
+      if (outline && color !== INK) this.quad(a2, b2, w * 1.9, clean ? w * 1.9 : w * 1.6, INK, alpha, y);
+      this.quad(a2, b2, w, clean ? w : w * 0.75, color, alpha, y + 0.002);
     });
+  }
+
+  // faixa contínua com emendas em meia-esquadria: linha limpa, sem falhas nem pontos escuros
+  strip(P, w, color, alpha, y, closed) {
+    if (closed && P.length > 2) P = P.slice(0, -1); // o último repete o primeiro
+    const n = P.length, k0 = this.pos.length / 3;
+    this.c.set(color);
+    for (let i = 0; i < n; i++) {
+      const prev = P[closed ? (i - 1 + n) % n : Math.max(0, i - 1)], next = P[closed ? (i + 1) % n : Math.min(n - 1, i + 1)];
+      let tx = next[0] - prev[0], tz = next[1] - prev[1]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+      // normal da meia-esquadria, limitada para cantos muito agudos
+      let nx = -tz, nz = tx, m = w;
+      if (i > 0 || closed) { const ax = P[i][0] - prev[0], az = P[i][1] - prev[1], al = Math.hypot(ax, az) || 1; const dot = (-az / al) * nx + (ax / al) * nz; m = w / Math.max(0.35, dot); }
+      this.pos.push(P[i][0] + nx * m, y, P[i][1] + nz * m, P[i][0] - nx * m, y, P[i][1] - nz * m);
+      for (let j = 0; j < 2; j++) this.col.push(this.c.r, this.c.g, this.c.b, alpha);
+    }
+    const segs = closed ? n : n - 1;
+    for (let i = 0; i < segs; i++) { const a = k0 + i * 2, b = k0 + ((i + 1) % n) * 2; this.idx.push(a, a + 1, b + 1, a, b + 1, b); }
   }
 
   poly(cx, cz, r, sides, opts = {}) {

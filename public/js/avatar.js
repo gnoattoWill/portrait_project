@@ -18,6 +18,7 @@ function avatarTextures(look) {
       svgCanvas(lookSvg(look, f, true, 'body'), 128, 192).then(c => { set.back[f] = canvasTexture(c); }),
     ]),
     svgCanvas(lookSvg(look, 0, false, 'face'), 128, 192).then(c => { set.face = canvasTexture(c); }),
+    svgCanvas(lookSvg(look, 0, false, 'pain'), 128, 192).then(c => { set.pain = canvasTexture(c); }),
     svgCanvas(handSvg(look), 32, 32).then(c => { set.hand = canvasTexture(c); }),
   ]);
   texCache.set(key, set);
@@ -60,7 +61,10 @@ export class Avatar {
     this.slash.frustumCulled = false; this.slash.visible = false; this.slash.renderOrder = 6;
     // arma na mão: aponta sempre para onde o personagem olha
     this.weaponMat = curved(new THREE.MeshBasicMaterial({ alphaTest: 0.5, side: THREE.DoubleSide }));
-    this.weapon = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.7).translate(0, 0.27, 0), this.weaponMat);
+    // espadas são seguradas pelo cabo (ponta de baixo); o arco, pelo meio
+    this.wGeoHilt = new THREE.PlaneGeometry(0.24, 0.7).translate(0, 0.27, 0);
+    this.wGeoMid = new THREE.PlaneGeometry(0.24, 0.7);
+    this.weapon = new THREE.Mesh(this.wGeoHilt, this.weaponMat);
     this.weapon.frustumCulled = false; this.weapon.visible = false;
     this.swingArc = Math.PI * 100 / 180; this.swingDur = 0.26; this.swingBase = 0; this.swingProgress = 0;
     // rosto (filho do sprite) e mãos: camadas que acompanham a arma
@@ -171,6 +175,14 @@ export class Avatar {
   }
 
   flash() { this.flashT = 0.18; }
+
+  // reação a dano: pisca de dor (olhos > <) e dá uma recuada para longe do golpe
+  hurt(fromX, fromZ) {
+    this.flash();
+    if (!settings.hurtReact) return;
+    const dx = this.x - fromX, dz = this.z - fromZ, d = Math.hypot(dx, dz) || 1;
+    this.hurtT = this.hurtDur = 0.38; this.hurtDx = dx / d; this.hurtDz = dz / d;
+  }
 
   // morte: cai de lado no lugar (e levanta ao renascer)
   fall(on) { this.fallen = on; this.fallT = 0; if (!on) { this.sprite.rotation.z = 0; } }
@@ -296,10 +308,13 @@ export class Avatar {
     }
     const wdx = Math.sin(this.wAng), wdz = Math.cos(this.wAng);
     if (this.weaponKey && !this.fallen) {
+      const g = this.weaponRanged ? this.wGeoMid : this.wGeoHilt;
+      if (this.weapon.geometry !== g) this.weapon.geometry = g;
       this.weapon.position.set(wdx * reach, HAND_Y + bob, wdz * reach);
       // "para cima" do sprite gira até (wdx, -wdz) na tela (afastar-se = subir).
       // Tamanho sempre igual; a mão fica alta o bastante para a lâmina não entrar no chão.
-      this.weapon.rotation.set(0, camYaw, Math.atan2(-wdx, -wdz * 0.5));
+      // O arco fica de lado (corda virada para o personagem, curva para onde mira).
+      this.weapon.rotation.set(0, camYaw, Math.atan2(-wdx, -wdz * 0.5) + (this.weaponRanged ? Math.PI / 2 : 0));
       this.weapon.scale.set(1, 1, 1);
     }
     if (this.kind === 'person' && this.tex?.face) {
@@ -339,6 +354,19 @@ export class Avatar {
     const sq = this.kind === 'creature' && moving ? 1 + Math.sin(this.walkT * Math.PI * 2) * 0.1 : 1 + bob * 0.6;
     this.sprite.scale.set(sx * this.w * (this.kind === 'creature' ? 2 - sq : 1), this.h * sq, 1);
     this.sprite.rotation.z = rz;
+    // recuo de dor: o corpo é empurrado para trás e volta (com um tranco), inclinando
+    if (this.hurtT > 0) {
+      this.hurtT -= dt;
+      const t = 1 - Math.max(0, this.hurtT) / this.hurtDur, k = Math.sin(Math.min(1, t * 1.4) * Math.PI) * (1 - t * 0.4);
+      const back = 0.22 * k * settings.hurtRecoil / 100;
+      this.sprite.position.x = this.hurtDx * back; this.sprite.position.z = this.hurtDz * back;
+      const scr = this.hurtDx * Math.cos(camYaw) - this.hurtDz * Math.sin(camYaw);
+      this.sprite.rotation.z += -Math.sign(scr || 1) * 0.35 * k * settings.hurtRecoil / 100;
+      this.sprite.scale.y *= 1 - 0.08 * k;
+    } else if (this.sprite.position.x || this.sprite.position.z) { this.sprite.position.x = this.sprite.position.z = 0; }
+    const pain = this.hurtT > 0 && this.tex?.pain;
+    const fm = pain ? this.tex.pain : this.tex?.face;
+    if (fm && this.faceMat.map !== fm) { this.faceMat.map = fm; this.faceMat.needsUpdate = true; }
     if (this.flashT > 0) { this.flashT -= dt; this.mat.color.setRGB(1, 0.35, 0.35); }
     else if (this.windup > 0) { const k = 0.5 + 0.5 * Math.sin(performance.now() / 50); this.mat.color.setRGB(1, 0.75 + 0.25 * k, 0.45 + 0.3 * k); this.sprite.scale.y *= 1 + 0.06 * k; }
     else if (!this.corpse) this.mat.color.setRGB(1, 1, 1);

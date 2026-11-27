@@ -11,6 +11,7 @@ import { NpcManager, Pickups, Projectiles } from './npc.js';
 import { InkLayer } from './ink.js';
 import { pushDefaults } from './defaults-sync.js';
 import { Inventory, ITEMS, weaponSvg } from './items.js';
+import { sound } from './audio.js';
 import { loadLook, saveLook, normalizeLook } from './character.js';
 import { applyOp, createDefaultWorld, normalizeWorld, makeId, canPlace, portalPoint, footprint, portalRoomOps, clone, objCenter } from '/shared/world.js';
 
@@ -125,7 +126,7 @@ export class Game extends EventTarget {
   async enterRoom(roomId, x, z, instant = false) {
     if (!this.world.rooms[roomId]) { this.toast('Esse cômodo não existe mais.'); return; }
     this.emit('fade', true);
-    if (!instant) await sleep(180);
+    if (!instant) { sound.play('door'); await sleep(180); }
     this.roomId = roomId;
     await this.view.setRoom(roomId);
     const r = this.view.room;
@@ -141,6 +142,7 @@ export class Game extends EventTarget {
     this.updateRemoteVisibility();
     this.emit('room', r);
     this.emit('fade', false);
+    sound.setMood(r.kind === 'cave' ? 'cave' : r.kind === 'indoor' ? 'indoor' : 'beach', false);
     this.sendState(true);
   }
 
@@ -473,6 +475,7 @@ export class Game extends EventTarget {
     const simDt = this.hitStop > 0 ? (this.hitStop -= dt, dt * 0.05) : dt;
     if (this.input.enabled) { this.npcs.update(simDt); this.projectiles.update(simDt); }
     this.updateBossBar();
+    this.updateSound(dt);
     this.pickups.update(dt);
 
     // remotos com interpolação
@@ -771,7 +774,7 @@ export class Game extends EventTarget {
       case 'tree': return give('wood', 0.25, 'O coqueiro balançou.');
       case 'rock': return give('shell', 0.3, 'Só areia embaixo da pedra.');
       case 'bush': return this.toast('Só folhas.');
-      case 'sign': return this.toast(o.label || 'A placa diz: "Proibido nadar depois das bandeiras vermelhas."');
+      case 'sign': sound.play('sign'); return this.emit('sign', o);
       case 'bed': this.heal(settings.playerMaxHp); this.stamina = settings.staminaMax; this.emit('stamina'); return this.toast('Você descansou. Vida e stamina cheias.');
       case 'lamp': case 'chair': this.stamina = settings.staminaMax; this.emit('stamina'); return this.toast('Você descansou na sombra. Stamina cheia.');
       case 'table': return this.toast('Uma mesa simples de madeira.');
@@ -786,28 +789,32 @@ export class Game extends EventTarget {
     const ink = this.ink, p = this.player;
     ink.begin(0); // sem "fervura": traço estável
     const PINK = '#f08a3a', BLOOD = '#d8453a', BONE = '#ffffff', VIOLET = '#3f8fa0';
-    // linhas leves: traço fino, tracejado, translúcido, sem contorno nem tremor
+    // linhas leves: traço fino e contínuo, translúcido, sem contorno nem tremor
     const T = { width: 0.022, outline: false, jitter: 0 };
     if (settings.showInteractLines && this.tapNow?.kind === 'lock' && this.lockCand) {
       const c = this.lockCand;
-      ink.line([[p.x, p.z], [c.av.x, c.av.z]], { ...T, color: BLOOD, alpha: 0.45, dash: 0.22 });
+      ink.line([[p.x, p.z], [c.av.x, c.av.z]], { ...T, color: BLOOD, alpha: 0.45 });
       ink.poly(c.av.x, c.av.z, 0.42, 20, { ...T, color: BLOOD, alpha: 0.6 });
     }
     if (settings.showInteractLines && this.focus && !this.talk && this.tapNow === this.focus) {
       const f = this.focus;
-      ink.line([[p.x, p.z], [f.x, f.z]], { ...T, color: PINK, alpha: 0.5, dash: 0.22 });
+      ink.line([[p.x, p.z], [f.x, f.z]], { ...T, color: PINK, alpha: 0.5 });
       ink.poly(f.x, f.z, 0.34, 20, { ...T, color: PINK, alpha: 0.7 });
     }
     const t = this.lockTarget();
-    void t; // mira travada: só a seta acima do alvo (HTML), sem linhas no chão
+    // mira travada: linha até o alvo + círculo em volta dele (além da seta acima)
+    if (t && settings.lockLine) {
+      ink.line([[p.x, p.z], [t.av.x, t.av.z]], { ...T, width: 0.028, color: BLOOD, alpha: 0.55 });
+      ink.poly(t.av.x, t.av.z, 0.5, 24, { ...T, width: 0.03, color: BLOOD, alpha: 0.75 });
+    }
     // aviso dos ataques inimigos (linha da investida, alcance do golpe, área do chefe)
     if (settings.aiTelegraph) for (const s of this.npcs.list.values()) {
       const tl = s.tele;
       if (!tl || s.deadUntil) continue;
       const a = 0.35 + 0.5 * tl.prog, dx = Math.sin(tl.dir), dz = Math.cos(tl.dir);
       if (tl.slam) ink.poly(tl.x, tl.z, tl.reach * Math.min(1, 0.3 + tl.prog), 28, { ...T, width: 0.05, color: BLOOD, alpha: a });
-      else if (tl.type === 'charger') ink.line([[tl.x, tl.z], [tl.x + dx * 4.2, tl.z + dz * 4.2]], { ...T, width: 0.06, color: BLOOD, alpha: a, dash: 0.3 });
-      else if (tl.type === 'ranged' || tl.type === 'boss') ink.line([[tl.x, tl.z], [tl.x + dx * 3, tl.z + dz * 3]], { ...T, width: 0.03, color: BLOOD, alpha: a * 0.8, dash: 0.18 });
+      else if (tl.type === 'charger') ink.line([[tl.x, tl.z], [tl.x + dx * 4.2, tl.z + dz * 4.2]], { ...T, width: 0.06, color: BLOOD, alpha: a });
+      else if (tl.type === 'ranged' || tl.type === 'boss') ink.line([[tl.x, tl.z], [tl.x + dx * 3, tl.z + dz * 3]], { ...T, width: 0.03, color: BLOOD, alpha: a * 0.8 });
       else ink.sector(tl.x, tl.z, tl.dir, 1.2, tl.reach + 0.3, { ...T, width: 0.04, color: BLOOD, alpha: a });
     }
     if (settings.showAttackArc && p.attackT > 0) ink.sector(p.x, p.z, p.rot, settings.attackArc * Math.PI / 180, settings.attackRange + 0.3, { width: 0.025, outline: false, jitter: 0, color: BONE, alpha: 0.6 });
@@ -846,22 +853,49 @@ export class Game extends EventTarget {
   }
 
   // ---------------- textos flutuantes (dano / errou) ----------------
+  // números flutuantes: o dano sobe numa parábola (sobe e cai para o lado);
+  // "errou" faz uma parábola para baixo; o resto (cura, alertas) só sobe
   floatText(x, z, text, cls, h = 1.4) {
     const el = document.createElement('div');
     el.className = 'floater ' + (cls || '');
     el.textContent = text;
     this.labels.appendChild(el);
-    this.floaters.push({ el, x: x + (Math.random() - 0.5) * 0.3, z, y: h + 0.2, t: 0 });
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const arc = settings.floatArc ? (cls === 'dmg' ? 'up' : cls === 'miss' ? 'down' : null) : null;
+    const f = { el, x: x + (Math.random() - 0.5) * 0.3, z, y: h + 0.2, t: 0, arc, ox: 0, oy: 0, life: arc ? 0.85 : 0.9,
+      vx: side * (50 + Math.random() * 50), vy: arc === 'up' ? -330 : arc === 'down' ? 30 : 0, gy: arc === 'up' ? 820 : 520 };
+    this.floaters.push(f);
+    if (this.floaters.length > 40) { const o = this.floaters.shift(); o.el.remove(); }
+  }
+
+  // estrela de quadrinho no ponto do golpe ("POW!", "TUM!"...)
+  comicHit(x, z, h, big) {
+    if (!settings.hitComic) return;
+    const words = big ? ['KO!', 'BOOM!', 'KAPOW!'] : ['POW!', 'TUM!', 'PAF!', 'BAM!', 'TOC!'];
+    const el = document.createElement('div');
+    el.className = 'comic' + (big ? ' big' : '');
+    el.innerHTML = `<svg viewBox="-50 -50 100 100"><path d="${COMIC_STAR}" /></svg><b>${words[Math.floor(Math.random() * words.length)]}</b>`;
+    this.labels.appendChild(el);
+    this.floaters.push({ el, comic: true, x: x + (Math.random() - 0.5) * 0.25, z, y: h * 0.6, t: 0, life: 0.55, rot: (Math.random() - 0.5) * 30 });
   }
 
   updateFloaters(dt) {
     for (let i = this.floaters.length - 1; i >= 0; i--) {
       const f = this.floaters[i];
-      f.t += dt; f.y += dt * 0.9;
+      f.t += dt;
+      if (f.t > f.life) { f.el.remove(); this.floaters.splice(i, 1); continue; }
+      const k = f.t / f.life;
+      if (f.comic) {
+        const s = this.screenOf(f.x, f.y, f.z);
+        const sc = k < 0.25 ? 0.4 + k / 0.25 * 0.9 : 1.3 - (k - 0.25) * 0.4;
+        f.el.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) translate(-50%, -50%) rotate(${f.rot}deg) scale(${sc.toFixed(3)})`;
+        f.el.style.opacity = k > 0.8 ? String((1 - k) / 0.2) : '1';
+        continue;
+      }
+      if (f.arc) { f.vy += f.gy * dt; f.ox += f.vx * dt; f.oy += f.vy * dt; } else f.y += dt * 0.9;
       const s = this.screenOf(f.x, f.y, f.z);
-      f.el.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -50%) scale(${1 + Math.max(0, 0.3 - f.t)})`;
-      f.el.style.opacity = String(Math.max(0, 1 - f.t / 0.9));
-      if (f.t > 0.9) { f.el.remove(); this.floaters.splice(i, 1); }
+      f.el.style.transform = `translate(${(s.x + f.ox).toFixed(1)}px, ${(s.y + f.oy).toFixed(1)}px) translate(-50%, -50%) scale(${(1 + Math.max(0, 0.3 - f.t)).toFixed(3)})`;
+      f.el.style.opacity = String(Math.max(0, Math.min(1, (1 - k) / 0.35)));
     }
   }
 
@@ -971,6 +1005,7 @@ export class Game extends EventTarget {
     this.stamina = Math.max(0, this.stamina - settings.staminaCost * 0.6);
     this.staminaWait = settings.staminaDelay;
     this.atkCd = Math.max(settings.attackCooldown, 0.45);
+    sound.play('bow');
     this.projectiles.fire({ x: p.x, z: p.z, dir: rot, speed: 13, dmg: settings.attackDamage + (w.damage || 0), owner: 'player', kind: 'arrow', chance });
     this.emit('stamina'); this.emit('inventory'); this.dirty = true;
   }
@@ -1013,6 +1048,7 @@ export class Game extends EventTarget {
     else if (style === 'spin') { arc = Math.PI * 2; range += 0.2; }
     else if (style === 'slam') { arc = Math.PI * 140 / 180; }
     p.attack(rot, arc, style);
+    sound.play(style === 'punch' ? 'punch' : 'swing');
     if (style === 'spin' || style === 'slam') this.atkCd = settings.attackCooldown * 1.6;
     // avanço curto na direção do golpe
     this.ctrl.vx += Math.sin(rot) * settings.lunge;
@@ -1048,12 +1084,26 @@ export class Game extends EventTarget {
     if (settings.godMode) { this.floatText(this.player.x, this.player.z, 'invencível', 'miss', 1.4); this.invulnT = 0.3; return; }
     this.hp = Math.max(0, this.hp - dmg);
     this.invulnT = settings.invulnTime;
-    this.player.flash();
+    this.player.hurt(fx, fz); sound.play('hurt');
     if (settings.shakeOnHurt) this.hitFeedback(1.6, false);
     const dx = this.player.x - fx, dz = this.player.z - fz, d = Math.hypot(dx, dz) || 1;
     this.ctrl.vx = dx / d * settings.knockback; this.ctrl.vz = dz / d * settings.knockback;
     this.emit('hp'); this.dirty = true;
     if (this.hp <= 0) this.die();
+  }
+
+  // trilha conforme o lugar e se há inimigo em combate; passos no ritmo da caminhada
+  updateSound(dt) {
+    this._sndT = (this._sndT || 0) - dt;
+    if (this._sndT <= 0) {
+      this._sndT = 0.5;
+      let fight = false;
+      if (!this.dead) for (const s of this.npcs.list.values()) if (s.def.hostile && !s.deadUntil && s.combatT > 0) { fight = true; break; }
+      const k = this.room?.kind;
+      sound.setMood(k === 'cave' ? 'cave' : k === 'indoor' ? 'indoor' : 'beach', fight);
+    }
+    const sp = Math.hypot(this.ctrl.vx, this.ctrl.vz);
+    if (sp > 0.8 && !this.dead) { this._stepT = (this._stepT || 0) - dt * sp; if (this._stepT <= 0) { this._stepT = 1.5; sound.play('step', Math.min(1, sp / 4)); } }
   }
 
   // resposta de impacto: tremor de tela + hit-stop (configurável)
@@ -1074,6 +1124,7 @@ export class Game extends EventTarget {
     this.setLock(null);
     this.ctrl.vx = this.ctrl.vz = 0;
     this.player.fall(true); // cai no lugar onde estava
+    sound.play('death');
     await sleep(500);
     this.emit('death', true);
     await sleep(settings.deathDelay * 1000);
@@ -1089,16 +1140,17 @@ export class Game extends EventTarget {
   useItem(id) {
     const it = ITEMS[id];
     if (!it || !this.inv.count(id)) return;
-    if (settings.useAnim && (it.kind !== 'food' || this.hp < settings.playerMaxHp)) this.player.playUse(it.kind, it.svg);
+    // só comida tem animação acima da cabeça; equipar armas/chapéus não mostra nada girando (confundia)
+    if (settings.useAnim && it.kind === 'food' && this.hp < settings.playerMaxHp) this.player.playUse(it.kind, it.svg);
     if (it.kind === 'food') {
       if (this.hp >= settings.playerMaxHp) return this.toast('Sua vida já está cheia.');
-      this.inv.remove(id); this.heal(it.heal);
+      this.inv.remove(id); this.heal(it.heal); sound.play('eat'); sound.play('heal');
       this.floatText(this.player.x, this.player.z, `+${it.heal} ♥`, 'heal', 1.5);
     } else if (it.kind === 'weapon') {
-      this.inv.weapon = this.inv.weapon === id ? null : id;
+      this.inv.weapon = this.inv.weapon === id ? null : id; sound.play('equip');
       this.toast(this.inv.weapon ? `Equipou ${it.name}` : `Guardou ${it.name}`);
     } else if (it.kind === 'hat') {
-      this.inv.hat = this.inv.hat === id ? null : id;
+      this.inv.hat = this.inv.hat === id ? null : id; sound.play('equip');
       this.setLook(this.look);
     } else this.toast(it.desc);
     this.dirty = true;
@@ -1110,7 +1162,7 @@ export class Game extends EventTarget {
     if (!this.inv.remove(id)) return;
     if (this.inv.weapon === id && !this.inv.count(id)) this.inv.weapon = null;
     const p = this.player;
-    this.pickups.drop(id, p.x + Math.sin(p.rot) * 1.1, p.z + Math.cos(p.rot) * 1.1);
+    this.pickups.drop(id, p.x + Math.sin(p.rot) * 1.1, p.z + Math.cos(p.rot) * 1.1); sound.play('drop');
     this.pickups.items[this.pickups.items.length - 1].t = -1.5;
     if (ITEMS[id].kind === 'hat') this.setLook(this.look);
     this.dirty = true;
@@ -1159,5 +1211,8 @@ export class Game extends EventTarget {
 const OBJ_ACTIONS = { fruittree: 'Pegar coco', tree: 'Sacudir', bush: 'Olhar', rock: 'Virar pedra', sign: 'Ler', bed: 'Descansar', lamp: 'Sentar na sombra', chair: 'Sentar', table: 'Olhar', plant: 'Olhar', fence: 'Olhar' };
 
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+// estrela de 12 pontas (balão de impacto de quadrinho)
+const COMIC_STAR = Array.from({ length: 24 }, (_, i) => { const a = i / 24 * Math.PI * 2, r = i % 2 ? 26 + (i * 7 % 5) : 46 - (i * 5 % 7); return (i ? 'L' : 'M') + (Math.cos(a) * r).toFixed(1) + ' ' + (Math.sin(a) * r).toFixed(1); }).join('') + 'Z';
+
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 export { clone };
