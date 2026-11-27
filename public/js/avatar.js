@@ -1,56 +1,113 @@
 // Personagens (jogador local e remotos) + física de movimento 360°.
 import * as THREE from 'three';
 import { curved, bendPoint } from './curve.js';
-import { characterSvg, characterBackSvg, svgCanvas, canvasTexture } from './textures.js';
+import { svgCanvas, canvasTexture, drawEntry, entryAspect } from './textures.js';
+import { lookSvg, normalizeLook } from './character.js';
 import { shadowTexture } from './renderer.js';
 import { settings } from './settings.js';
 
 const texCache = new Map();
-function avatarTextures(color) {
-  if (texCache.has(color)) return texCache.get(color);
+function avatarTextures(look) {
+  const key = JSON.stringify(normalizeLook(look));
+  if (texCache.has(key)) return texCache.get(key);
   const set = { front: [], back: [], ready: null };
   set.ready = Promise.all([0, 1, 2].flatMap(f => [
-    svgCanvas(characterSvg(color, f), 128, 192).then(c => { set.front[f] = canvasTexture(c); }),
-    svgCanvas(characterBackSvg(color, f), 128, 192).then(c => { set.back[f] = canvasTexture(c); }),
+    svgCanvas(lookSvg(look, f, false), 128, 192).then(c => { set.front[f] = canvasTexture(c); }),
+    svgCanvas(lookSvg(look, f, true), 128, 192).then(c => { set.back[f] = canvasTexture(c); }),
   ]));
-  texCache.set(color, set);
+  texCache.set(key, set);
+  return set;
+}
+const spriteCache = new Map();
+function spriteTexture(entry, sheets) {
+  const key = entry.id + '|' + (entry.svg || '').length + '|' + JSON.stringify(entry.sheet || '');
+  if (spriteCache.has(key)) return spriteCache.get(key);
+  const a = entryAspect(entry);
+  const set = { tex: null, ready: drawEntry(entry, sheets, a >= 1 ? 192 : 192 * a, a >= 1 ? 192 / a : 192).then(c => { set.tex = canvasTexture(c, { pixel: !!entry.sheet }); }) };
+  spriteCache.set(key, set);
   return set;
 }
 
 const SPR_W = 0.95, SPR_H = 1.42;
-const sprGeo = new THREE.PlaneGeometry(SPR_W, SPR_H).translate(0, SPR_H / 2, 0);
+const unitGeo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
 const shadowGeo = new THREE.PlaneGeometry(0.75, 0.5).rotateX(-Math.PI / 2);
 
+let slashTex = null;
+function slashTexture() {
+  if (slashTex) return slashTex;
+  slashTex = { tex: null };
+  svgCanvas('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M8 70Q30 10 92 22Q46 30 20 78z" fill="#fff" opacity=".95"/><path d="M14 66Q36 22 80 24" stroke="#ffe680" stroke-width="5" fill="none" stroke-linecap="round"/></svg>', 128, 128).then(c => { slashTex.tex = canvasTexture(c); });
+  return slashTex;
+}
+
 export class Avatar {
-  constructor(scene, { name = '', color = '#f08a3a', labels } = {}) {
+  constructor(scene, { name = '', look = null, labels, sprite = null, sheets = null } = {}) {
     this.scene = scene;
     this.group = new THREE.Group();
     this.mat = curved(new THREE.MeshBasicMaterial({ transparent: false, alphaTest: 0.5, side: THREE.DoubleSide }));
-    this.sprite = new THREE.Mesh(sprGeo, this.mat);
+    this.sprite = new THREE.Mesh(unitGeo, this.mat);
     this.sprite.frustumCulled = false;
     this.shadow = new THREE.Mesh(shadowGeo, curved(new THREE.MeshBasicMaterial({ map: shadowTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
     this.shadow.position.y = 0.02; this.shadow.frustumCulled = false;
-    this.group.add(this.sprite, this.shadow);
+    this.slashMat = curved(new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0 }));
+    this.slash = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.3), this.slashMat);
+    this.slash.frustumCulled = false; this.slash.visible = false; this.slash.renderOrder = 6;
+    this.group.add(this.sprite, this.shadow, this.slash);
     scene.add(this.group);
     this.x = 0; this.y = 0; this.z = 0; this.rot = 0; this.speed = 0;
-    this.walkT = 0;
-    this.label = null;
+    this.walkT = 0; this.flashT = 0; this.attackT = 0; this.hp = null; this.maxHp = null;
+    this.w = SPR_W; this.h = SPR_H;
+    this.label = null; this.bubble = null; this.hpBar = null;
     if (labels) {
       this.label = document.createElement('div');
       this.label.className = 'nametag';
+      this.nameEl = document.createElement('span');
+      this.label.appendChild(this.nameEl);
       labels.appendChild(this.label);
+      this.bubble = document.createElement('div');
+      this.bubble.className = 'bubble'; this.bubble.hidden = true;
+      labels.appendChild(this.bubble);
     }
-    this.setProfile(name, color);
+    if (sprite) this.setSprite(name, sprite, sheets); else this.setProfile(name, look);
   }
 
-  setProfile(name, color) {
-    this.name = name; this.color = color;
-    this.tex = avatarTextures(color);
+  setProfile(name, look) {
+    this.name = name; this.look = normalizeLook(look); this.kind = 'person';
+    this.w = SPR_W; this.h = SPR_H;
+    this.tex = avatarTextures(this.look);
     this.tex.ready.then(() => this.applyTex(true));
-    if (this.label) this.label.textContent = name;
+    if (this.nameEl) this.nameEl.textContent = name;
   }
+
+  setSprite(name, entry, sheets) {
+    this.name = name; this.kind = 'creature';
+    this.w = entry.w || 1; this.h = entry.h || 1;
+    const st = spriteTexture(entry, sheets);
+    this.tex = null;
+    st.ready.then(() => { this.mat.map = st.tex; this.mat.needsUpdate = true; });
+    if (this.nameEl) this.nameEl.textContent = name;
+  }
+
+  setHp(hp, max) {
+    this.hp = hp; this.maxHp = max;
+    if (!this.label) return;
+    if (max == null) { this.hpBar?.remove(); this.hpBar = null; return; }
+    if (!this.hpBar) { this.hpBar = document.createElement('i'); this.hpBar.className = 'hpbar'; this.hpBar.appendChild(document.createElement('b')); this.label.appendChild(this.hpBar); }
+    this.hpBar.firstChild.style.width = Math.max(0, hp / max * 100) + '%';
+  }
+
+  say(text, ms = 3500) {
+    if (!this.bubble) return;
+    this.bubble.textContent = text; this.bubble.hidden = !text;
+    clearTimeout(this._sayT);
+    if (text) this._sayT = setTimeout(() => { this.bubble.hidden = true; }, ms);
+  }
+
+  flash() { this.flashT = 0.18; }
+  attack(dirRot) { this.attackT = 0.22; if (dirRot != null) this.rot = dirRot; }
 
   applyTex(force) {
+    if (!this.tex) return;
     const dirSet = this.facingBack ? this.tex.back : this.tex.front;
     const frame = this.speed > 0.2 ? (Math.floor(this.walkT * 2) % 2 ? 1 : 2) : 0;
     const t = dirSet[frame];
@@ -59,38 +116,56 @@ export class Avatar {
 
   update(dt, camYaw, heightAt) {
     this.y = heightAt ? heightAt(this.x, this.z) : 0;
-    const bob = this.speed > 0.2 ? Math.abs(Math.sin(this.walkT * Math.PI)) * 0.06 : 0;
+    const moving = this.speed > 0.2;
+    const bob = moving ? Math.abs(Math.sin(this.walkT * Math.PI)) * (this.kind === 'creature' ? 0.12 : 0.06) : 0;
     this.walkT += dt * (1.4 + this.speed * 0.9);
     this.group.position.set(this.x, this.y, this.z);
     this.sprite.position.y = bob;
     this.sprite.rotation.y = camYaw;
-    // direção do personagem em relação à câmera
     const dx = Math.sin(this.rot), dz = Math.cos(this.rot);
     const toCam = dx * Math.sin(camYaw) + dz * Math.cos(camYaw);
     const side = dx * Math.cos(camYaw) - dz * Math.sin(camYaw);
     this.facingBack = toCam < -0.25;
-    this.sprite.scale.x = side < -0.05 ? -1 : 1;
-    this.sprite.rotation.z = -side * Math.min(1, this.speed / 5) * 0.12;
-    const sq = 1 + bob * 0.6;
-    this.sprite.scale.y = sq;
+    let sx = side < -0.05 ? -1 : 1;
+    if (this.kind === 'creature') sx = side > 0.05 ? -1 : 1;
+    let rz = -side * Math.min(1, this.speed / 5) * 0.12;
+    if (this.attackT > 0) { this.attackT -= dt; rz += Math.sin((0.22 - this.attackT) / 0.22 * Math.PI) * 0.35 * (side < 0 ? 1 : -1); }
+    const sq = this.kind === 'creature' && moving ? 1 + Math.sin(this.walkT * Math.PI * 2) * 0.1 : 1 + bob * 0.6;
+    this.sprite.scale.set(sx * this.w * (this.kind === 'creature' ? 2 - sq : 1), this.h * sq, 1);
+    this.sprite.rotation.z = rz;
+    if (this.flashT > 0) { this.flashT -= dt; this.mat.color.setRGB(1, 0.35, 0.35); } else this.mat.color.setRGB(1, 1, 1);
+    // efeito do golpe
+    if (this.attackT > 0) {
+      const st = slashTexture();
+      if (st.tex && this.slashMat.map !== st.tex) { this.slashMat.map = st.tex; this.slashMat.needsUpdate = true; }
+      this.slash.visible = true;
+      this.slash.position.set(dx * 0.7, 0.7, dz * 0.7);
+      this.slash.rotation.set(0, camYaw, 0);
+      this.slash.scale.x = side < 0 ? -1 : 1;
+      this.slashMat.opacity = Math.min(1, this.attackT / 0.1);
+    } else this.slash.visible = false;
     this.shadow.visible = settings.shadows;
+    this.shadow.scale.setScalar(Math.max(0.6, this.w / SPR_W));
     this.applyTex(false);
   }
 
   updateLabel(camera, w, h) {
     if (!this.label) return;
-    const p = bendPoint(new THREE.Vector3(this.x, this.y + SPR_H + 0.25, this.z));
+    const p = bendPoint(new THREE.Vector3(this.x, this.y + this.h + 0.25, this.z));
     p.project(camera);
     const vis = this.group.visible && p.z < 1 && p.z > -1;
-    this.label.style.display = vis ? '' : 'none';
-    if (vis) this.label.style.transform = `translate(-50%,-100%) translate(${(p.x * 0.5 + 0.5) * w}px, ${(-p.y * 0.5 + 0.5) * h}px)`;
+    this.label.style.display = vis && (this.name || this.hpBar) ? '' : 'none';
+    const tr = `translate(${(p.x * 0.5 + 0.5) * w}px, ${(-p.y * 0.5 + 0.5) * h}px)`;
+    if (vis) this.label.style.transform = `${tr} translate(-50%,-100%)`;
+    if (this.bubble && !this.bubble.hidden) this.bubble.style.transform = `${tr} translate(-50%, calc(-100% - 26px))`;
+    if (this.bubble && !vis) this.bubble.hidden = true;
   }
 
-  setVisible(v) { this.group.visible = v; if (this.label) this.label.style.display = v ? '' : 'none'; }
+  setVisible(v) { this.group.visible = v; if (this.label) this.label.style.display = v ? '' : 'none'; if (!v && this.bubble) this.bubble.hidden = true; }
 
   dispose() {
     this.scene.remove(this.group);
-    this.label?.remove();
+    this.label?.remove(); this.bubble?.remove();
   }
 }
 
@@ -133,7 +208,7 @@ export class PlayerController {
   }
 }
 
-function resolve(av, r, view) {
+export function resolve(av, r, view) {
   for (let it = 0; it < 3; it++) {
     let moved = false;
     const x0 = Math.floor(av.x - r), x1 = Math.floor(av.x + r);

@@ -34,6 +34,7 @@ export class WorldView {
     this.groundMesh = null; this.wallGroup = null; this.ocean = null; this.grid = null;
     this.atlas = null; this.atlasKey = '';
     this.occ = new Map();
+    this.shaking = new Set();
     this.version = 0;
 
     const sm = curved(new THREE.MeshBasicMaterial({ map: shadowTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
@@ -325,8 +326,22 @@ export class WorldView {
   updateObj(o) { this.removeObj(o.id); this.addObj(o); }
 
   // atualiza a orientação dos billboards para encarar a câmera
-  update(camYaw) {
+  update(camYaw, dt = 0.016) {
     for (const b of this.billboards) b.rotation.y = camYaw;
+    for (const id of this.shaking) {
+      const g = this.objMeshes.get(id);
+      if (!g) { this.shaking.delete(id); continue; }
+      g.userData.shake -= dt;
+      const s = g.userData.sprite;
+      if (s) s.position.x = g.userData.shake > 0 ? Math.sin(g.userData.shake * 60) * 0.06 : 0;
+      if (g.userData.shake <= 0) this.shaking.delete(id);
+    }
+  }
+
+  shake(id) {
+    const g = this.objMeshes.get(id);
+    if (!g) return;
+    g.userData.shake = 0.3; this.shaking.add(id);
   }
 
   // ---------- consultas de colisão ----------

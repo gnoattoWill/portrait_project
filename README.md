@@ -14,6 +14,11 @@ npm start -- --port 9000 --world minhailha
 O terminal mostra o endereço LAN (ex.: `http://192.168.0.10:8080`). Outros
 dispositivos na mesma rede abrem esse endereço e clicam em **Entrar** (Multijogador LAN).
 
+### Versão em arquivo único
+
+`npm run build` gera `dist/mundo-cilindrico.html`, com Three.js e todo o jogo embutidos.
+Abre direto no navegador, sem servidor (sem multijogador LAN).
+
 ## Controles
 
 | Ação | Teclado / mouse | Toque |
@@ -23,6 +28,9 @@ dispositivos na mesma rede abrem esse endereço e clicam em **Entrar** (Multijog
 | Entrar em porta | andar na direção dela, E ou Espaço | botão A |
 | Girar câmera | Q / E, botão direito + arrastar | ⟲ ⟳ |
 | Zoom | roda do mouse | — |
+| Atacar | clique na tela, F, Espaço | tocar na tela, botão A |
+| Conversar com NPC | E / Enter perto dele, ou clicar nele | botão A / tocar no NPC |
+| Itens | I | 🎒 |
 | Modo construção | B | 🔨 |
 | Chat | Enter | — |
 
@@ -39,7 +47,13 @@ dispositivos na mesma rede abrem esse endereço e clicam em **Entrar** (Multijog
 - **Salvamento**: slots no navegador com salvamento automático e exportar/importar `.json`.
   No multijogador o servidor salva em `saves/<mundo>.json`.
 - **Multijogador LAN**: servidor WebSocket próprio, sem dependências (`server.js`).
-- **Configurações** (⚙️): velocidades, aceleração, giro, colisão, curvatura, neblina, câmera,
+- **Personagem** (👤): pele, cabelo, olhos, boca, roupa, calça, chapéu e acessório, tudo em SVG.
+- **NPCs** (🧑): moradores e criaturas que ficam parados, passeiam ou seguem o jogador, com diálogo.
+  Editor por cômodo: aparência, movimento, velocidade, hostil/atacável, vida, dano, visão, item que solta e tempo para renascer.
+- **Combate**: tocar/clicar ataca na direção do toque; inimigos têm barra de vida, recebem empurrão e soltam itens.
+  Bater em árvores e pedras também solta itens. Ao zerar a vida você volta ao início.
+- **Itens** (🎒): comida cura, armas aumentam o dano, chapéus mudam a aparência; dá para largar no chão.
+- **Configurações** (⚙️): combate (vida máxima, dano, alcance, intervalo, empurrão, invencibilidade), velocidades, aceleração, giro, colisão, curvatura, neblina, câmera,
   joystick (tamanho, zona morta, flutuante, lado), gráficos, salvamento automático e taxa de rede.
 
 ## Estrutura

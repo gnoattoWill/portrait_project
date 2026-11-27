@@ -144,18 +144,18 @@ server.on('upgrade', (req, sock) => {
   sock.setNoDelay(true);
   const ws = new Socket(sock);
   const id = makeId('p');
-  const client = { ws, name: 'Jogador', color: '#f0a040', st: null };
+  const client = { ws, name: 'Jogador', look: {}, st: null };
 
   ws.onmessage = raw => {
     const m = JSON.parse(raw);
     switch (m.type) {
       case 'hello': {
         client.name = String(m.name || 'Jogador').slice(0, 20);
-        client.color = /^#[0-9a-f]{6}$/i.test(m.color) ? m.color : '#f0a040';
+        client.look = cleanLook(m.look);
         clients.set(id, client);
-        const players = [...clients].filter(([pid]) => pid !== id).map(([pid, c]) => ({ id: pid, name: c.name, color: c.color, st: c.st }));
+        const players = [...clients].filter(([pid]) => pid !== id).map(([pid, c]) => ({ id: pid, name: c.name, look: c.look, st: c.st }));
         ws.send({ type: 'welcome', id, world, players, worldName: WORLD_NAME });
-        broadcast({ type: 'join', id, name: client.name, color: client.color }, id);
+        broadcast({ type: 'join', id, name: client.name, look: client.look }, id);
         console.log(`+ ${client.name} entrou (${clients.size} online)`);
         break;
       }
@@ -165,8 +165,8 @@ server.on('upgrade', (req, sock) => {
         break;
       case 'profile':
         client.name = String(m.name || client.name).slice(0, 20);
-        if (/^#[0-9a-f]{6}$/i.test(m.color)) client.color = m.color;
-        broadcast({ type: 'profile', id, name: client.name, color: client.color }, id);
+        client.look = cleanLook(m.look);
+        broadcast({ type: 'profile', id, name: client.name, look: client.look }, id);
         break;
       case 'op': {
         const ops = Array.isArray(m.ops) ? m.ops : [m.op];
@@ -188,6 +188,12 @@ server.on('upgrade', (req, sock) => {
     if (clients.delete(id)) { broadcast({ type: 'leave', id }); console.log(`- ${client.name} saiu (${clients.size} online)`); }
   };
 });
+
+function cleanLook(l) {
+  const out = {};
+  if (l && typeof l === 'object') for (const [k, v] of Object.entries(l).slice(0, 20)) if (typeof v === 'string') out[String(k).slice(0, 20)] = v.slice(0, 20);
+  return out;
+}
 
 function lanAddresses() {
   return Object.values(os.networkInterfaces()).flat().filter(i => i && i.family === 'IPv4' && !i.internal).map(i => i.address);

@@ -17,13 +17,11 @@ export function saveGame(slot, data) {
 }
 
 export function loadGame(slot) {
-  const s = localStorage.getItem(PREFIX + slot);
-  return s ? JSON.parse(s) : null;
+  try { const s = localStorage.getItem(PREFIX + slot); return s ? JSON.parse(s) : null; } catch { return null; }
 }
 
 export function deleteSave(slot) {
-  localStorage.removeItem(PREFIX + slot);
-  writeIndex(listSaves().filter(s => s.slot !== slot));
+  try { localStorage.removeItem(PREFIX + slot); writeIndex(listSaves().filter(s => s.slot !== slot)); } catch {}
 }
 
 export function renameSave(slot, name) {

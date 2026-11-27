@@ -4,7 +4,6 @@
 export const SETTINGS_DEF = [
   { group: 'Jogador', items: [
     { key: 'playerName', label: 'Nome', type: 'text', def: 'Aldeão' },
-    { key: 'playerColor', label: 'Cor', type: 'color', def: '#f08a3a' },
   ] },
   { group: 'Movimento', items: [
     { key: 'walkSpeed', label: 'Velocidade andando', type: 'range', min: 0.5, max: 10, step: 0.1, def: 3.2, unit: 'u/s' },
@@ -15,6 +14,15 @@ export const SETTINGS_DEF = [
     { key: 'playerRadius', label: 'Raio de colisão', type: 'range', min: 0.1, max: 0.6, step: 0.01, def: 0.28 },
     { key: 'collision', label: 'Colisão', type: 'bool', def: true },
     { key: 'autoRunStick', label: 'Correr com joystick no máximo', type: 'bool', def: true },
+  ] },
+  { group: 'Combate', items: [
+    { key: 'tapToAttack', label: 'Atacar ao tocar/clicar na tela', type: 'bool', def: true },
+    { key: 'playerMaxHp', label: 'Vida máxima do jogador', type: 'range', min: 1, max: 40, step: 1, def: 10 },
+    { key: 'attackDamage', label: 'Dano base do ataque', type: 'range', min: 0, max: 20, step: 0.5, def: 1 },
+    { key: 'attackRange', label: 'Alcance do ataque', type: 'range', min: 0.5, max: 4, step: 0.1, def: 1.3, unit: 'u' },
+    { key: 'attackCooldown', label: 'Intervalo entre ataques', type: 'range', min: 0.05, max: 2, step: 0.05, def: 0.35, unit: 's' },
+    { key: 'knockback', label: 'Empurrão (knockback)', type: 'range', min: 0, max: 15, step: 0.5, def: 5 },
+    { key: 'invulnTime', label: 'Invencibilidade após dano', type: 'range', min: 0, max: 3, step: 0.1, def: 0.9, unit: 's' },
   ] },
   { group: 'Mundo cilíndrico', items: [
     { key: 'curveForward', label: 'Curvatura frontal (1/raio)', type: 'range', min: 0, max: 0.12, step: 0.002, def: 0.04 },
@@ -68,7 +76,7 @@ export function setSetting(k, v) {
   for (const f of listeners) f(k, v);
 }
 export function resetSettings() {
-  const keep = { playerName: settings.playerName, playerColor: settings.playerColor };
+  const keep = { playerName: settings.playerName };
   Object.assign(settings, defaults, keep); saveSettings();
   for (const f of listeners) f('*');
 }

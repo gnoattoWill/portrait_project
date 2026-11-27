@@ -5,7 +5,11 @@ import { listSaves, loadGame, deleteSave, downloadJson, pickFile, renameSave } f
 import { drawEntry, svgToDataUrl } from './textures.js';
 import { hashStr } from './renderer.js';
 import { DEFAULT_TILESET } from '/shared/tileset.js';
-import { makeId, clone, normalizeWorld, sanitizeEntry } from '/shared/world.js';
+import { makeId, clone, normalizeWorld, sanitizeEntry, NPC_BEHAVIORS } from '/shared/world.js';
+import { LOOK_OPTIONS, DEFAULT_LOOK, lookSvg, normalizeLook, randomLook } from './character.js';
+import { ITEMS } from './items.js';
+
+const STANDALONE = !!window.__STANDALONE__;
 
 // ---------- utilitários DOM ----------
 export function h(tag, attrs = {}, ...kids) {
@@ -23,7 +27,8 @@ export function h(tag, attrs = {}, ...kids) {
 }
 const $ = s => document.querySelector(s);
 
-const CAT_LABEL = { ground: 'Chão', object: 'Objetos', portal: 'Portais', wall: 'Paredes' };
+const CAT_LABEL = { ground: 'Chão', object: 'Objetos', portal: 'Portais', wall: 'Paredes', creature: 'Criaturas' };
+const BUILD_CATS = ['ground', 'object', 'portal', 'wall'];
 
 const thumbCache = new Map();
 export async function thumb(entry, sheets) {
@@ -75,7 +80,38 @@ export class UI {
     $('#toasts').append(d);
     setTimeout(() => d.remove(), 3300);
   }
-  confirm(msg) { return window.confirm(msg); }
+  // diálogos próprios (confirm/prompt nativos não funcionam dentro de artifacts)
+  dialog(msg, { input = null, ok = 'OK', cancel = 'Cancelar' } = {}) {
+    return new Promise(resolve => {
+      const inp = input != null ? h('input', { value: input, style: 'width:100%' }) : null;
+      const close = v => { ov.remove(); resolve(v); };
+      const ov = h('div', { class: 'dialog' }, h('div', { class: 'dbox' },
+        h('p', {}, msg), inp,
+        h('div', { class: 'split', style: 'margin-top:10px' },
+          cancel ? h('button', { class: 'btn', onclick: () => close(input != null ? null : false) }, cancel) : null,
+          h('button', { class: 'btn primary', onclick: () => close(input != null ? inp.value : true) }, ok))));
+      document.body.append(ov);
+      inp?.focus();
+      inp?.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') close(inp.value); });
+    });
+  }
+  confirm(msg) { return this.dialog(msg); }
+  prompt(msg, def = '') { return this.dialog(msg, { input: def }); }
+
+  exportJson(filename, data) {
+    const text = typeof data === 'string' ? data : JSON.stringify(data);
+    if (!STANDALONE) return downloadJson(filename, text);
+    // dentro do artifact downloads são bloqueados: mostra o JSON para copiar
+    const ta = h('textarea', { rows: 10, style: 'width:100%', readOnly: true, value: text });
+    const ov = h('div', { class: 'dialog' }, h('div', { class: 'dbox', style: 'width:min(560px,100%)' },
+      h('p', {}, `Copie o conteúdo abaixo e salve como "${filename}". Para importar depois, cole num arquivo .json.`), ta,
+      h('div', { class: 'split', style: 'margin-top:10px' },
+        h('button', { class: 'btn', onclick: () => ov.remove() }, 'Fechar'),
+        h('button', { class: 'btn primary', onclick: async e => {
+          try { await navigator.clipboard.writeText(text); e.target.textContent = 'Copiado!'; } catch { ta.select(); e.target.textContent = 'Selecionado — use Ctrl+C'; }
+        } }, 'Copiar'))));
+    document.body.append(ov);
+  }
 
   // ---------- tela inicial ----------
   showStart() {
@@ -87,27 +123,28 @@ export class UI {
     const savesEl = h('div', { class: 'saves' }, saves.length ? saves.map(s => h('div', { class: 'save' },
       h('div', { class: 'n' }, s.name, h('small', {}, new Date(s.updated).toLocaleString() + ' · ' + Math.round(s.size / 1024) + ' KB')),
       h('button', { class: 'btn primary', onclick: () => this.play(s.slot, loadGame(s.slot)) }, 'Jogar'),
-      h('button', { class: 'btn', title: 'Renomear', onclick: () => { const n = prompt('Novo nome:', s.name); if (n) { renameSave(s.slot, n); this.showStart(); } } }, '✏️'),
-      h('button', { class: 'btn', title: 'Exportar', onclick: () => downloadJson(`${s.name}.json`, loadGame(s.slot)) }, '⬇'),
-      h('button', { class: 'btn danger', title: 'Excluir', onclick: () => { if (this.confirm(`Excluir "${s.name}"?`)) { deleteSave(s.slot); this.showStart(); } } }, '🗑'),
+      h('button', { class: 'btn', title: 'Renomear', onclick: async () => { const n = await this.prompt('Novo nome:', s.name); if (n) { renameSave(s.slot, n); this.showStart(); } } }, '✏️'),
+      h('button', { class: 'btn', title: 'Exportar', onclick: () => this.exportJson(`${s.name}.json`, loadGame(s.slot)) }, '⬇'),
+      h('button', { class: 'btn danger', title: 'Excluir', onclick: async () => { if (await this.confirm(`Excluir "${s.name}"?`)) { deleteSave(s.slot); this.showStart(); } } }, '🗑'),
     )) : h('div', { class: 'muted' }, 'Nenhum jogo salvo ainda.'));
 
     const name = h('input', { value: settings.playerName, maxlength: 20, oninput: e => setSetting('playerName', e.target.value || 'Aldeão') });
-    const color = h('input', { type: 'color', value: settings.playerColor, oninput: e => setSetting('playerColor', e.target.value) });
+    const face = h('img', { class: 'face', src: svgToDataUrl(lookSvg(this.game.look)), alt: 'Seu personagem' });
     const host = h('input', { value: location.host, placeholder: 'ip:porta' });
 
-    body.replaceChildren(
-      h('div', { class: 'split' }, h('label', { class: 'field' }, 'Seu nome', name), h('label', { class: 'field', style: 'flex:0 0 70px' }, 'Cor', color)),
+    body.replaceChildren(...[
+      h('div', { class: 'split', style: 'align-items:center' }, face, h('div', {}, h('label', { class: 'field' }, 'Seu nome', name),
+        h('button', { class: 'btn', onclick: () => this.openCustomizer(this.game.look, l => { this.game.setLook(l); this.showStart(); }, 'Seu personagem') }, '👤 Personalizar personagem'))),
       h('button', { class: 'big primary', onclick: () => this.play('s' + Date.now().toString(36), null) }, '🌱 Novo mundo'),
       h('h3', {}, 'Mundos salvos'),
       savesEl,
       h('button', { class: 'big', onclick: () => this.importSave() }, '📂 Importar save (.json)'),
-      h('h3', {}, 'Multijogador LAN'),
-      h('div', { class: 'muted' }, 'Rode "npm start" em um computador; os outros abrem o endereço LAN mostrado no terminal. O servidor guarda o mundo compartilhado.'),
+      STANDALONE ? null : h('h3', {}, 'Multijogador LAN'),
+      STANDALONE ? h('p', { class: 'muted' }, 'O multijogador LAN funciona quando o jogo é aberto pelo servidor do projeto (npm start).') : [h('div', { class: 'muted' }, 'Rode "npm start" em um computador; os outros abrem o endereço LAN mostrado no terminal. O servidor guarda o mundo compartilhado.'),
       h('div', { class: 'split', style: 'align-items:end' }, h('label', { class: 'field' }, 'Servidor', host),
-        h('button', { class: 'big', style: 'flex:0 0 auto;width:auto;padding:8px 14px', onclick: e => this.connect(host.value.trim(), e.target) }, '🌐 Entrar')),
+        h('button', { class: 'big', style: 'flex:0 0 auto;width:auto;padding:8px 14px', onclick: e => this.connect(host.value.trim(), e.target) }, '🌐 Entrar'))],
       h('button', { class: 'big', onclick: () => this.openSettings() }, '⚙️ Configurações'),
-    );
+    ].flat().filter(Boolean));
   }
 
   async play(slot, data) {
@@ -150,6 +187,9 @@ export class UI {
       rooms: () => this.openRooms(),
       tileset: () => this.openTileset(),
       settings: () => this.openSettings(),
+      character: () => this.openCustomizer(this.game.look, l => this.game.setLook(l), 'Seu personagem'),
+      items: () => this.openInventory(),
+      npcs: () => this.openNpcs(),
       save: () => this.openSaves(),
       menu: () => this.openSaves(),
     };
@@ -197,6 +237,9 @@ export class UI {
     g.addEventListener('world', () => { this.updateBadge(); if (g.build.active) this.renderBuildbar(); });
     g.addEventListener('saved', e => this.toast(g.mode === 'online' ? 'Mundo salvo no servidor' : `Jogo salvo (${Math.round(e.detail / 1024)} KB)`));
     g.addEventListener('togglebuild', () => this.toggleBuild());
+    g.addEventListener('hp', () => this.renderHearts());
+    g.addEventListener('openinventory', () => { if (this.modal.classList.contains('hidden')) this.openInventory(); });
+    g.addEventListener('inventory', () => { if (this._invOpen) this._invRender?.(); });
     g.addEventListener('buildchange', () => this.renderBuildbar());
     g.addEventListener('nearportal', e => {
       const p = e.detail;
@@ -238,9 +281,9 @@ export class UI {
       h('button', { onclick: () => this.toggleBuild() }, '✔ Sair'),
     );
     const cur = g.view.ts.get(b.entry);
-    if (cur && b.tool === 'place') this.buildCat = cur.cat;
+    if (cur && b.tool === 'place' && BUILD_CATS.includes(cur.cat)) this.buildCat = cur.cat;
     const tabs = bar.querySelector('.tabs');
-    tabs.replaceChildren(...Object.entries(CAT_LABEL).map(([c, l]) => h('button', { class: this.buildCat === c ? 'on' : '', onclick: () => { this.buildCat = c; this.renderBuildbar(); } }, l)),
+    tabs.replaceChildren(...Object.entries(CAT_LABEL).filter(([c]) => BUILD_CATS.includes(c)).map(([c, l]) => h('button', { class: this.buildCat === c ? 'on' : '', onclick: () => { this.buildCat = c; this.renderBuildbar(); } }, l)),
       h('button', { onclick: () => this.openTileset() }, '＋ Editar tileset'));
     const pal = bar.querySelector('.palette');
     const list = g.world.tileset.filter(e => e.cat === this.buildCat && e.id !== 'exitmat' || (this.buildCat === 'portal' && e.id === 'exitmat'));
@@ -295,7 +338,7 @@ export class UI {
             h('small', {}, `${r.w}×${r.h} · ${Object.keys(r.objects).length} objetos` + (doors.length ? ` · entradas: ${[...new Set(doors)].join(', ')}` : r.id === 'main' ? '' : ' · sem entrada'))),
           h('button', { class: 'btn primary', onclick: () => { this.closeModal(); g.enterRoom(r.id, r.spawn.x, r.spawn.z); } }, 'Ir'),
           h('button', { class: 'btn', onclick: () => this.editRoom(r, render) }, 'Editar'),
-          r.id !== 'main' ? h('button', { class: 'btn danger', onclick: async () => { if (this.confirm(`Excluir "${r.name}"? Os portais que levam até ele ficarão sem destino.`)) { await g.doOps([{ type: 'roomDelete', id: r.id }]); render(); } } }, '🗑') : null,
+          r.id !== 'main' ? h('button', { class: 'btn danger', onclick: async () => { if (await this.confirm(`Excluir "${r.name}"? Os portais que levam até ele ficarão sem destino.`)) { await g.doOps([{ type: 'roomDelete', id: r.id }]); render(); } } }, '🗑') : null,
         );
       }));
       const content = h('div', {},
@@ -427,7 +470,7 @@ export class UI {
           h('button', { class: 'btn', onclick: () => { draft = { ...clone(draft), id: draft.id + '_' + Math.random().toString(36).slice(2, 5), name: draft.name + ' (cópia)' }; renderForm(); } }, '⧉ Duplicar'),
           h('button', { class: 'btn', onclick: () => { g.build.entry = draft.id; g.build.tool = 'place'; this.closeModal(); if (!g.build.active) this.toggleBuild(); else this.renderBuildbar(); } }, '✋ Usar'),
           !isNew ? h('button', { class: 'btn danger', onclick: async () => {
-            if (!this.confirm(`Remover "${draft.name}" do tileset? Objetos já colocados aparecerão como textura ausente.`)) return;
+            if (!await this.confirm(`Remover "${draft.name}" do tileset? Objetos já colocados aparecerão como textura ausente.`)) return;
             await g.doOps([{ type: 'tileRemove', id: draft.id }]);
             sel = g.world.tileset[0]; draft = clone(sel); renderList(); renderForm();
           } }, '🗑') : null),
@@ -444,14 +487,14 @@ export class UI {
     this.openModal('Tileset', content, [
       ['＋ Novo item', () => { draft = { id: 'custom_' + Math.random().toString(36).slice(2, 7), name: 'Novo item', cat: filter === 'all' ? 'object' : filter, w: 1, h: 1, solid: true, svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">\n  <circle cx="32" cy="32" r="28" fill="#f0a040"/>\n</svg>' }; sel = null; renderList(); renderForm(); }],
       ['🧩 Importar folha (grade)', () => this.importSheet(() => this.openTileset())],
-      ['⬇ Exportar tileset', () => downloadJson('tileset.json', { tileset: g.world.tileset, sheets: g.world.sheets })],
+      ['⬇ Exportar tileset', () => this.exportJson('tileset.json', { tileset: g.world.tileset, sheets: g.world.sheets })],
       ['⬆ Importar tileset', async () => {
         try {
           const f = await pickFile('.json');
           const d = JSON.parse(f.data);
           const entries = Array.isArray(d) ? d : d.tileset;
           if (!Array.isArray(entries)) throw new Error('formato desconhecido');
-          const merge = this.confirm('OK = mesclar com o tileset atual\nCancelar = substituir tudo');
+          const merge = await this.dialog('Mesclar com o tileset atual ou substituir tudo?', { ok: 'Mesclar', cancel: 'Substituir' });
           const map = new Map((merge ? g.world.tileset : []).map(e => [e.id, e]));
           for (const e of entries) map.set(e.id, e);
           await g.doOps([{ type: 'tilesetReplace', entries: [...map.values()], sheets: { ...(merge ? g.world.sheets : {}), ...(d.sheets || {}) } }]);
@@ -459,7 +502,7 @@ export class UI {
         } catch (e) { if (e.message !== 'nenhum arquivo') this.toast('Erro: ' + e.message); }
       }],
       ['↺ Restaurar padrão', async () => {
-        if (!this.confirm('Restaurar os itens padrão? Itens personalizados são mantidos.')) return;
+        if (!await this.confirm('Restaurar os itens padrão? Itens personalizados são mantidos.')) return;
         const map = new Map(g.world.tileset.map(e => [e.id, e]));
         for (const e of DEFAULT_TILESET) map.set(e.id, clone(e));
         await g.doOps([{ type: 'tilesetReplace', entries: [...map.values()] }]);
@@ -528,6 +571,161 @@ export class UI {
     ]);
   }
 
+  // ---------- vida ----------
+  renderHearts() {
+    const g = this.game, el = $('#hearts');
+    const max = settings.playerMaxHp, hp = g.hp;
+    const parts = [];
+    for (let i = 0; i < max; i += 2) {
+      const v = Math.max(0, Math.min(2, hp - i));
+      parts.push(h('span', { class: 'heart' + (v === 2 ? '' : v === 1 ? ' half' : ' empty') }, '♥'));
+    }
+    el.replaceChildren(...parts);
+    el.title = `Vida: ${hp}/${max}`;
+  }
+
+  // ---------- personalização de personagem ----------
+  openCustomizer(look, onSave, title = 'Personagem') {
+    let L = normalizeLook(look);
+    const front = h('img', { alt: 'frente' }), back = h('img', { alt: 'costas' });
+    const body = h('div', { class: 'cust-opts' });
+    const draw = () => {
+      front.src = svgToDataUrl(lookSvg(L, 0, false));
+      back.src = svgToDataUrl(lookSvg(L, 0, true));
+      body.replaceChildren(...Object.entries(LOOK_OPTIONS).map(([k, o]) => h('div', { class: 'cust-row' },
+        h('span', { class: 'cust-label' }, o.label),
+        h('div', { class: 'cust-choices' }, o.type === 'color'
+          ? [...o.swatches.map(c => h('button', { class: 'swatch' + (L[k] === c ? ' on' : ''), style: `background:${c}`, title: c, onclick: () => { L[k] = c; draw(); } })),
+             h('input', { type: 'color', value: L[k], title: 'Outra cor', oninput: e => { L[k] = e.target.value; front.src = svgToDataUrl(lookSvg(L)); back.src = svgToDataUrl(lookSvg(L, 0, true)); }, onchange: () => draw() })]
+          : o.options.map(([v, l]) => h('button', { class: 'btn' + (L[k] === v ? ' on' : ''), onclick: () => { L[k] = v; draw(); } }, l))))));
+    };
+    draw();
+    this.openModal(title, h('div', { class: 'cust' }, h('div', { class: 'cust-prev' }, front, back), body), [
+      ['🎲 Aleatório', () => { L = normalizeLook(randomLook()); draw(); }],
+      ['↺ Padrão', () => { L = { ...DEFAULT_LOOK }; draw(); }],
+      ['Cancelar', () => this.closeModal()],
+      ['✔ Salvar', () => { onSave(L); this.closeModal(); }, 'primary'],
+    ]);
+  }
+
+  // ---------- inventário ----------
+  openInventory() {
+    const g = this.game;
+    let sel = g.inv.slots[0]?.id || null;
+    const content = h('div', {});
+    const render = () => {
+      if (sel && !g.inv.count(sel)) sel = g.inv.slots[0]?.id || null;
+      const it = sel && ITEMS[sel];
+      const weapon = g.inv.weapon ? ITEMS[g.inv.weapon] : null;
+      const grid = h('div', { class: 'inv-grid' }, g.inv.slots.map(sl => h('button', { class: 'inv-slot' + (sl.id === sel ? ' on' : ''), title: ITEMS[sl.id].name, onclick: () => { sel = sl.id; render(); } },
+        h('img', { src: svgToDataUrl(ITEMS[sl.id].svg), alt: '' }), sl.n > 1 ? h('b', {}, sl.n) : null,
+        (g.inv.weapon === sl.id || g.inv.hat === sl.id) ? h('i', {}, 'E') : null)),
+        ...Array.from({ length: Math.max(0, 12 - g.inv.slots.length) }, () => h('div', { class: 'inv-slot empty' })));
+      content.replaceChildren(
+        h('div', { class: 'inv-stats' },
+          h('span', {}, `♥ ${g.hp}/${settings.playerMaxHp}`),
+          h('span', {}, `⚔ Dano ${settings.attackDamage + (weapon?.damage || 0)}` + (weapon ? ` (${weapon.name})` : ' (mãos)')),
+          h('span', {}, `🏆 ${g.stats.kills || 0} derrotados`)),
+        grid,
+        it ? h('div', { class: 'inv-detail' },
+          h('img', { src: svgToDataUrl(it.svg), alt: '' }),
+          h('div', { style: 'flex:1;min-width:0' }, h('b', {}, it.name, ` ×${g.inv.count(sel)}`), h('p', { class: 'muted', style: 'margin:4px 0' }, it.desc),
+            h('div', { class: 'split', style: 'flex-wrap:wrap' },
+              it.kind === 'food' ? h('button', { class: 'btn primary', onclick: () => { g.useItem(sel); render(); } }, '🍴 Usar') : null,
+              it.kind === 'weapon' || it.kind === 'hat' ? h('button', { class: 'btn primary', onclick: () => { g.useItem(sel); render(); } }, (g.inv.weapon === sel || g.inv.hat === sel) ? 'Desequipar' : '⚔ Equipar') : null,
+              h('button', { class: 'btn', onclick: () => { g.dropItem(sel); render(); } }, '⬇ Largar')))) :
+          h('p', { class: 'muted' }, 'Inventário vazio. Derrote criaturas ou bata em árvores e pedras para conseguir itens.'),
+      );
+    };
+    this._invRender = render; this._invOpen = true;
+    render();
+    this.openModal('🎒 Itens', content, [['Fechar', () => this.closeModal(), 'primary']]);
+    this.onClose = () => { this._invOpen = false; };
+  }
+
+  // ---------- NPCs ----------
+  openNpcs() {
+    const g = this.game;
+    const room = g.room;
+    const list = Object.values(room.npcs || {});
+    const ts = g.view.ts;
+    const icon = n => {
+      const e = n.sprite !== 'person' && ts.get(n.sprite);
+      return h('img', { class: 'npc-ic', src: e ? svgToDataUrl(e.svg || '<svg xmlns="http://www.w3.org/2000/svg"/>') : svgToDataUrl(lookSvg(n.look)), alt: '' });
+    };
+    const content = h('div', {},
+      h('p', { class: 'muted' }, `NPCs de "${room.name}". Hostis perseguem e atacam o jogador; atacáveis podem ser derrotados e soltam itens. Use criaturas do tileset (categoria Criaturas) ou pessoas personalizadas.`),
+      h('div', { class: 'rooms' }, list.length ? list.map(n => h('div', { class: 'roomrow' }, icon(n),
+        h('div', { class: 'n' }, n.name, h('small', {}, [NPC_BEHAVIORS.find(b => b[0] === n.behavior)?.[1], n.hostile ? '⚔ hostil' : 'amigável', n.attackable ? `♥ ${n.hp}` : null, n.drop ? `solta ${ITEMS[n.drop]?.name || n.drop}` : null].filter(Boolean).join(' · '))),
+        h('button', { class: 'btn', onclick: () => { this.closeModal(); g.player.x = n.x; g.player.z = n.z + 1; } }, 'Ir até'),
+        h('button', { class: 'btn primary', onclick: () => this.editNpc(n) }, 'Editar'),
+        h('button', { class: 'btn danger', onclick: async () => { if (await this.confirm(`Remover ${n.name}?`)) { await g.doOps([{ type: 'npcRemove', room: g.roomId, id: n.id }]); this.openNpcs(); } } }, '🗑'),
+      )) : h('p', { class: 'muted' }, 'Nenhum NPC neste cômodo.')));
+    const add = async preset => {
+      const p = g.player;
+      const n = { id: makeId('n'), x: +(p.x + Math.sin(p.rot) * 1.2).toFixed(2), z: +(p.z + Math.cos(p.rot) * 1.2).toFixed(2), ...preset };
+      await g.doOps([{ type: 'npcAdd', room: g.roomId, npc: n }]);
+      this.editNpc(g.room.npcs[n.id]);
+    };
+    this.openModal('🧑 NPCs', content, [
+      ['＋ Morador', () => add({ name: 'Morador', sprite: 'person', look: randomLook(), behavior: 'wander', radius: 3, dialog: ['Olá!'] }), 'primary'],
+      ['＋ Inimigo', () => add({ name: 'Slime', sprite: 'slime', behavior: 'wander', hostile: true, attackable: true, hp: 3, damage: 1, drop: 'goo', speed: 1.6 }), 'primary'],
+      ['Fechar', () => this.closeModal()],
+    ]);
+  }
+
+  editNpc(n) {
+    const g = this.game;
+    const d = clone(n);
+    const creatures = g.world.tileset.filter(e => e.cat === 'creature' || e.cat === 'object');
+    const preview = h('img', { class: 'npc-prev', alt: '' });
+    const upd = () => {
+      const e = d.sprite !== 'person' && g.view.ts.get(d.sprite);
+      preview.src = e ? (e.svg ? svgToDataUrl(e.svg) : '') : svgToDataUrl(lookSvg(d.look));
+      lookBtn.hidden = d.sprite !== 'person';
+    };
+    const field = (label, el) => h('label', { class: 'field' }, label, el);
+    const num = (k, step, min, max) => h('input', { type: 'number', step, min, max, value: d[k], oninput: e => { d[k] = +e.target.value; } });
+    const chk = (k, label) => h('label', { class: 'field check' }, h('input', { type: 'checkbox', checked: !!d[k], onchange: e => { d[k] = e.target.checked; } }), label);
+    const lookBtn = h('button', { class: 'btn', onclick: () => {
+      const back = () => this.editNpc({ ...d });
+      this.openCustomizer(d.look, l => { d.look = l; setTimeout(back); }, 'Aparência de ' + d.name);
+      this.onClose = () => setTimeout(back);
+    } }, '👤 Personalizar aparência');
+    const dialog = h('textarea', { rows: 4, style: 'width:100%;font-family:inherit;font-size:14px', value: (d.dialog || []).join('\n'), placeholder: 'Uma fala por linha', oninput: e => { d.dialog = e.target.value.split('\n').map(x => x.trim()).filter(Boolean); } });
+    this.openModal('Editar NPC', h('div', {},
+      h('div', { class: 'split', style: 'align-items:center' }, preview, h('div', {},
+        field('Nome', h('input', { value: d.name, oninput: e => { d.name = e.target.value; } })),
+        field('Visual', h('select', { onchange: e => { d.sprite = e.target.value; upd(); } },
+          h('option', { value: 'person', selected: d.sprite === 'person' }, 'Pessoa (personalizável)'),
+          creatures.map(c => h('option', { value: c.id, selected: d.sprite === c.id }, `${c.name}${c.cat === 'object' ? ' (objeto)' : ''}`)))),
+        lookBtn)),
+      h('h3', {}, 'Comportamento'),
+      h('div', { class: 'split' },
+        field('Movimento', h('select', { onchange: e => { d.behavior = e.target.value; } }, NPC_BEHAVIORS.map(([v, l]) => h('option', { value: v, selected: d.behavior === v }, l)))),
+        field('Velocidade', num('speed', 0.1, 0, 12)), field('Raio de passeio', num('radius', 0.5, 0, 50))),
+      h('div', { class: 'split' }, field('Posição X', num('x', 0.5, 0, 1e4)), field('Posição Z', num('z', 0.5, 0, 1e4)),
+        h('button', { class: 'btn', style: 'align-self:end', onclick: () => { d.x = +g.player.x.toFixed(2); d.z = +g.player.z.toFixed(2); this.toast('Posição definida onde você está.'); } }, '📍 Aqui')),
+      h('h3', {}, 'Combate'),
+      h('div', { class: 'split' }, chk('hostile', 'Hostil (persegue e ataca)'), chk('attackable', 'Pode ser atacado')),
+      h('div', { class: 'split' }, field('Vida', num('hp', 1, 1, 999)), field('Dano', num('damage', 0.5, 0, 99)), field('Visão (aggro)', num('aggro', 0.5, 0, 50))),
+      h('div', { class: 'split' },
+        field('Item que solta', h('select', { onchange: e => { d.drop = e.target.value; } }, h('option', { value: '' }, '(nada)'), Object.entries(ITEMS).map(([id, it]) => h('option', { value: id, selected: d.drop === id }, it.name)))),
+        field('Chance (0–1)', num('dropChance', 0.05, 0, 1)), field('Renasce em (s, 0 = nunca)', num('respawn', 1, 0, 3600))),
+      h('h3', {}, 'Diálogo'),
+      dialog,
+    ), [
+      ['Voltar', () => this.openNpcs()],
+      ['💾 Salvar', async () => {
+        const { id, ...patch } = d;
+        await g.doOps([{ type: 'npcUpdate', room: g.roomId, id: n.id, patch }]);
+        this.toast('NPC salvo.');
+        this.openNpcs();
+      }, 'primary'],
+    ]);
+    upd();
+  }
+
   // ---------- configurações ----------
   openSettings() {
     const content = h('div', {});
@@ -536,9 +734,9 @@ export class UI {
       for (const it of grp.items) content.append(this.settingField(it));
     }
     this.openModal('Configurações', content, [
-      ['⬇ Exportar', () => downloadJson('configuracoes.json', exportSettings())],
+      ['⬇ Exportar', () => this.exportJson('configuracoes.json', exportSettings())],
       ['⬆ Importar', async () => { try { const f = await pickFile('.json'); importSettings(f.data); this.openSettings(); } catch {} }],
-      ['↺ Padrões', () => { if (this.confirm('Restaurar todas as configurações?')) { resetSettings(); this.openSettings(); } }, 'danger'],
+      ['↺ Padrões', async () => { if (await this.confirm('Restaurar todas as configurações?')) { resetSettings(); this.openSettings(); } }, 'danger'],
       ['Fechar', () => this.closeModal(), 'primary'],
     ]);
     this.onClose = () => this.updateBadge();
@@ -567,11 +765,11 @@ export class UI {
     ), [
       ['💾 Salvar agora', () => { g.save(); }, 'primary'],
       !online ? ['📄 Salvar como novo', () => { g.slot = 's' + Date.now().toString(36); g.save(); }] : null,
-      ['⬇ Exportar .json', () => downloadJson(`${g.world.name}.json`, g.snapshot())],
+      ['⬇ Exportar .json', () => this.exportJson(`${g.world.name}.json`, g.snapshot())],
       online ? ['⬆ Enviar save (.json) p/ servidor', async () => {
         try {
           const f = await pickFile('.json'); const d = JSON.parse(f.data);
-          if (!this.confirm('Substituir o mundo do servidor por este arquivo? (afeta todos)')) return;
+          if (!await this.confirm('Substituir o mundo do servidor por este arquivo? (afeta todos)')) return;
           await g.doOps([{ type: 'worldReplace', world: normalizeWorld(d.world || d) }]);
         } catch {}
       }] : null,

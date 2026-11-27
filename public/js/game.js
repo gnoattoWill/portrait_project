@@ -7,6 +7,9 @@ import { Input } from './input.js';
 import { Net } from './net.js';
 import { settings, onSettings } from './settings.js';
 import { saveGame } from './storage.js';
+import { NpcManager, Pickups } from './npc.js';
+import { Inventory, ITEMS } from './items.js';
+import { loadLook, saveLook, normalizeLook } from './character.js';
 import { applyOp, createDefaultWorld, normalizeWorld, makeId, canPlace, portalPoint, footprint, portalRoomOps, clone } from '/shared/world.js';
 
 export class Game extends EventTarget {
@@ -40,6 +43,13 @@ export class Game extends EventTarget {
     this.build = { active: false, tool: 'place', entry: 'grass', brush: 1, flip: false };
     this.hover = null;
     this.lastNet = 0; this.lastSave = performance.now();
+    this.look = loadLook();
+    this.inv = new Inventory();
+    this.hp = settings.playerMaxHp; this.invulnT = 0; this.atkCd = 0; this.dead = false;
+    this.stats = {};
+    this.npcs = new NpcManager(this);
+    this.pickups = new Pickups(this);
+    this.objHitCd = new Map();
 
     addEventListener('resize', () => this.resize());
     onSettings(k => this.onSetting(k));
@@ -64,7 +74,7 @@ export class Game extends EventTarget {
   }
 
   async startOnline(host) {
-    const m = await this.net.connect(host, { name: settings.playerName, color: settings.playerColor });
+    const m = await this.net.connect(host, { name: settings.playerName, look: this.effectiveLook() });
     this.mode = 'online'; this.slot = null;
     for (const r of this.remotes.values()) r.av.dispose();
     this.remotes.clear();
@@ -82,7 +92,13 @@ export class Game extends EventTarget {
   async loadWorld(world, playerState) {
     this.world = world;
     await this.view.setWorld(world);
-    if (!this.player) this.player = new Avatar(this.scene, { name: settings.playerName, color: settings.playerColor, labels: this.labels });
+    if (!this.player) this.player = new Avatar(this.scene, { name: settings.playerName, look: this.effectiveLook(), labels: this.labels });
+    this.pickups.clear();
+    this.inv = new Inventory(playerState?.inv || { slots: [{ id: 'sword_wood', n: 1 }, { id: 'fruit', n: 3 }, { id: 'net', n: 1 }], weapon: 'sword_wood' });
+    this.hp = Math.min(settings.playerMaxHp, playerState?.hp ?? settings.playerMaxHp);
+    this.stats = playerState?.stats || {};
+    this.player.setProfile(settings.playerName, this.effectiveLook());
+    this.emit('hp'); this.emit('inventory');
     const room = playerState && world.rooms[playerState.room] ? playerState.room : 'main';
     const r = world.rooms[room];
     await this.enterRoom(room, playerState?.x ?? r.spawn.x, playerState?.z ?? r.spawn.z, true);
@@ -99,6 +115,7 @@ export class Game extends EventTarget {
     this.roomId = roomId;
     await this.view.setRoom(roomId);
     const r = this.view.room;
+    this.npcs.setRoom(r);
     this.player.x = clamp(x, 0.3, r.w - 0.3); this.player.z = clamp(z, 0.3, r.h - 0.3);
     this.ctrl.vx = this.ctrl.vz = 0;
     this.portalArmed = false;
@@ -135,10 +152,8 @@ export class Game extends EventTarget {
     if (k === 'spriteRes' || k === 'shadows' || k === '*') this.world && this.view.refreshTileset();
     if (k === 'showGrid') this.view.setGrid(this.build.active && settings.showGrid);
     if (k.startsWith?.('joystick') || k === '*') this.input.layoutJoystick();
-    if ((k === 'playerName' || k === 'playerColor' || k === '*') && this.player) {
-      this.player.setProfile(settings.playerName, settings.playerColor);
-      this.net.send({ type: 'profile', name: settings.playerName, color: settings.playerColor });
-    }
+    if ((k === 'playerName' || k === '*') && this.player) this.setLook(this.look);
+    if (k === 'playerMaxHp') { this.hp = Math.min(this.hp, settings.playerMaxHp); this.emit('hp'); }
   }
 
   resize() {
@@ -174,7 +189,8 @@ export class Game extends EventTarget {
         case 'worldReplace': await this.view.setWorld(this.world); { const r = this.world.rooms.main; await this.enterRoom('main', r.spawn.x, r.spawn.z, true); } break;
       }
     }
-    if (rebuildTs) await this.view.refreshTileset();
+    if (ops.some(op => op.type.startsWith('npc') && op.room === this.roomId)) this.npcs.refresh(this.room);
+    if (rebuildTs) { await this.view.refreshTileset(); this.npcs.setRoom(this.room); }
     else if (rebuildRoom) { await this.view.buildRoom(); this.applyLook(); }
     else if (ground) {
       this.view.rebuildGround();
@@ -211,7 +227,7 @@ export class Game extends EventTarget {
 
   // ---------------- salvamento ----------------
   snapshot() {
-    return { world: this.world, player: { room: this.roomId, x: this.player.x, z: this.player.z, rot: this.player.rot }, savedAt: Date.now() };
+    return { world: this.world, player: { room: this.roomId, x: this.player.x, z: this.player.z, rot: this.player.rot, inv: this.inv.toJSON(), hp: this.hp, stats: this.stats }, savedAt: Date.now() };
   }
   save() {
     if (!this.world) return;
@@ -239,7 +255,7 @@ export class Game extends EventTarget {
       r.room = m.st.room;
       r.av.setVisible(r.room === this.roomId);
     });
-    n.on('profile', m => { const r = this.remotes.get(m.id); if (r) r.av.setProfile(m.name, m.color); this.emit('players'); });
+    n.on('profile', m => { const r = this.remotes.get(m.id); if (r) r.av.setProfile(m.name, m.look); this.emit('players'); });
     n.on('op', m => this.doOps(m.ops, { local: false }).then(() => { this.dirty = false; }));
     n.on('sync', async m => {
       this.world = normalizeWorld(m.world);
@@ -260,7 +276,7 @@ export class Game extends EventTarget {
 
   addRemote(p) {
     if (p.id === this.net.id || this.remotes.has(p.id)) return;
-    const av = new Avatar(this.scene, { name: p.name, color: p.color, labels: this.labels });
+    const av = new Avatar(this.scene, { name: p.name, look: p.look, labels: this.labels });
     const r = { av, st: null, room: null };
     this.remotes.set(p.id, r);
     if (p.st) { r.st = p.st; av.x = p.st.x; av.z = p.st.z; r.room = p.st.room; }
@@ -299,6 +315,7 @@ export class Game extends EventTarget {
     c.addEventListener('pointerdown', e => {
       if (!this.running) return;
       if (e.button === 2 || (e.button === 0 && e.altKey)) { rotating = true; lastX = e.clientX; c.setPointerCapture(e.pointerId); return; }
+      if (e.button === 0 && !this.build.active) { this.tapAttack(e); return; }
       if (e.button !== 0 || !this.build.active) return;
       painting = true; lastCell = null;
       c.setPointerCapture(e.pointerId);
@@ -427,6 +444,9 @@ export class Game extends EventTarget {
     this.ctrl.step(this.player, dt, move, this.camYaw, this.view);
     this.player.update(dt, this.camYaw, (x, z) => this.view.heightAt(x, z));
     this.checkPortals(move);
+    this.combatFrame(dt);
+    if (this.input.enabled) this.npcs.update(dt);
+    this.pickups.update(dt);
 
     // remotos com interpolação
     for (const r of this.remotes.values()) {
@@ -456,18 +476,135 @@ export class Game extends EventTarget {
     this.camera.lookAt(this.camTarget.x, ty, this.camTarget.z);
     curveUniforms.uCurveCenter.value.set(this.camTarget.x, 0, this.camTarget.z);
 
-    this.view.update(this.camYaw);
+    this.view.update(this.camYaw, dt);
     this.view.followOcean(this.camTarget.x, this.camTarget.z);
     this.renderer.render(this.scene, this.camera);
 
     const w = innerWidth, h = innerHeight;
     this.player.updateLabel(this.camera, w, h);
+    this.npcs.updateLabels(this.camera, w, h);
     for (const r of this.remotes.values()) if (r.room === this.roomId) r.av.updateLabel(this.camera, w, h);
 
     this.sendState(false);
     if (this.mode === 'local' && settings.autosave > 0 && this.dirty && performance.now() - this.lastSave > settings.autosave * 1000) this.save();
     if (inp.consume('key:b')) this.emit('togglebuild');
     inp.endFrame();
+  }
+
+  // ---------------- personagem / combate / itens ----------------
+  effectiveLook() {
+    const l = { ...this.look };
+    if (this.inv?.hat && ITEMS[this.inv.hat]?.hat) l.hat = ITEMS[this.inv.hat].hat;
+    return l;
+  }
+
+  setLook(look) {
+    this.look = normalizeLook(look);
+    saveLook(this.look);
+    this.player?.setProfile(settings.playerName, this.effectiveLook());
+    this.net.send({ type: 'profile', name: settings.playerName, look: this.effectiveLook() });
+  }
+
+  tapAttack(e) {
+    if (!settings.tapToAttack || this.dead) return;
+    const cell = this.cellAt(e);
+    const p = this.player;
+    if (cell) {
+      // tocar perto de um NPC amigável = conversar
+      const npc = this.npcs.nearestTalkable(cell.px, cell.pz, 0.9);
+      if (npc && Math.hypot(npc.av.x - p.x, npc.av.z - p.z) < 2.2) { this.npcs.talk(npc); return; }
+      this.attack(Math.atan2(cell.px - p.x, cell.pz - p.z));
+    } else this.attack();
+  }
+
+  attack(dirRot) {
+    if (this.atkCd > 0 || this.dead) return;
+    this.atkCd = settings.attackCooldown;
+    const p = this.player;
+    const rot = dirRot ?? p.rot;
+    p.attack(rot);
+    const weapon = this.inv.weapon ? ITEMS[this.inv.weapon] : null;
+    const dmg = settings.attackDamage + (weapon?.damage || 0);
+    const hits = dmg > 0 ? this.npcs.hit(p.x, p.z, rot, settings.attackRange, Math.PI / 2.6, dmg) : 0;
+    if (!hits) this.hitObjects(rot);
+  }
+
+  hitObjects(rot) {
+    const p = this.player, now = performance.now();
+    const fx = p.x + Math.sin(rot) * 0.8, fz = p.z + Math.cos(rot) * 0.8;
+    const id = this.view.occ.get(Math.floor(fx) + ',' + Math.floor(fz));
+    const o = id && this.room.objects[id];
+    if (!o) return;
+    this.view.shake(id);
+    if ((this.objHitCd.get(id) || 0) > now) return;
+    const table = { fruittree: [['fruit', 0.6], ['wood', 0.2]], tree: [['wood', 0.35]], pine: [['wood', 0.35]], rock: [['stone', 0.4]], bush: [['fruit', 0.08]] }[o.t];
+    if (!table) return;
+    this.objHitCd.set(id, now + 2500);
+    for (const [item, ch] of table) if (Math.random() < ch) { this.pickups.drop(item, o.x + 0.5, o.z + 1.1); break; }
+  }
+
+  damagePlayer(dmg, fx, fz) {
+    if (this.invulnT > 0 || this.dead || dmg <= 0) return;
+    this.hp = Math.max(0, this.hp - dmg);
+    this.invulnT = settings.invulnTime;
+    this.player.flash();
+    const dx = this.player.x - fx, dz = this.player.z - fz, d = Math.hypot(dx, dz) || 1;
+    this.ctrl.vx = dx / d * settings.knockback; this.ctrl.vz = dz / d * settings.knockback;
+    this.emit('hp'); this.dirty = true;
+    if (this.hp <= 0) this.die();
+  }
+
+  heal(n) { this.hp = Math.min(settings.playerMaxHp, this.hp + n); this.emit('hp'); }
+
+  async die() {
+    this.dead = true;
+    this.toast('Você desmaiou! Voltando para o início...');
+    await sleep(1200);
+    const r = this.world.rooms.main;
+    await this.enterRoom('main', r.spawn.x, r.spawn.z);
+    this.hp = settings.playerMaxHp; this.dead = false; this.invulnT = 2;
+    this.emit('hp');
+  }
+
+  useItem(id) {
+    const it = ITEMS[id];
+    if (!it || !this.inv.count(id)) return;
+    if (it.kind === 'food') {
+      if (this.hp >= settings.playerMaxHp) return this.toast('Sua vida já está cheia.');
+      this.inv.remove(id); this.heal(it.heal); this.toast(`Usou ${it.name} (+${it.heal} vida)`);
+    } else if (it.kind === 'weapon') {
+      this.inv.weapon = this.inv.weapon === id ? null : id;
+      this.toast(this.inv.weapon ? `Equipou ${it.name}` : `Guardou ${it.name}`);
+    } else if (it.kind === 'hat') {
+      this.inv.hat = this.inv.hat === id ? null : id;
+      this.setLook(this.look);
+    } else this.toast(it.desc);
+    this.dirty = true;
+    this.emit('inventory');
+  }
+
+  dropItem(id) {
+    if (!this.inv.remove(id)) return;
+    const p = this.player;
+    this.pickups.drop(id, p.x + Math.sin(p.rot) * 1.1, p.z + Math.cos(p.rot) * 1.1);
+    this.pickups.items[this.pickups.items.length - 1].t = -1.5;
+    if (ITEMS[id].kind === 'hat') this.setLook(this.look);
+    this.dirty = true;
+    this.emit('inventory');
+  }
+
+  combatFrame(dt) {
+    this.atkCd -= dt; this.invulnT -= dt;
+    this.player.group.visible = !(this.invulnT > 0 && Math.floor(this.invulnT * 12) % 2);
+    const inp = this.input;
+    const ke = inp.consume('key:e'), ken = inp.consume('key:enter'), ksp = inp.consume('key: '), ka = inp.consume('action');
+    if (ke || ken || ksp || ka) {
+      const npc = this.npcs.nearestTalkable(this.player.x, this.player.z);
+      if (npc) this.npcs.talk(npc);
+      else if (ksp || ka) this.attack();
+    }
+    if (inp.consume('key:f') || inp.consume('key:j') || inp.consume('attack')) this.attack();
+    if (inp.consume('key:i')) this.emit('openinventory');
   }
 
   checkPortals(move) {

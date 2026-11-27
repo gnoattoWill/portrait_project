@@ -29,8 +29,30 @@ export function createRoom({ id = makeId('r'), name = 'Cômodo', w = 10, h = 8, 
     id, name, w, h, outdoor, floor, wall: outdoor ? null : wall,
     ground: new Array(w * h).fill(floor),
     objects: {},
+    npcs: {},
     spawn: { x: w / 2, z: h / 2 },
   };
+}
+
+// ---------- NPCs ----------
+export const NPC_BEHAVIORS = [['idle', 'Parado'], ['wander', 'Passear'], ['follow', 'Seguir jogador']];
+export function sanitizeNpc(n) {
+  if (!n || !n.id) return null;
+  const num = (v, d, a, b) => { v = Number(v); return Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d; };
+  const out = {
+    id: String(n.id), name: String(n.name ?? 'NPC').slice(0, 30),
+    x: num(n.x, 1, -1e4, 1e4), z: num(n.z, 1, -1e4, 1e4),
+    sprite: typeof n.sprite === 'string' ? n.sprite.slice(0, 48) : 'person',
+    behavior: NPC_BEHAVIORS.some(b => b[0] === n.behavior) ? n.behavior : 'wander',
+    speed: num(n.speed, 1.4, 0, 12), radius: num(n.radius, 3, 0, 50),
+    hostile: !!n.hostile, attackable: n.attackable === undefined ? !!n.hostile : !!n.attackable,
+    hp: num(n.hp, 3, 1, 999), damage: num(n.damage, 1, 0, 99), aggro: num(n.aggro, 5, 0, 50),
+    drop: typeof n.drop === 'string' ? n.drop.slice(0, 32) : '', dropChance: num(n.dropChance, 0.7, 0, 1),
+    respawn: num(n.respawn, 20, 0, 3600),
+    dialog: Array.isArray(n.dialog) ? n.dialog.map(l => String(l).slice(0, 200)).filter(Boolean).slice(0, 30) : [],
+  };
+  if (n.look && typeof n.look === 'object') out.look = { ...n.look };
+  return out;
 }
 
 function clampInt(v, a, b) { v = Math.round(Number(v) || 0); return Math.max(a, Math.min(b, v)); }
@@ -146,6 +168,24 @@ export function applyOp(world, op) {
       if ('label' in patch) o.label = String(patch.label || '').slice(0, 60);
       return true;
     }
+    case 'npcAdd': {
+      if (!room) return false;
+      const n = sanitizeNpc(op.npc);
+      if (!n || room.npcs[n.id]) return false;
+      room.npcs[n.id] = n;
+      return true;
+    }
+    case 'npcUpdate': {
+      if (!room || !room.npcs[op.id]) return false;
+      const n = sanitizeNpc({ ...room.npcs[op.id], ...(op.patch || {}), id: op.id });
+      room.npcs[op.id] = n;
+      return true;
+    }
+    case 'npcRemove': {
+      if (!room || !room.npcs[op.id]) return false;
+      delete room.npcs[op.id];
+      return true;
+    }
     case 'roomCreate': {
       if (!op.room || !op.room.id || world.rooms[op.room.id]) return false;
       world.rooms[op.room.id] = normalizeRoom(op.room);
@@ -231,7 +271,7 @@ function sanitizeObj(o) {
   return r;
 }
 
-const CATS = ['ground', 'object', 'portal', 'wall'];
+const CATS = ['ground', 'object', 'portal', 'wall', 'creature'];
 export function sanitizeEntry(e) {
   if (!e || typeof e !== 'object' || !e.id) return null;
   const out = {
@@ -265,6 +305,7 @@ function normalizeRoom(r) {
   if (Array.isArray(r.ground) && r.ground.length === room.w * room.h) room.ground = r.ground.map(String);
   if (r.objects) for (const o of Object.values(r.objects)) if (o && o.id) room.objects[o.id] = sanitizeObj(o);
   if (r.spawn) room.spawn = { x: +r.spawn.x || room.w / 2, z: +r.spawn.z || room.h / 2 };
+  if (r.npcs) for (const n of Object.values(r.npcs)) { const s = sanitizeNpc(n); if (s) room.npcs[s.id] = s; }
   return room;
 }
 
@@ -356,5 +397,18 @@ export function createDefaultWorld(seed = 1234, W = 64, H = 64) {
     if (o) for (const [cx, cz] of objCells(o, ts.get(t))) occ.set(cx + ',' + cz, o.id);
   }
   main.spawn = { x: 24.5, z: 31.5 };
+  const npc = (room, n) => { const s = sanitizeNpc({ id: makeId('n'), ...n }); room.npcs[s.id] = s; };
+  npc(main, { name: 'Prefeita Lu', x: 26.5, z: 30.5, behavior: 'idle', look: { skin: '#f0b98a', hair: 'bun', hairColor: '#e8e8e8', shirt: 'dress', shirtColor: '#a84ae8', extra: 'glasses', eyes: 'happy' },
+    dialog: ['Bem-vindo à ilha!', 'Toque na tela (ou clique) para atacar.', 'Cuidado com os slimes do outro lado do rio!', 'Abra 🎒 para ver seus itens.'] });
+  npc(main, { name: 'Pipo', x: 22.5, z: 37.5, behavior: 'wander', radius: 4, look: { hair: 'spiky', hairColor: '#e8c060', shirt: 'stripes', shirtColor: '#4a8ae8', hat: 'cap', hatColor: '#e84a4a' },
+    dialog: ['Oi! Eu adoro passear por aqui.', 'Sabia que bater em árvores frutíferas derruba maçãs?'] });
+  npc(main, { name: 'Coelhinho', sprite: 'bunny', x: 14.5, z: 24.5, behavior: 'wander', radius: 5, speed: 2.2, dialog: ['*fareja*'] });
+  for (const [x, z] of [[52, 24], [54, 30], [51, 36], [55, 20]])
+    npc(main, { name: 'Slime', sprite: 'slime', x: x + 0.5, z: z + 0.5, behavior: 'wander', radius: 3, speed: 1.6, hostile: true, attackable: true, hp: 3, damage: 1, drop: 'goo', dropChance: 0.8, respawn: 25 });
+  npc(main, { name: 'Slime Rei', sprite: 'slime_blue', x: 55.5, z: 44.5, behavior: 'wander', radius: 2, speed: 1.2, hostile: true, attackable: true, hp: 12, damage: 2, drop: 'crown', dropChance: 1, respawn: 120, aggro: 6 });
+  npc(main, { name: 'Morcego', sprite: 'bat', x: 50.5, z: 12.5, behavior: 'wander', radius: 5, speed: 2.6, hostile: true, attackable: true, hp: 2, damage: 1, drop: 'feather', dropChance: 0.7, respawn: 30 });
+  const shopRoom = Object.values(world.rooms).find(r => r.name === 'Loja');
+  if (shopRoom) npc(shopRoom, { name: 'Vendedor Tom', x: 6.5, z: 2.5, behavior: 'idle', look: { hair: 'curly', hairColor: '#2a1a10', skin: '#a8683c', shirt: 'overall', shirtColor: '#ffffff', pantsColor: '#4aac48', extra: 'mustache' },
+    dialog: ['Bem-vindo à loja!', 'Ainda estou organizando o estoque...', 'Volte mais tarde!'] });
   return world;
 }
