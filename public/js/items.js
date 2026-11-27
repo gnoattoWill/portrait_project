@@ -2,30 +2,30 @@
 const s = (body, vb = '0 0 48 48') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}">${body}</svg>`;
 
 export const ITEMS = {
-  fruit: { name: 'Maçã', kind: 'food', heal: 2, desc: 'Fruta fresca. Recupera 2 de vida.',
-    svg: s('<circle cx="24" cy="28" r="15" fill="#e8384a"/><circle cx="18" cy="23" r="4" fill="#ff8a8a"/><path d="M24 14q2 -8 8 -9" stroke="#6a3a1a" stroke-width="3" fill="none"/><path d="M26 12q8 -6 12 0q-6 4 -12 0z" fill="#4aac48"/>') },
-  potion: { name: 'Poção', kind: 'food', heal: 6, desc: 'Recupera 6 de vida.',
-    svg: s('<rect x="19" y="4" width="10" height="8" rx="2" fill="#c89a5a"/><path d="M18 12h12v6l8 10q4 14 -14 16q-18 -2 -14 -16l8 -10z" fill="#e84ab0"/><path d="M14 30h20" stroke="#fff" stroke-width="2" opacity=".6"/><circle cx="20" cy="34" r="3" fill="#fff" opacity=".5"/>') },
-  shell: { name: 'Concha', kind: 'material', desc: 'Uma concha bonita da praia.',
-    svg: s('<path d="M24 42q-18 -2 -18 -18q8 -16 18 -18q10 2 18 18q0 16 -18 18z" fill="#ffc8a8"/><path d="M24 40v-30M15 37l7 -26M33 37l-7 -26M9 30l13 -20M39 30l-13 -20" stroke="#e89a7a" stroke-width="1.6"/>') },
-  wood: { name: 'Madeira', kind: 'material', desc: 'Tora de madeira tirada de uma árvore.',
-    svg: s('<rect x="6" y="16" width="36" height="16" rx="8" fill="#a86c38"/><ellipse cx="38" cy="24" rx="5" ry="8" fill="#e8c088"/><ellipse cx="38" cy="24" rx="2" ry="4" fill="#c89a5a"/>') },
-  stone: { name: 'Pedra', kind: 'material', desc: 'Pedrinha. Útil para construir.',
-    svg: s('<path d="M8 36q-4 -16 10 -24q12 -6 22 4q8 10 0 20z" fill="#9a9aa6"/><path d="M16 20q6 -6 12 -4" stroke="#d0d0da" stroke-width="3" fill="none" stroke-linecap="round"/>') },
-  goo: { name: 'Gosma', kind: 'material', desc: 'Restos de um slime. Pegajoso!',
-    svg: s('<path d="M6 38q0 -20 18 -24q18 4 18 24z" fill="#6ad86a"/><circle cx="18" cy="26" r="3" fill="#fff" opacity=".7"/>') },
-  feather: { name: 'Pena', kind: 'material', desc: 'Pena macia de morcego (?).',
-    svg: s('<path d="M10 40q4 -30 30 -34q-2 26 -30 34z" fill="#8a7ad8"/><path d="M10 40l26 -30" stroke="#5a4aa8" stroke-width="2"/>') },
-  sword_wood: { name: 'Espada de madeira', kind: 'weapon', damage: 1, acc: 0.05, blade: '#a87a5a', edge: '#6a4a3a', hilt: '#3a2430', desc: 'Dano +1. Melhor que nada.',
+  fruit: { name: 'Fruto-sangue', kind: 'food', heal: 2, desc: 'Doce e metálico. Recupera 2 de vida.',
+    svg: s('<circle cx="24" cy="28" r="15" fill="#8a0a1a" stroke="#0e0b10" stroke-width="2.4" stroke-linejoin="miter"/><path d="M16 24l4 -4" stroke="#ff5a6a" stroke-width="3"/><path d="M24 13l4 -9" stroke="#0e0b10" stroke-width="3"/><path d="M22 43v4" stroke="#8a0a1a" stroke-width="3"/>') },
+  potion: { name: 'Poção verde', kind: 'food', heal: 6, desc: 'Recupera 6 de vida.',
+    svg: s('<path d="M19 4h10v8l10 16q4 16 -15 16q-19 0 -15 -16l10 -16z" fill="#3a6a1a" stroke="#0e0b10" stroke-width="2.4" stroke-linejoin="miter"/><path d="M12 30h24" stroke="#8aff6a" stroke-width="2"/><circle cx="20" cy="34" r="2.5" fill="#8aff6a"/><circle cx="28" cy="37" r="1.5" fill="#8aff6a"/>') },
+  shell: { name: 'Dente de fera', kind: 'material', desc: 'Afiado. Alguém perdeu isso numa briga.',
+    svg: s('<path d="M14 6l20 0l-6 38l-4 -4l-4 4z" fill="#d8d0c0" stroke="#0e0b10" stroke-width="2.4" stroke-linejoin="miter"/><path d="M18 12h12" stroke="#a89c88" stroke-width="2"/>') },
+  wood: { name: 'Galho retorcido', kind: 'material', desc: 'Madeira morta de uma árvore retorcida.',
+    svg: s('<path d="M6 40l18 -18l6 -14M24 22l14 -4" stroke="#0e0b10" stroke-width="7" fill="none"/><path d="M6 40l18 -18l6 -14M24 22l14 -4" stroke="#3a2a24" stroke-width="3.5" fill="none"/>') },
+  stone: { name: 'Pedra de runa', kind: 'material', desc: 'Uma pedra com uma runa gravada. Pulsa de leve.',
+    svg: s('<path d="M8 36l4 -22l16 -8l14 12l-4 20z" fill="#3a3640" stroke="#0e0b10" stroke-width="2.4" stroke-linejoin="miter"/><path d="M24 16v14M24 16l5 5M24 24l-5 4" stroke="#8aff6a" stroke-width="2"/>') },
+  goo: { name: 'Lodo tóxico', kind: 'material', desc: 'Restos de um lodo. Brilha no escuro.',
+    svg: s('<path d="M6 40l4 -16l14 -12l14 12l4 16z" fill="#3a6a1a" stroke="#0e0b10" stroke-width="2.4" stroke-linejoin="miter"/><circle cx="18" cy="28" r="3" fill="#8aff6a"/><circle cx="30" cy="32" r="2" fill="#8aff6a"/>') },
+  feather: { name: 'Asa de morcego', kind: 'material', desc: 'Membrana de asa de morcego de fenda.',
+    svg: s('<path d="M4 30l10 -14l8 4l8 -8l8 6l6 -4l-2 18l-8 -4l-6 6l-6 -6l-8 6z" fill="#141018" stroke="#0e0b10" stroke-width="2.4" stroke-linejoin="miter"/>') },
+  sword_wood: { name: 'Lâmina de osso', kind: 'weapon', damage: 1, acc: 0.05, blade: '#c8bca8', edge: '#8a7e6a', hilt: '#3a2430', desc: 'Dano +1. Melhor que nada.',
     svg: s('<path d="M34 6l8 0l0 8l-20 20l-8 -8z" fill="#c8924a"/><path d="M12 28l8 8M10 38l6 -6" stroke="#6a3a1a" stroke-width="5" stroke-linecap="round"/>') },
-  sword_iron: { name: 'Espada de ferro', kind: 'weapon', damage: 3, acc: 0, blade: '#d8d0e8', edge: '#8a80a0', hilt: '#e85a9a', desc: 'Dano +3. Afiada e brilhante.',
+  sword_iron: { name: 'Lâmina rúnica', kind: 'weapon', damage: 3, acc: 0, blade: '#3a3640', edge: '#8aff6a', hilt: '#c0102a', desc: 'Dano +3. Afiada e brilhante.',
     svg: s('<path d="M34 6l8 0l0 8l-20 20l-8 -8z" fill="#d8dce8" stroke="#8a90a0" stroke-width="1.5"/><path d="M12 28l8 8" stroke="#ffd23a" stroke-width="5" stroke-linecap="round"/><path d="M10 38l6 -6" stroke="#6a3a1a" stroke-width="5" stroke-linecap="round"/>') },
-  net: { name: 'Rede', kind: 'weapon', damage: 0, acc: 0.2, net: true, desc: 'Não causa dano... mas é estilosa.',
+  net: { name: 'Corrente', kind: 'weapon', damage: 0, acc: 0.2, net: true, desc: 'Não causa dano... mas é estilosa.',
     svg: s('<path d="M10 40l18 -18" stroke="#a86c38" stroke-width="4" stroke-linecap="round"/><circle cx="32" cy="16" r="11" fill="#fff" fill-opacity=".4" stroke="#888" stroke-width="2"/><path d="M24 12l16 8M26 22l12 -12M30 6l4 20" stroke="#aaa" stroke-width="1"/>') },
-  straw_hat: { name: 'Chapéu de palha', kind: 'hat', hat: 'straw', desc: 'Equipe para usar o chapéu.',
-    svg: s('<ellipse cx="24" cy="30" rx="22" ry="6" fill="#e8c870"/><path d="M12 30q0 -18 12 -18q12 0 12 18z" fill="#f0d488"/><path d="M12 27h24" stroke="#e84a4a" stroke-width="4"/>') },
-  crown: { name: 'Coroa', kind: 'hat', hat: 'crown', desc: 'Para quem derrotou muitos slimes.',
-    svg: s('<path d="M6 36l4 -24l9 10l5 -14l5 14l9 -10l4 24z" fill="#ffd23a" stroke="#c89a1a" stroke-width="2"/><circle cx="24" cy="28" r="3" fill="#e84a4a"/>') },
+  straw_hat: { name: 'Cartola rasgada', kind: 'hat', hat: 'tophat', desc: 'Equipe para usar a cartola.',
+    svg: s('<path d="M4 34h40l-4 6h-32z" fill="#141018" stroke="#0e0b10" stroke-width="2.4" stroke-linejoin="miter"/><path d="M12 34v-24h24v24z" fill="#141018" stroke="#0e0b10" stroke-width="2.4" stroke-linejoin="miter"/><path d="M12 28h24" stroke="#c0102a" stroke-width="3"/><path d="M28 10l4 6" stroke="#6a6470" stroke-width="2"/>') },
+  crown: { name: 'Coroa de espinhos', kind: 'hat', hat: 'spikecrown', desc: 'Arrancada do Lodo Ancestral.',
+    svg: s('<path d="M4 38l4 -26l8 12l8 -18l8 18l8 -12l4 26z" fill="#3a3440" stroke="#0e0b10" stroke-width="2.4" stroke-linejoin="miter"/><circle cx="24" cy="30" r="4" fill="#8aff6a"/>') },
 };
 
 export function itemName(id) { return ITEMS[id]?.name || id; }
@@ -66,11 +66,14 @@ export class Inventory {
 export function weaponSvg(id) {
   const it = ITEMS[id];
   if (!it || it.kind !== 'weapon') return null;
-  if (it.net) return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 96"><path d="M16 96V34" stroke="#4e3242" stroke-width="5" stroke-linecap="round"/><circle cx="16" cy="18" r="14" fill="#efe6d8" fill-opacity=".35" stroke="#141018" stroke-width="3"/><path d="M6 10l20 16M4 20l22 -12M16 4v28" stroke="#cfc4b4" stroke-width="1.5"/></svg>`;
+  if (it.net) return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 96"><path d="M16 96V60" stroke="#0e0b10" stroke-width="6"/><path d="M16 96V60" stroke="#3a2a24" stroke-width="3"/>${Array.from({ length: 7 }, (_, i) => `<ellipse cx="16" cy="${54 - i * 8}" rx="${i % 2 ? 3 : 5}" ry="5" fill="none" stroke="#0e0b10" stroke-width="4"/><ellipse cx="16" cy="${54 - i * 8}" rx="${i % 2 ? 3 : 5}" ry="5" fill="none" stroke="#8a8490" stroke-width="2"/>`).join('')}</svg>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 96">
-<path d="M16 2l9 12v50h-18v-50z" fill="${it.blade}" stroke="#141018" stroke-width="3" stroke-linejoin="miter"/>
-<path d="M16 6v56" stroke="${it.edge}" stroke-width="2.5"/>
-<path d="M2 64h28l-3 7h-22z" fill="${it.hilt}" stroke="#141018" stroke-width="3" stroke-linejoin="miter"/>
-<rect x="12" y="71" width="8" height="17" fill="#2a1820" stroke="#141018" stroke-width="2.5"/>
-<path d="M16 88l6 6h-12z" fill="${it.hilt}" stroke="#141018" stroke-width="2.5"/></svg>`;
+<path d="M16 1l8 12l-3 6l4 8l-4 8l4 8l-4 8l3 9h-16l3 -9l-4 -8l4 -8l-4 -8l4 -8l-3 -6z" fill="${it.blade}" stroke="#0e0b10" stroke-width="2.6" stroke-linejoin="miter"/>
+<path d="M16 6v54" stroke="${it.edge}" stroke-width="2.4"/>
+<path d="M1 62l6 -4h18l6 4l-4 6h-22z" fill="${it.hilt}" stroke="#0e0b10" stroke-width="2.6" stroke-linejoin="miter"/>
+<rect x="12" y="68" width="8" height="18" fill="#141018" stroke="#0e0b10" stroke-width="2"/><path d="M12 72h8M12 77h8M12 82h8" stroke="#3a3440" stroke-width="1.4"/>
+<path d="M16 86l6 6l-6 4l-6 -4z" fill="${it.hilt}" stroke="#0e0b10" stroke-width="2.4"/></svg>`;
 }
+
+// ícones das armas = o próprio sprite da arma
+for (const id of ['sword_wood', 'sword_iron', 'net']) ITEMS[id].svg = weaponSvg(id);

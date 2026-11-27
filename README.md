@@ -38,7 +38,7 @@ A câmera é fixa. Portas só abrem tocando nelas.
 ## Recursos
 
 - **Mapa plano**: todo o terreno, inclusive água e mar, fica no mesmo nível.
-- **Estilo dark fofo**: paleta escura (roxo, rosa, vermelho-sangue, osso) com carinhas fofas e detalhes de terror.
+- **Estilo dark punk místico**: traço grosso de tinta, espinhos, tachas, arame farpado, runas e olhos que brilham; paleta quase preta com verde tóxico, vermelho-sangue, violeta e osso.
 - **Mundo cilíndrico**: o mundo é plano na lógica e é enrolado no vertex shader
   (`public/js/curve.js`). Curvatura frontal e lateral ajustáveis.
 - **Objetos 2D em SVG ("tapa-buraco")**: billboards que sempre encaram a câmera, ou deitados no chão.

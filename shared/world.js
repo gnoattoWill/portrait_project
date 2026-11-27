@@ -335,7 +335,7 @@ export function normalizeWorld(w) {
 // ---------- Mundo padrão ----------
 export function createDefaultWorld(seed = 1234, W = 64, H = 64) {
   const rnd = mulberry32(seed);
-  const world = { version: WORLD_VERSION, tilesetVersion: TILESET_VERSION, name: 'Ilha', tileset: clone(DEFAULT_TILESET), sheets: {}, rooms: {} };
+  const world = { version: WORLD_VERSION, tilesetVersion: TILESET_VERSION, name: 'Ilha Maldita', tileset: clone(DEFAULT_TILESET), sheets: {}, rooms: {} };
   const main = createRoom({ id: 'main', name: 'Ilha', w: W, h: H, floor: 'grass', outdoor: true });
   world.rooms.main = main;
   const set = (x, z, t) => { if (x >= 0 && z >= 0 && x < W && z < H) main.ground[z * W + x] = t; };
@@ -406,17 +406,17 @@ export function createDefaultWorld(seed = 1234, W = 64, H = 64) {
   }
   main.spawn = { x: 24.5, z: 31.5 };
   const npc = (room, n) => { const s = sanitizeNpc({ id: makeId('n'), ...n }); room.npcs[s.id] = s; };
-  npc(main, { name: 'Prefeita Lu', x: 26.5, z: 30.5, behavior: 'idle', look: { skin: '#e8dcef', hair: 'bun', hairColor: '#e8e8f0', shirt: 'dress', shirtColor: '#5b3a7a', extra: 'glasses', eyes: 'happy', hat: 'witch', hatColor: '#1e1628' },
-    dialog: ['Bem-vinda, criaturinha da noite!', 'Arraste na parte de baixo da tela para andar. Um toque rápido lá embaixo ataca.', 'Toque em cima de alguém ou de alguma coisa para interagir... ou num inimigo para travar a mira.', 'Cuidado com as gosminhas do outro lado do rio!'] });
-  npc(main, { name: 'Pipo', x: 22.5, z: 37.5, behavior: 'wander', radius: 4, look: { skin: '#cfe8d8', hair: 'spiky', hairColor: '#e85a9a', shirt: 'stripes', shirtColor: '#1e1628', extra: 'stitches', hat: 'none' },
-    dialog: ['Oi! Eu adoro passear no escurinho.', 'Toque numa árvore de maçãs para colher uma!'] });
-  npc(main, { name: 'Remendinho', sprite: 'bunny', x: 14.5, z: 24.5, behavior: 'wander', radius: 5, speed: 2.2, dialog: ['*fareja*'] });
+  npc(main, { name: 'Bruxa Morgana', x: 26.5, z: 30.5, behavior: 'idle', look: { skin: '#9a96a8', hair: 'long', hairColor: '#d8d0c0', eyes: 'glow', eyeColor: '#b06aff', mouth: 'smirk', shirt: 'robe', shirtColor: '#3a2440', hat: 'hood', hatColor: '#1e1a24', extra: 'runes' },
+    dialog: ['Mais uma alma perdida na ilha... seja bem-vinda.', 'Arraste na parte de baixo da tela para andar. Um toque rápido lá embaixo ataca.', 'Toque em qualquer parte de cima para interagir com o que está perto, ou para travar a mira num inimigo.', 'Os lodos do outro lado do rio têm fome. Leve sua lâmina.'] });
+  npc(main, { name: 'Rato', x: 22.5, z: 37.5, behavior: 'wander', radius: 4, look: { skin: '#a8c0a8', hair: 'mohawk', hairColor: '#c0102a', eyes: 'angry', eyeColor: '#ffd23a', mouth: 'fangs', shirt: 'jacket', shirtColor: '#141018', pantsColor: '#2a2a34', extra: 'chain' },
+    dialog: ['Ei. Tá olhando o quê?', 'Sacode a árvore de frutos-sangue. Às vezes cai algo comível.'] });
+  npc(main, { name: 'Costurado', sprite: 'bunny', x: 14.5, z: 24.5, behavior: 'wander', radius: 5, speed: 2.2, dialog: ['*os pontos rangem*'] });
   for (const [x, z] of [[52, 24], [54, 30], [51, 36], [55, 20]])
-    npc(main, { name: 'Gosminha', sprite: 'slime', x: x + 0.5, z: z + 0.5, behavior: 'wander', radius: 3, speed: 1.6, hostile: true, attackable: true, hp: 3, damage: 1, drop: 'goo', dropChance: 0.8, respawn: 25 });
-  npc(main, { name: 'Gosma Rainha', sprite: 'slime_blue', x: 55.5, z: 44.5, behavior: 'wander', radius: 2, speed: 1.2, hostile: true, attackable: true, hp: 12, damage: 2, drop: 'crown', dropChance: 1, respawn: 120, aggro: 6 });
-  npc(main, { name: 'Morceguinho', sprite: 'bat', x: 50.5, z: 12.5, behavior: 'wander', radius: 5, speed: 2.6, hostile: true, attackable: true, hp: 2, damage: 1, drop: 'feather', dropChance: 0.7, respawn: 30 });
+    npc(main, { name: 'Lodo', sprite: 'slime', x: x + 0.5, z: z + 0.5, behavior: 'wander', radius: 3, speed: 1.6, hostile: true, attackable: true, hp: 3, damage: 1, drop: 'goo', dropChance: 0.8, respawn: 25 });
+  npc(main, { name: 'Lodo Ancestral', sprite: 'slime_blue', x: 55.5, z: 44.5, behavior: 'wander', radius: 2, speed: 1.2, hostile: true, attackable: true, hp: 12, damage: 2, drop: 'crown', dropChance: 1, respawn: 120, aggro: 6 });
+  npc(main, { name: 'Morcego de fenda', sprite: 'bat', x: 50.5, z: 12.5, behavior: 'wander', radius: 5, speed: 2.6, hostile: true, attackable: true, hp: 2, damage: 1, drop: 'feather', dropChance: 0.7, respawn: 30 });
   const shopRoom = Object.values(world.rooms).find(r => r.name === 'Loja');
-  if (shopRoom) npc(shopRoom, { name: 'Vendedor Tom', x: 6.5, z: 2.5, behavior: 'idle', look: { hair: 'curly', hairColor: '#141018', skin: '#9a8aa8', shirt: 'overall', shirtColor: '#efe6d8', pantsColor: '#6a1a2e', extra: 'mustache', hat: 'horns', hatColor: '#b0203a' },
-    dialog: ['Bem-vinda à loja de poções!', 'Ainda estou mexendo o caldeirão...', 'Volte quando a lua estiver cheia!'] });
+  if (shopRoom) npc(shopRoom, { name: 'Alquimista Vex', x: 6.5, z: 2.5, behavior: 'idle', look: { skin: '#6a5a60', hair: 'bald', eyes: 'slit', eyeColor: '#3ad0b0', mouth: 'sewn', shirt: 'straps', shirtColor: '#2a2430', pantsColor: '#2e3a26', hat: 'tophat', hatColor: '#141018', extra: 'scar' },
+    dialog: ['Poções, venenos, maldições... tudo tem um preço.', 'O caldeirão ainda está borbulhando.', 'Volte quando a lua sangrar.'] });
   return world;
 }

@@ -283,12 +283,13 @@ export class Avatar {
       const a = Math.pow(k, 1.4) * tr.fade;
       // camada externa (larga, rosa/violeta)
       pos.set([g.bx, g.by, g.z, tx, ty, g.z], i * 6);
-      const r = 1, gg = 0.35 + 0.3 * k, b = 0.85 - 0.15 * k;
-      col.set([r * 0.6, gg * 0.4, b, a * 0.15, r, gg, b, Math.min(1, a * 1.15)], i * 8);
+      // véu: violeta místico na cauda -> verde tóxico na ponta
+      const r = 0.69 - 0.15 * k, gg = 0.42 + 0.58 * k, b = 1 - 0.58 * k;
+      col.set([r * 0.5, gg * 0.4, b * 0.6, a * 0.15, r, gg, b, Math.min(1, a * 1.15)], i * 8);
       // núcleo (fino, claro), perto da ponta
       const cx0 = g.bx + (tx - g.bx) * 0.62, cy0 = g.by + (ty - g.by) * 0.62;
       pos.set([cx0, cy0, g.z + 0.002, tx, ty, g.z + 0.002], (N + i) * 6);
-      col.set([1, 0.9, 0.97, 0, 1, 0.97, 1, a], (N + i) * 8);
+      col.set([0.85, 1, 0.8, 0, 0.95, 1, 0.9, a], (N + i) * 8);
     }
     const geo = tr.mesh.geometry;
     geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true;

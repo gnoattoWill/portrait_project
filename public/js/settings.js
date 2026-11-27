@@ -41,7 +41,7 @@ export const SETTINGS_DEF = [
     { key: 'curveSide', label: 'Curvatura lateral (1/raio)', type: 'range', min: 0, max: 0.08, step: 0.002, def: 0.0 },
     { key: 'curveIndoor', label: 'Curvatura em interiores (%)', type: 'range', min: 0, max: 100, step: 5, def: 0 },
     { key: 'fogFar', label: 'Distância da neblina', type: 'range', min: 15, max: 150, step: 1, def: 42 },
-    { key: 'skyColor', label: 'Cor do céu', type: 'color', def: '#2e2140' },
+    { key: 'skyColor', label: 'Cor do céu', type: 'color', def: '#120e16' },
   ] },
   { group: 'Câmera', items: [
     { key: 'camDistance', label: 'Distância', type: 'range', min: 3, max: 30, step: 0.5, def: 10 },
@@ -85,12 +85,13 @@ for (const g of SETTINGS_DEF) for (const it of g.items) defaults[it.key] = it.de
 export const settings = { ...defaults };
 const listeners = new Set();
 
-const SETTINGS_VERSION = 3;
+const SETTINGS_VERSION = 4;
 export function loadSettings() {
   try {
     const st = JSON.parse(localStorage.getItem(KEY) || '{}');
     if ((st._v || 1) < 2) { delete st.skyColor; delete st.fogFar; }
     if ((st._v || 1) < 3) delete st.lockRange;
+    if ((st._v || 1) < 4) { delete st.skyColor; }
     Object.assign(settings, st);
   } catch {}
   settings._v = SETTINGS_VERSION;

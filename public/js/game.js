@@ -21,11 +21,11 @@ export class Game extends EventTarget {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 400);
-    this.scene.add(new THREE.HemisphereLight(0xe8d8ff, 0x3a2a48, 1.9));
-    const sun = new THREE.DirectionalLight(0xffd8f0, 1.0);
+    this.scene.add(new THREE.HemisphereLight(0xd8d0e8, 0x2a2430, 1.8));
+    const sun = new THREE.DirectionalLight(0xc8ffd8, 0.9);
     sun.position.set(-0.5, 1, 0.7);
     this.scene.add(sun);
-    this.scene.fog = new THREE.Fog(0x2e2140, 18, 42);
+    this.scene.fog = new THREE.Fog(0x120e16, 16, 40);
 
     this.view = new WorldView(this.scene);
     this.input = new Input(canvas);
@@ -145,7 +145,7 @@ export class Game extends EventTarget {
   applyLook() {
     const r = this.room;
     const indoor = r && !r.outdoor;
-    const sky = indoor ? new THREE.Color(0x120c18) : new THREE.Color(settings.skyColor);
+    const sky = indoor ? new THREE.Color(0x08060a) : new THREE.Color(settings.skyColor);
     this.scene.background = sky;
     this.scene.fog.color.copy(sky);
     const far = settings.fogFar;
@@ -759,11 +759,11 @@ export class Game extends EventTarget {
   drawInk(time) {
     const ink = this.ink, W = settings.inkWidth, p = this.player;
     ink.begin(0); // sem "fervura": traço estável
-    const PINK = '#ff8ac8', BLOOD = '#ff3a5a', BONE = '#efe6d8', VIOLET = '#a77bd0';
+    const PINK = '#8aff6a', BLOOD = '#ff2a3a', BONE = '#d8d0c0', VIOLET = '#b06aff';
     if (settings.showInteractLines && this.tapNow?.kind === 'lock' && this.lockCand) {
       const c = this.lockCand;
-      ink.line([[p.x, p.z], [c.av.x, c.av.z]], { width: W * 0.6, color: '#ff8a9a', dash: 0.3, alpha: 0.7, seed: 5 });
-      ink.poly(c.av.x, c.av.z, 0.5, 3, { width: W * 0.8, color: '#ff8a9a', alpha: 0.8, rot: -Math.PI / 2, seed: 9 });
+      ink.line([[p.x, p.z], [c.av.x, c.av.z]], { width: W * 0.6, color: '#ff5a5a', dash: 0.3, alpha: 0.7, seed: 5 });
+      ink.poly(c.av.x, c.av.z, 0.5, 3, { width: W * 0.8, color: '#ff5a5a', alpha: 0.8, rot: -Math.PI / 2, seed: 9 });
     }
     if (settings.showInteractLines && this.focus && !this.talk && this.tapNow === this.focus) {
       const f = this.focus;
@@ -795,17 +795,17 @@ export class Game extends EventTarget {
       dbg.line([[x + 0.08, z + 0.08], [x + 0.92, z + 0.08], [x + 0.92, z + 0.92], [x + 0.08, z + 0.92]], { ...L, color: '#ff4a6a', closed: true });
     }
     dbg.poly(p.x, p.z, settings.playerRadius, 8, { ...L, color: '#efe6d8', alpha: 0.8 });
-    dbg.poly(p.x, p.z, settings.interactRange, 16, { ...L, color: '#ff8ac8', alpha: 0.3 });
+    dbg.poly(p.x, p.z, settings.interactRange, 16, { ...L, color: '#8aff6a', alpha: 0.3 });
     for (const s of this.npcs.list.values()) {
       if (s.deadUntil) continue;
-      dbg.poly(s.av.x, s.av.z, 0.3, 6, { ...L, color: s.def.hostile ? '#ff4a6a' : '#a77bd0', alpha: 0.8 });
+      dbg.poly(s.av.x, s.av.z, 0.3, 6, { ...L, color: s.def.hostile ? '#ff4a6a' : '#b06aff', alpha: 0.8 });
       if (s.def.hostile) dbg.poly(s.av.x, s.av.z, s.def.aggro, 20, { ...L, color: '#ff4a6a', alpha: 0.2 });
     }
     for (const o of Object.values(this.room.objects)) {
       const en = this.view.ts.get(o.t);
       if (en?.cat !== 'portal') continue;
       const pp = portalPoint(o, en);
-      if (Math.hypot(pp.x - p.x, pp.z - p.z) < R) dbg.poly(pp.x, pp.z, 0.25, 4, { ...L, color: '#a77bd0', rot: 0, alpha: 0.8 });
+      if (Math.hypot(pp.x - p.x, pp.z - p.z) < R) dbg.poly(pp.x, pp.z, 0.25, 4, { ...L, color: '#b06aff', rot: 0, alpha: 0.8 });
     }
     dbg.end();
   }
