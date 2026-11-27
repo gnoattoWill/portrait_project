@@ -1,0 +1,93 @@
+// Linhas de "tinta" grossas e angulares no chão (estilo desenhado à mão, que
+// "fervem" levemente — redesenhadas com um tremor novo algumas vezes por segundo).
+// Usado para linhas de interação, mira travada, arco de ataque e marcas de colisão.
+import * as THREE from 'three';
+import { curved } from './curve.js';
+
+export const INK = '#141018';
+
+export class InkLayer {
+  constructor(scene) {
+    this.geo = new THREE.BufferGeometry();
+    this.mat = curved(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6, side: THREE.DoubleSide }));
+    this.mesh = new THREE.Mesh(this.geo, this.mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 7;
+    scene.add(this.mesh);
+    this.pos = []; this.col = []; this.idx = [];
+    this.seed = 1; this.boil = 0;
+    this.c = new THREE.Color();
+  }
+
+  begin(time) {
+    this.pos.length = 0; this.col.length = 0; this.idx.length = 0;
+    this.boil = Math.floor(time * 8); // 8 "quadros de tinta" por segundo
+  }
+
+  rnd(k) { // pseudo-aleatório estável dentro do mesmo quadro de tinta
+    const x = Math.sin((k + this.boil * 7.31) * 12.9898) * 43758.5453;
+    return x - Math.floor(x);
+  }
+
+  quad(a, b, w0, w1, color, alpha, y) {
+    const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
+    const nx = -dz / l, nz = dx / l;
+    const k = this.pos.length / 3;
+    this.pos.push(a[0] + nx * w0, y, a[1] + nz * w0, a[0] - nx * w0, y, a[1] - nz * w0, b[0] - nx * w1, y, b[1] - nz * w1, b[0] + nx * w1, y, b[1] + nz * w1);
+    this.c.set(color);
+    for (let i = 0; i < 4; i++) this.col.push(this.c.r, this.c.g, this.c.b, alpha);
+    this.idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  }
+
+  // polilinha angular: pontos tremidos, segmentos com leve afinamento nas pontas
+  line(pts, { width = 0.07, color = INK, alpha = 1, closed = false, jitter = 0.03, outline = true, dash = 0, y = 0.035, seed = 0 } = {}) {
+    if (pts.length < 2) return;
+    const P = pts.map((p, i) => [p[0] + (this.rnd(seed + i * 3.1) - 0.5) * jitter * 2, p[1] + (this.rnd(seed + i * 5.7 + 1) - 0.5) * jitter * 2]);
+    if (closed) P.push(P[0]);
+    const segs = [];
+    for (let i = 0; i < P.length - 1; i++) {
+      if (dash) {
+        const a = P[i], b = P[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const n = Math.max(1, Math.round(l / dash));
+        for (let j = 0; j < n; j += 2) {
+          const t0 = j / n, t1 = Math.min(1, (j + 1) / n);
+          segs.push([[a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0], [a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1]]);
+        }
+      } else segs.push([P[i], P[i + 1]]);
+    }
+    segs.forEach(([a, b], i) => {
+      const w = width * (0.8 + this.rnd(seed + i * 9.3) * 0.4);
+      // estende um pouco cada segmento para cantos "vazados" e angulosos
+      const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, e = w * 0.6;
+      const a2 = [a[0] - dx / l * e, a[1] - dz / l * e], b2 = [b[0] + dx / l * e, b[1] + dz / l * e];
+      if (outline && color !== INK) this.quad(a2, b2, w * 1.9, w * 1.6, INK, alpha, y);
+      this.quad(a2, b2, w, w * 0.75, color, alpha, y + 0.002);
+    });
+  }
+
+  poly(cx, cz, r, sides, opts = {}) {
+    const rot = opts.rot ?? 0.3, pts = [];
+    for (let i = 0; i < sides; i++) { const a = rot + i / sides * Math.PI * 2; pts.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]); }
+    this.line(pts, { ...opts, closed: true });
+  }
+
+  cross(cx, cz, s, opts = {}) {
+    this.line([[cx - s, cz - s], [cx + s, cz + s]], opts);
+    this.line([[cx + s, cz - s], [cx - s, cz + s]], { ...opts, seed: (opts.seed || 0) + 11 });
+  }
+
+  // setor (arco de ataque)
+  sector(cx, cz, rot, arc, r, opts = {}) {
+    const pts = [[cx, cz]];
+    const n = 6;
+    for (let i = 0; i <= n; i++) { const a = rot - arc / 2 + arc * i / n; pts.push([cx + Math.sin(a) * r, cz + Math.cos(a) * r]); }
+    this.line(pts, { ...opts, closed: true });
+  }
+
+  end() {
+    this.geo.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    this.geo.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 4));
+    this.geo.setIndex(this.idx);
+    this.geo.computeBoundingSphere();
+  }
+}

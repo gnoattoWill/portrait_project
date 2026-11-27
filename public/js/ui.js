@@ -225,6 +225,23 @@ export class UI {
     g.addEventListener('saved', e => this.toast(g.mode === 'online' ? 'Mundo salvo no servidor' : `Jogo salvo (${Math.round(e.detail / 1024)} KB)`));
     g.addEventListener('togglebuild', () => this.toggleBuild());
     g.addEventListener('hp', () => this.renderHearts());
+    g.addEventListener('focus', e => { $('#hint').textContent = e.detail ? '👆 ' + e.detail.label : ''; });
+    g.addEventListener('lock', e => { $('#hint').dataset.lock = e.detail || ''; });
+    let stRaf = 0;
+    g.addEventListener('stamina', () => {
+      if (stRaf) return;
+      stRaf = requestAnimationFrame(() => {
+        stRaf = 0;
+        const f = Math.max(0, g.stamina / settings.staminaMax);
+        const el = $('#stamina');
+        el.firstChild.style.width = (f * 100) + '%';
+        el.classList.toggle('low', f < 0.3 || g.exhausted);
+        el.title = `Stamina ${Math.round(g.stamina)}/${settings.staminaMax} · chance de acerto ${Math.round(g.hitChance() * 100)}%`;
+        el.dataset.chance = Math.round(g.hitChance() * 100) + '%';
+      });
+    });
+    g.addEventListener('invwheel', e => this.wheel(e.detail));
+    g.addEventListener('inventory', () => { if (this.wheelOpen) this.renderWheel(); });
     const tb = $('#talkbox');
     tb.addEventListener('pointerdown', e => { e.preventDefault(); g.advanceTalk(); });
     g.addEventListener('talk', e => {
@@ -245,7 +262,7 @@ export class UI {
     g.addEventListener('buildchange', () => this.renderBuildbar());
     g.addEventListener('nearportal', e => {
       const p = e.detail;
-            $('#hint').textContent = p ? (p.o.link ? `Toque na porta para entrar: ${g.world.rooms[p.o.link.room]?.name || '?'}` : 'Porta sem destino') : '';
+            void p; // a dica agora vem do sistema de foco (interação só de perto)
     });
     g.addEventListener('ops', e => {
       if (e.detail.some(op => op.type.startsWith('tile') || op.type === 'sheetAdd' || op.type === 'tilesetReplace') && g.build.active) this.renderBuildbar();
@@ -570,6 +587,56 @@ export class UI {
         back();
       }, 'primary'],
     ]);
+  }
+
+  // ---------- inventário por gestos (lista vertical que entra pela esquerda) ----------
+  wheel(cmd) {
+    const g = this.game, el = $('#invwheel');
+    if (cmd.open) {
+      if (this.wheelOpen) return;
+      this.wheelOpen = true; g.input.invOpen = true;
+      this.wheelIdx = Math.max(0, Math.min(this.wheelIdx || 0, g.inv.slots.length - 1));
+      el.hidden = false; requestAnimationFrame(() => el.classList.add('open'));
+      $('#hint').classList.add('dim');
+      this.renderWheel();
+    } else if (cmd.open === false) {
+      this.wheelOpen = false; g.input.invOpen = false;
+      el.classList.remove('open');
+      $('#hint').classList.remove('dim');
+      setTimeout(() => { if (!this.wheelOpen) el.hidden = true; }, 220);
+    } else if (cmd.step && this.wheelOpen) {
+      const n = g.inv.slots.length;
+      if (!n) return;
+      const ni = Math.max(0, Math.min(n - 1, this.wheelIdx + cmd.step));
+      if (ni === this.wheelIdx) return;
+      this.wheelIdx = ni;
+      this.renderWheel(cmd.step);
+    } else if (cmd.select && this.wheelOpen) {
+      const sl = g.inv.slots[this.wheelIdx];
+      if (sl) g.useItem(sl.id);
+      this.renderWheel();
+    }
+  }
+
+  renderWheel(dir = 0) {
+    const g = this.game, list = $('#invwheel .list');
+    const slots = g.inv.slots;
+    this.wheelIdx = Math.max(0, Math.min(this.wheelIdx, slots.length - 1));
+    const row = (k, cls) => {
+      const sl = slots[k];
+      if (!sl) return h('div', { class: 'wrow ghost ' + cls });
+      const it = ITEMS[sl.id];
+      const eq = g.inv.weapon === sl.id || g.inv.hat === sl.id;
+      const act = it.kind === 'food' ? 'comer' : it.kind === 'weapon' ? (eq ? 'guardar' : 'empunhar') : it.kind === 'hat' ? (eq ? 'tirar' : 'vestir') : 'examinar';
+      return h('div', { class: 'wrow ' + cls + (eq ? ' eq' : '') },
+        h('img', { src: svgToDataUrl(it.svg), alt: '' }),
+        h('div', { class: 'wtxt' }, h('b', {}, it.name + (sl.n > 1 ? ` ×${sl.n}` : '')), cls === 'cur' ? h('small', {}, `toque: ${act}`) : null));
+    };
+    if (!slots.length) list.replaceChildren(h('div', { class: 'wrow cur' }, h('div', { class: 'wtxt' }, h('b', {}, 'Inventário vazio'), h('small', {}, 'deslize ← para fechar'))));
+    else list.replaceChildren(row(this.wheelIdx - 1, 'prev'), row(this.wheelIdx, 'cur'), row(this.wheelIdx + 1, 'next'));
+    list.classList.remove('up', 'down');
+    if (dir) { void list.offsetWidth; list.classList.add(dir > 0 ? 'down' : 'up'); }
+    $('#invwheel .pos').textContent = slots.length ? `${this.wheelIdx + 1}/${slots.length}` : '';
   }
 
   // ---------- vida ----------

@@ -50,6 +50,7 @@ export class Input {
     this.knob.style.width = this.knob.style.height = (s * 0.42) + 'px';
     this.base.style.setProperty('--joy-op', settings.joystickOpacity);
     this.line.style.top = ((1 - settings.moveZone) * 100) + '%';
+    document.documentElement.style.setProperty('--mz', (settings.moveZone * 100) + '%');
     this.line.hidden = !settings.showZoneLine;
   }
   layoutJoystick() { this.layout(); }
@@ -59,7 +60,7 @@ export class Input {
     if (e.button === 2) return;
     this.canvas.setPointerCapture?.(e.pointerId);
     const zone = this.zoneOf(e.clientY);
-    const p = { zone, x0: e.clientX, y0: e.clientY, t0: performance.now(), moved: 0 };
+    const p = { zone, x0: e.clientX, y0: e.clientY, t0: performance.now(), moved: 0, lastY: e.clientY, stepped: false };
     this.pointers.set(e.pointerId, p);
     if (zone === 'move' && !this.joy.active) {
       this.joy.active = true; this.joy.id = e.pointerId;
@@ -85,6 +86,12 @@ export class Input {
       this.joy.x = dx; this.joy.y = dy;
       this.knob.style.transform = `translate(${dx * R * 0.6}px, ${dy * R * 0.6}px)`;
     } else if (p.zone === 'act' && this.buildMode) this.fire('buildMove', e);
+    else if (p.zone === 'act' && this.invOpen) {
+      // deslizar para cima/baixo percorre a lista do inventário
+      const STEP = 46;
+      while (e.clientY - p.lastY > STEP) { p.lastY += STEP; p.stepped = true; this.fire('invStep', 1); }
+      while (e.clientY - p.lastY < -STEP) { p.lastY -= STEP; p.stepped = true; this.fire('invStep', -1); }
+    }
     if (e.pointerType === 'mouse') this.fire('hover', e);
   }
 
@@ -96,8 +103,18 @@ export class Input {
     if (this.joy.active && e.pointerId === this.joy.id) this.endJoy();
     if (p.zone === 'act' && this.buildMode) { this.fire('buildUp', e); return; }
     if (cancel) return;
-    if (p.zone === 'move' && quick) this.fire(this.buildMode ? 'buildTap' : 'attackTap', e);
-    else if (p.zone === 'act' && p.moved < 20) this.fire('interactTap', e);
+    if (p.zone === 'move' && quick) { this.fire(this.buildMode ? 'buildTap' : 'attackTap', e); return; }
+    if (p.zone !== 'act') return;
+    const dx = e.clientX - p.x0, dy = e.clientY - p.y0;
+    const horiz = Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.3;
+    if (this.invOpen) {
+      if (horiz && dx < 0) this.fire('invClose', e);
+      else if (p.moved < 20) this.fire('invSelect', e);
+      else if (!p.stepped && Math.abs(dy) > 25) this.fire('invStep', dy > 0 ? 1 : -1);
+    } else {
+      if (horiz && dx > 0) this.fire('invOpen', e);
+      else if (p.moved < 20) this.fire('interactTap', e);
+    }
   }
 
   endJoy() {

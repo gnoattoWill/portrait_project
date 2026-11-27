@@ -72,9 +72,11 @@ export class NpcManager {
     s.talk++;
   }
 
-  // golpe do jogador: retorna quantos foram atingidos
-  hit(px, pz, dirRot, range, arc, dmg) {
+  // golpe do jogador. arc = meia-abertura em radianos. chance = 0..1 por alvo.
+  // Retorna quantos alvos estavam na área.
+  hit(px, pz, dirRot, range, arc, dmg, chance = 1) {
     let n = 0;
+    const g = this.game;
     const dx = Math.sin(dirRot), dz = Math.cos(dirRot);
     for (const s of this.list.values()) {
       if (s.deadUntil || !s.def.attackable) continue;
@@ -82,7 +84,9 @@ export class NpcManager {
       if (d > range + NPC_R) continue;
       if (d > 0.35 && (ox * dx + oz * dz) / d < Math.cos(arc)) continue;
       n++;
+      if (Math.random() > chance) { g.floatText(s.av.x, s.av.z, 'Errou!', 'miss', s.av.h); continue; }
       s.hp -= dmg;
+      g.floatText(s.av.x, s.av.z, '-' + dmg, 'dmg', s.av.h);
       s.av.flash(); s.av.setHp(s.hp, s.def.hp);
       const k = settings.knockback / Math.max(d, 0.3);
       s.kx = ox * k; s.kz = oz * k;
@@ -120,7 +124,11 @@ export class NpcManager {
       const leash = def.radius + def.aggro + 4;
       if (def.hostile && !g.dead && toP < def.aggro && homeD < leash) {
         tx = p.x; tz = p.z; speed = def.speed * 1.35;
-        if (toP < 0.75 && s.atkCd <= 0) { s.atkCd = 1.0; av.attack(Math.atan2(p.x - av.x, p.z - av.z)); g.damagePlayer(def.damage, av.x, av.z); }
+        if (toP < 0.75 && s.atkCd <= 0) {
+          s.atkCd = 1.0; av.attack(Math.atan2(p.x - av.x, p.z - av.z));
+          if (Math.random() * 100 < settings.npcHitChance) g.damagePlayer(def.damage, av.x, av.z);
+          else g.floatText(p.x, p.z, 'Desviou!', 'miss', p.h);
+        }
         if (toP < 0.6) tx = null;
       } else if (def.behavior === 'follow' && toP < 10 && toP > 1.6) {
         tx = p.x; tz = p.z;

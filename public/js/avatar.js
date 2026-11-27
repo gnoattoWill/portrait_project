@@ -52,7 +52,12 @@ export class Avatar {
     this.slashMat = curved(new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0 }));
     this.slash = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.3), this.slashMat);
     this.slash.frustumCulled = false; this.slash.visible = false; this.slash.renderOrder = 6;
-    this.group.add(this.sprite, this.shadow, this.slash);
+    // arma na mão: aponta sempre para onde o personagem olha
+    this.weaponMat = curved(new THREE.MeshBasicMaterial({ alphaTest: 0.5, side: THREE.DoubleSide }));
+    this.weapon = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.78).translate(0, 0.3, 0), this.weaponMat);
+    this.weapon.frustumCulled = false; this.weapon.visible = false;
+    this.swingArc = Math.PI * 100 / 180; this.swingDur = 0.22;
+    this.group.add(this.sprite, this.shadow, this.slash, this.weapon);
     scene.add(this.group);
     this.x = 0; this.y = 0; this.z = 0; this.rot = 0; this.speed = 0;
     this.walkT = 0; this.flashT = 0; this.attackT = 0; this.hp = null; this.maxHp = null;
@@ -104,7 +109,17 @@ export class Avatar {
   }
 
   flash() { this.flashT = 0.18; }
-  attack(dirRot) { this.attackT = 0.22; if (dirRot != null) this.rot = dirRot; }
+  attack(dirRot, arc) { this.attackT = this.swingDur; if (arc) this.swingArc = arc; if (dirRot != null) this.rot = dirRot; }
+
+  setWeapon(svg) {
+    if (!svg) { this.weapon.visible = false; this.weaponKey = null; return; }
+    if (this.weaponKey === svg) return;
+    this.weaponKey = svg;
+    svgCanvas(svg, 64, 192).then(c => {
+      if (this.weaponKey !== svg) return;
+      this.weaponMat.map = canvasTexture(c); this.weaponMat.needsUpdate = true; this.weapon.visible = true;
+    });
+  }
 
   applyTex(force) {
     if (!this.tex) return;
@@ -129,7 +144,25 @@ export class Avatar {
     let sx = side < -0.05 ? -1 : 1;
     if (this.kind === 'creature') sx = side > 0.05 ? -1 : 1;
     let rz = -side * Math.min(1, this.speed / 5) * 0.12;
-    if (this.attackT > 0) { this.attackT -= dt; rz += Math.sin((0.22 - this.attackT) / 0.22 * Math.PI) * 0.35 * (side < 0 ? 1 : -1); }
+    let swing = 0;
+    if (this.attackT > 0) {
+      this.attackT -= dt;
+      const t = 1 - Math.max(0, this.attackT) / this.swingDur;
+      rz += Math.sin(t * Math.PI) * 0.25 * (side < 0 ? 1 : -1);
+      swing = (t - 0.5) * this.swingArc; // varre o arco do ataque
+    }
+    // arma: ângulo na tela a partir da direção no mundo (câmera fixa olhando para -z)
+    if (this.weaponKey) {
+      const reach = 0.3 + (this.attackT > 0 ? 0.12 : 0);
+      const wr = Math.atan2(dx, dz) - swing;
+      const wdx = Math.sin(wr), wdz = Math.cos(wr);
+      this.weapon.position.set(wdx * reach, 0.6 + bob, wdz * reach);
+      // "para cima" do sprite gira até (wdx, -wdz) na tela (afastar-se = subir);
+      // a profundidade encurta a lâmina para ela não atravessar o chão
+      const sy = -wdz * 0.5;
+      this.weapon.rotation.set(0, camYaw, Math.atan2(-wdx, sy));
+      this.weapon.scale.set(1, Math.max(0.45, Math.hypot(wdx, sy)), 1);
+    }
     const sq = this.kind === 'creature' && moving ? 1 + Math.sin(this.walkT * Math.PI * 2) * 0.1 : 1 + bob * 0.6;
     this.sprite.scale.set(sx * this.w * (this.kind === 'creature' ? 2 - sq : 1), this.h * sq, 1);
     this.sprite.rotation.z = rz;

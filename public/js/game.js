@@ -5,10 +5,11 @@ import { WorldView } from './renderer.js';
 import { Avatar, PlayerController } from './avatar.js';
 import { Input } from './input.js';
 import { Net } from './net.js';
-import { settings, onSettings } from './settings.js';
+import { settings, onSettings, setSetting } from './settings.js';
 import { saveGame } from './storage.js';
 import { NpcManager, Pickups } from './npc.js';
-import { Inventory, ITEMS } from './items.js';
+import { InkLayer } from './ink.js';
+import { Inventory, ITEMS, weaponSvg } from './items.js';
 import { loadLook, saveLook, normalizeLook } from './character.js';
 import { applyOp, createDefaultWorld, normalizeWorld, makeId, canPlace, portalPoint, footprint, portalRoomOps, clone, objCenter } from '/shared/world.js';
 
@@ -52,6 +53,10 @@ export class Game extends EventTarget {
     this.npcs = new NpcManager(this);
     this.pickups = new Pickups(this);
     this.objHitCd = new Map();
+    this.ink = new InkLayer(this.scene);
+    this.floaters = [];
+    this.stamina = settings.staminaMax; this.staminaWait = 0; this.exhausted = false;
+    this.focus = null; this.focusKey = null;
 
     addEventListener('resize', () => this.resize());
     onSettings(k => this.onSetting(k));
@@ -100,7 +105,9 @@ export class Game extends EventTarget {
     this.hp = Math.min(settings.playerMaxHp, playerState?.hp ?? settings.playerMaxHp);
     this.stats = playerState?.stats || {};
     this.player.setProfile(settings.playerName, this.effectiveLook());
-    this.emit('hp'); this.emit('inventory');
+    this.updateWeapon();
+    this.stamina = settings.staminaMax;
+    this.emit('hp'); this.emit('inventory'); this.emit('stamina');
     const room = playerState && world.rooms[playerState.room] ? playerState.room : 'main';
     const r = world.rooms[room];
     await this.enterRoom(room, playerState?.x ?? r.spawn.x, playerState?.z ?? r.spawn.z, true);
@@ -118,7 +125,7 @@ export class Game extends EventTarget {
     await this.view.setRoom(roomId);
     const r = this.view.room;
     this.npcs.setRoom(r);
-    this.lock = null; this.goal = null; if (this.talk) this.endTalk();
+    this.setLock(null); if (this.talk) this.endTalk();
     this.player.x = clamp(x, 0.3, r.w - 0.3); this.player.z = clamp(z, 0.3, r.h - 0.3);
     this.ctrl.vx = this.ctrl.vz = 0;
     this.portalArmed = false;
@@ -319,6 +326,11 @@ export class Game extends EventTarget {
     inp.on('attackTap', e => { if (!ok()) return; if (this.talk) return this.advanceTalk(); this.attackTap(); });
     // zona de cima: interagir / travar mira
     inp.on('interactTap', e => { if (!ok()) return; if (this.talk) return this.advanceTalk(); this.interactTap(e); });
+    // gestos do inventário (parte de cima)
+    inp.on('invOpen', () => { if (ok() && !this.talk) this.emit('invwheel', { open: true }); });
+    inp.on('invClose', () => this.emit('invwheel', { open: false }));
+    inp.on('invStep', d => this.emit('invwheel', { step: d }));
+    inp.on('invSelect', () => this.emit('invwheel', { select: true }));
     // construção
     const paint = (e, click) => {
       const cell = this.cellAt(e);
@@ -428,11 +440,17 @@ export class Game extends EventTarget {
 
     let move = inp.getMove();
     if (this.talk) move = { x: 0, y: 0, mag: 0, run: false };
-    else move = this.autoWalk(move, dt);
+    if (this.lockTarget()) move.mag *= settings.lockStrafe / 100;
+    // correr gasta stamina
+    if (move.run && move.mag > 0.1) {
+      if (this.exhausted) move.run = false;
+      else { this.stamina -= settings.runDrain * dt; this.staminaWait = Math.max(this.staminaWait, 0.2); if (this.stamina <= 0) { this.stamina = 0; this.exhausted = true; } this.emit('stamina'); }
+    }
     this.ctrl.step(this.player, dt, move, this.camYaw, this.view);
     this.updateLock(move);
     this.player.update(dt, this.camYaw, (x, z) => this.view.heightAt(x, z));
     this.checkPortals();
+    this.updateFocus();
     this.combatFrame(dt);
     if (this.input.enabled) this.npcs.update(dt);
     this.pickups.update(dt);
@@ -454,8 +472,10 @@ export class Game extends EventTarget {
     const sm = 1 - Math.exp(-settings.camSmooth * dt);
     // foco: o jogador, ou o meio da conversa com um NPC (com zoom)
     let fx = this.player.x, fz = this.player.z, offset = settings.camOffset;
+    const lt = this.lockTarget();
     if (this.talk) { fx = (fx + this.talk.npc.av.x) / 2; fz = (fz + this.talk.npc.av.z) / 2; offset = 0.2; }
-    const zt = this.talk ? settings.talkZoom / 100 : 1;
+    else if (lt) { fx += (lt.av.x - fx) * 0.35; fz += (lt.av.z - fz) * 0.35; } // enquadra jogador e alvo
+    const zt = this.talk ? settings.talkZoom / 100 : lt ? 1.12 : 1;
     this.talkZoomCur += (zt - this.talkZoomCur) * (1 - Math.exp(-5 * dt));
     this.camTarget.x += (fx - this.camTarget.x) * sm;
     this.camTarget.z += (fz - this.camTarget.z) * sm;
@@ -470,13 +490,15 @@ export class Game extends EventTarget {
     curveUniforms.uCurveCenter.value.set(this.camTarget.x, 0, this.camTarget.z);
 
     this.view.update(this.camYaw, dt);
+    this.drawInk(this.clock.elapsedTime);
     this.view.followOcean(this.camTarget.x, this.camTarget.z);
     this.renderer.render(this.scene, this.camera);
 
     const w = innerWidth, h = innerHeight;
     this.player.updateLabel(this.camera, w, h);
     this.npcs.updateLabels(this.camera, w, h);
-    this.updateReticle(w, h);
+    this.updateReticle();
+    this.updateFloaters(dt);
     for (const r of this.remotes.values()) if (r.room === this.roomId) r.av.updateLabel(this.camera, w, h);
 
     this.sendState(false);
@@ -499,23 +521,45 @@ export class Game extends EventTarget {
     this.net.send({ type: 'profile', name: settings.playerName, look: this.effectiveLook() });
   }
 
-  // ---------------- toque: ataque, mira e interação ----------------
+  // ---------------- toque: ataque, mira travada e interação ----------------
   attackTap() {
     if (this.dead) return;
-    this.goal = null;
     const t = this.lockTarget();
-    if (t) this.attack(Math.atan2(t.av.x - this.player.x, t.av.z - this.player.z));
-    else this.attack();
+    this.attack(t ? Math.atan2(t.av.x - this.player.x, t.av.z - this.player.z) : undefined);
   }
 
   lockTarget() {
     const s = this.lock;
-    if (!s || s.deadUntil || !this.npcs.list.has(s.def.id) || this.npcs.list.get(s.def.id) !== s) { this.lock = null; return null; }
-    if (Math.hypot(s.av.x - this.player.x, s.av.z - this.player.z) > settings.lockRange) { this.lock = null; return null; }
+    if (!s) return null;
+    if (s.deadUntil || this.npcs.list.get(s.def.id) !== s || Math.hypot(s.av.x - this.player.x, s.av.z - this.player.z) > settings.lockRange * 1.25) {
+      this.lock = null; this.emit('lock', null); return null;
+    }
     return s;
   }
 
-  // posição na tela de um ponto do mundo (já curvado)
+  setLock(s) {
+    this.lock = s;
+    this.emit('lock', s ? s.def.name : null);
+  }
+
+  lockables() {
+    const p = this.player;
+    return [...this.npcs.list.values()].filter(s => !s.deadUntil && (s.def.hostile || s.def.attackable) && Math.hypot(s.av.x - p.x, s.av.z - p.z) <= settings.lockRange);
+  }
+
+  // estilo Zelda/Souls: trava no inimigo mais à frente; repetir alterna entre alvos
+  cycleLock() {
+    const p = this.player;
+    const list = this.lockables().map(s => {
+      const dx = s.av.x - p.x, dz = s.av.z - p.z, d = Math.hypot(dx, dz);
+      let a = Math.atan2(dx, dz) - p.rot; a = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+      return { s, score: d + a * 2.5 };
+    }).sort((a, b) => a.score - b.score).map(x => x.s);
+    if (!list.length) { this.setLock(null); this.toast('Nenhum inimigo por perto para mirar.'); return; }
+    const i = list.indexOf(this.lock);
+    this.setLock(i < 0 ? list[0] : list[(i + 1) % list.length]);
+  }
+
   screenOf(x, y, z) {
     const v = bendPoint(new THREE.Vector3(x, y, z)).project(this.camera);
     return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight, ok: v.z < 1 };
@@ -534,7 +578,6 @@ export class Game extends EventTarget {
   }
 
   pickObject(e) {
-    // objetos em pé: testa o retângulo do sprite na tela
     let best = null, bd = Infinity;
     for (const o of Object.values(this.room.objects)) {
       const en = this.view.ts.get(o.t);
@@ -547,88 +590,98 @@ export class Game extends EventTarget {
       const hw = Math.max(18, Math.abs(side.x - base.x));
       const y0 = Math.min(top.y, base.y) - 6, y1 = Math.max(base.y, top.y) + (en.flat ? hw * 0.6 : 10);
       if (e.clientX < base.x - hw || e.clientX > base.x + hw || e.clientY < y0 || e.clientY > y1) continue;
-      const d = Math.hypot(e.clientX - base.x, e.clientY - (y0 + y1) / 2) - (en.flat ? 30 : 0) + (en.flat ? 40 : 0);
-      if (d < bd) { bd = d; best = { o, e: en, c }; }
+      const d = Math.hypot(e.clientX - base.x, e.clientY - (y0 + y1) / 2);
+      if (d < bd) { bd = d; best = o; }
     }
     return best;
   }
 
-  interactTap(e) {
-    if (this.dead) return;
+  // distância do jogador até a pegada (retângulo) de um objeto
+  distToObj(o, en) {
+    const { fw, fd } = footprint(en);
+    const x0 = o.x, x1 = o.x + fw, z0 = o.z - fd + 1, z1 = o.z + 1;
     const p = this.player;
-    // 1) NPC
-    const npc = this.pickNpc(e);
-    if (npc) {
-      if (npc.def.hostile || (npc.def.attackable && !npc.def.dialog.length)) {
-        this.lock = this.lock === npc ? null : npc;
-        this.toast(this.lock ? `Mira travada em ${npc.def.name}` : 'Mira destravada');
-        return;
-      }
-      return this.walkTo(npc.av, 1.5, () => this.startTalk(npc), true);
+    const dx = Math.max(x0 - p.x, 0, p.x - x1), dz = Math.max(z0 - p.z, 0, p.z - z1);
+    return Math.hypot(dx, dz);
+  }
+
+  // tudo com que dá para interagir agora (só o que está perto)
+  interactables() {
+    const p = this.player, R = settings.interactRange, out = [];
+    for (const s of this.npcs.list.values()) {
+      if (s.deadUntil || s.def.hostile) continue;
+      const d = Math.hypot(s.av.x - p.x, s.av.z - p.z) - 0.3;
+      if (d <= R) out.push({ kind: 'npc', ref: s, d, x: s.av.x, z: s.av.z, label: `Conversar com ${s.def.name}`, act: () => this.startTalk(s) });
     }
-    // 2) item no chão
-    const g = this.cellAt(e);
-    if (g) {
-      const it = this.pickups.items.find(i => i.room === this.roomId && Math.hypot(i.x - g.px, i.z - g.pz) < 0.9);
-      if (it) return this.walkTo({ x: it.x, z: it.z }, 0.3, null);
-    }
-    // 3) objetos / portais
-    const ob = this.pickObject(e);
-    if (ob) {
-      const { o, e: en, c } = ob;
+    for (const o of Object.values(this.room.objects)) {
+      const en = this.view.ts.get(o.t);
+      if (!en) continue;
       if (en.cat === 'portal') {
         const pp = portalPoint(o, en);
-        return this.walkTo(pp, 0.75, () => this.usePortal(o));
+        const d = Math.hypot(pp.x - p.x, pp.z - p.z);
+        if (d <= R) out.push({ kind: 'portal', ref: o, d, x: pp.x, z: pp.z, label: o.link ? `Entrar: ${this.world.rooms[o.link.room]?.name || '?'}` : 'Porta sem destino', act: () => this.usePortal(o) });
+        continue;
       }
-      const { fw, fd } = footprint(en);
-      const r = Math.max(fw, fd) / 2 + settings.playerRadius + 0.55;
-      return this.walkTo(c, r, () => this.interactObject(o, en));
+      if (en.flat || !OBJ_ACTIONS[o.t]) continue; // só objetos com alguma ação
+      const d = this.distToObj(o, en);
+      if (d <= R) { const c = objCenter(o, en); out.push({ kind: 'obj', ref: o, d, x: c.x, z: c.z, label: (OBJ_ACTIONS[o.t] || 'Examinar') + ': ' + en.name, act: () => this.interactObject(o, en) }); }
     }
-    // 4) chão vazio: anda até lá
-    if (g && settings.autoWalk) this.walkTo({ x: g.px, z: g.pz }, 0.25, null);
+    return out.sort((a, b) => a.d - b.d);
   }
 
-  walkTo(target, range, onArrive, live = false) {
-    const p = this.player;
-    const tx = () => live ? target.x : target.x, tz = () => target.z;
-    if (Math.hypot(tx() - p.x, tz() - p.z) <= range) { onArrive?.(); return; }
-    if (!settings.autoWalk) { if (onArrive) this.toast('Chegue mais perto para interagir.'); return; }
-    this.goal = { target, range, onArrive, best: Infinity, stuck: 0 };
+  updateFocus() {
+    const f = this.talk || this.dead ? null : this.interactables()[0] || null;
+    const key = f ? f.kind + (f.ref.id || f.ref.def?.id) : null;
+    if (key !== this.focusKey) { this.focusKey = key; this.emit('focus', f); }
+    this.focus = f;
   }
 
-  autoWalk(move, dt) {
-    const g = this.goal;
-    if (!g) return move;
-    if (move.mag > 0.05) { this.goal = null; return move; } // controle manual cancela
-    const p = this.player;
-    const dx = g.target.x - p.x, dz = g.target.z - p.z, d = Math.hypot(dx, dz);
-    if (d <= g.range) { this.goal = null; g.onArrive?.(); return move; }
-    if (d < g.best - 0.05) { g.best = d; g.stuck = 0; } else if ((g.stuck += dt) > 1.2) { this.goal = null; if (g.onArrive) this.toast('Não consigo chegar lá.'); return move; }
-    // câmera fixa (yaw 0): frente = -z, direita = +x
-    return { x: dx / d, y: -dz / d, mag: Math.min(1, d * 1.5 + 0.3), run: d > 5 };
+  interactTap(e) {
+    if (this.dead) return;
+    const npc = this.pickNpc(e);
+    if (npc && (npc.def.hostile || (npc.def.attackable && !npc.def.dialog.length))) {
+      if (this.lock === npc) return this.setLock(null);
+      if (Math.hypot(npc.av.x - this.player.x, npc.av.z - this.player.z) > settings.lockRange) return this.toast('Longe demais para mirar.');
+      return this.setLock(npc);
+    }
+    const near = this.interactables();
+    let target = null;
+    if (npc) target = near.find(c => c.ref === npc) || 'far';
+    else {
+      const o = this.pickObject(e);
+      if (o) target = near.find(c => c.ref === o) || (OBJ_ACTIONS[o.t] || this.view.ts.get(o.t)?.cat === 'portal' ? 'far' : null);
+    }
+    if (target === 'far') return this.toast('Chegue mais perto para interagir.');
+    // tocar em qualquer lugar usa o alvo destacado (com pausa logo após uma conversa)
+    if (!target && this.focus && performance.now() - (this.talkEndedAt || 0) > 700) target = this.focus;
+    if (target) return target.act();
+    if (this.lock) this.setLock(null);
   }
 
   updateLock(move) {
     const t = this.lockTarget();
-    if (t && move.mag < 0.05) {
-      const want = Math.atan2(t.av.x - this.player.x, t.av.z - this.player.z);
-      let d = want - this.player.rot; d = Math.atan2(Math.sin(d), Math.cos(d));
-      this.player.rot += d * 0.25;
-    }
+    if (!t) return;
+    const want = Math.atan2(t.av.x - this.player.x, t.av.z - this.player.z);
+    let d = want - this.player.rot; d = Math.atan2(Math.sin(d), Math.cos(d));
+    this.player.rot += d * 0.35; // sempre encarando o alvo (strafe)
   }
 
-  updateReticle(w, h) {
+  updateReticle() {
     const el = this.reticle ||= document.getElementById('reticle');
     const t = this.lockTarget();
     if (!t || !el) { if (el) el.hidden = true; return; }
-    const s = this.screenOf(t.av.x, t.av.y + t.av.h * 0.5, t.av.z);
-    el.hidden = !s.ok;
-    el.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -50%)`;
+    const c = this.screenOf(t.av.x, t.av.y + t.av.h * 0.5, t.av.z);
+    const top = this.screenOf(t.av.x, t.av.y + t.av.h + 0.15, t.av.z);
+    el.hidden = !c.ok;
+    const size = Math.max(46, Math.abs(c.y - top.y) * 2.2);
+    el.style.width = el.style.height = size + 'px';
+    el.style.setProperty('--head', (c.y - top.y) + 'px');
+    el.style.transform = `translate(${c.x}px, ${c.y}px) translate(-50%, -50%)`;
   }
 
   usePortal(o) {
     if (!o.link) { this.toast('Esta porta ainda não leva a lugar nenhum. Use Construir → Ligar portal.'); return; }
-    this.lock = null;
+    this.setLock(null);
     this.enterRoom(o.link.room, o.link.x, o.link.z);
   }
 
@@ -651,11 +704,77 @@ export class Game extends EventTarget {
       case 'bush': return give('fruit', 0.1, 'Os olhinhos do arbusto piscaram para você.');
       case 'sign': return this.toast(o.label || 'A placa diz: "Cuidado com as gosminhas!"');
       case 'mailbox': return this.toast('Nenhuma carta... só teias de aranha.');
-      case 'bed': this.heal(settings.playerMaxHp); return this.toast('Você tirou um cochilo no caixão. Vida cheia!');
+      case 'bed': this.heal(settings.playerMaxHp); this.stamina = settings.staminaMax; this.emit('stamina'); return this.toast('Você tirou um cochilo no caixão. Vida e stamina cheias!');
       case 'bookshelf': return this.toast('Um grimório: "Feitiços fofos para noites sombrias".');
       case 'tv': return this.toast('O fantasminha da TV acenou para você.');
       default: return this.toast(en.name);
     }
+  }
+
+  // ---------------- tinta: linhas de interação e marcas de colisão ----------------
+  drawInk(time) {
+    const ink = this.ink, W = settings.inkWidth, p = this.player;
+    ink.begin(time);
+    const PINK = '#ff8ac8', BLOOD = '#ff3a5a', BONE = '#efe6d8', VIOLET = '#a77bd0';
+    if (settings.showInteractLines && this.focus && !this.talk) {
+      const f = this.focus;
+      ink.line([[p.x, p.z], [(p.x + f.x) / 2 + 0.12, (p.z + f.z) / 2 - 0.1], [f.x, f.z]], { width: W, color: PINK, dash: 0.35, seed: 3 });
+      ink.poly(f.x, f.z, 0.42, 4, { width: W, color: PINK, rot: Math.PI / 4, seed: 7 });
+    }
+    const t = this.lockTarget();
+    if (t) {
+      ink.line([[p.x, p.z], [t.av.x, t.av.z]], { width: W * 1.1, color: BLOOD, seed: 13 });
+      ink.poly(t.av.x, t.av.z, 0.55, 3, { width: W * 1.2, color: BLOOD, rot: time * 1.5, seed: 17 });
+    }
+    if (p.attackT > 0) ink.sector(p.x, p.z, p.rot, settings.attackArc * Math.PI / 180, settings.attackRange + 0.3, { width: W * 0.9, color: BONE, alpha: 0.9, seed: 21 });
+    if (settings.debugCollision) {
+      const R = 7, cx = Math.floor(p.x), cz = Math.floor(p.z);
+      for (let z = cz - R; z <= cz + R; z++) for (let x = cx - R; x <= cx + R; x++) {
+        if (!this.view.isBlocked(x, z)) continue;
+        if (Math.hypot(x + 0.5 - p.x, z + 0.5 - p.z) > R) continue;
+        const sd = x * 31 + z * 17;
+        ink.line([[x + 0.06, z + 0.06], [x + 0.94, z + 0.06], [x + 0.94, z + 0.94], [x + 0.06, z + 0.94]], { width: W * 0.55, color: BLOOD, closed: true, alpha: 0.75, seed: sd, outline: false });
+        ink.cross(x + 0.5, z + 0.5, 0.2, { width: W * 0.5, color: BLOOD, alpha: 0.75, seed: sd + 5, outline: false });
+      }
+      ink.poly(p.x, p.z, settings.playerRadius, 8, { width: W * 0.7, color: BONE, seed: 31 });
+      ink.poly(p.x, p.z, settings.interactRange, 10, { width: W * 0.45, color: PINK, alpha: 0.5, dash: 0.3, seed: 37, outline: false });
+      for (const s of this.npcs.list.values()) {
+        if (s.deadUntil) continue;
+        ink.poly(s.av.x, s.av.z, 0.3, 6, { width: W * 0.6, color: s.def.hostile ? BLOOD : VIOLET, seed: 41 });
+        if (s.def.hostile) ink.poly(s.av.x, s.av.z, s.def.aggro, 14, { width: W * 0.4, color: BLOOD, alpha: 0.35, dash: 0.4, seed: 43, outline: false });
+      }
+      for (const o of Object.values(this.room.objects)) {
+        const en = this.view.ts.get(o.t);
+        if (en?.cat !== 'portal') continue;
+        const pp = portalPoint(o, en);
+        if (Math.hypot(pp.x - p.x, pp.z - p.z) < R) ink.poly(pp.x, pp.z, 0.3, 4, { width: W * 0.6, color: VIOLET, rot: 0, seed: 47 });
+      }
+    }
+    ink.end();
+  }
+
+  // ---------------- textos flutuantes (dano / errou) ----------------
+  floatText(x, z, text, cls, h = 1.4) {
+    const el = document.createElement('div');
+    el.className = 'floater ' + (cls || '');
+    el.textContent = text;
+    this.labels.appendChild(el);
+    this.floaters.push({ el, x: x + (Math.random() - 0.5) * 0.3, z, y: h + 0.2, t: 0 });
+  }
+
+  updateFloaters(dt) {
+    for (let i = this.floaters.length - 1; i >= 0; i--) {
+      const f = this.floaters[i];
+      f.t += dt; f.y += dt * 0.9;
+      const s = this.screenOf(f.x, f.y, f.z);
+      f.el.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -50%) scale(${1 + Math.max(0, 0.3 - f.t)})`;
+      f.el.style.opacity = String(Math.max(0, 1 - f.t / 0.9));
+      if (f.t > 0.9) { f.el.remove(); this.floaters.splice(i, 1); }
+    }
+  }
+
+  updateWeapon() {
+    this.player?.setWeapon(this.inv.weapon ? weaponSvg(this.inv.weapon) : null);
   }
 
   // ---------------- conversa ----------------
@@ -682,7 +801,15 @@ export class Game extends EventTarget {
     if (!this.talk) return;
     this.talk.npc.wait = 1.5;
     this.talk = null;
+    this.talkEndedAt = performance.now();
     this.emit('talk', null);
+  }
+
+  // chance de acerto estilo Morrowind: cai com a stamina
+  hitChance() {
+    const weapon = this.inv.weapon ? ITEMS[this.inv.weapon] : null;
+    const st = Math.max(0, this.stamina) / settings.staminaMax;
+    return clamp(settings.baseHit / 100 * (0.3 + 0.7 * st) + (weapon?.acc || 0), 0.05, 0.98);
   }
 
   attack(dirRot) {
@@ -690,10 +817,18 @@ export class Game extends EventTarget {
     this.atkCd = settings.attackCooldown;
     const p = this.player;
     const rot = dirRot ?? p.rot;
-    p.attack(rot);
+    const arc = settings.attackArc * Math.PI / 180;
+    p.attack(rot, arc);
+    // avanço curto na direção do golpe
+    this.ctrl.vx += Math.sin(rot) * settings.lunge;
+    this.ctrl.vz += Math.cos(rot) * settings.lunge;
+    const chance = this.hitChance();
+    this.stamina = Math.max(0, this.stamina - settings.staminaCost);
+    this.staminaWait = settings.staminaDelay;
+    this.emit('stamina');
     const weapon = this.inv.weapon ? ITEMS[this.inv.weapon] : null;
     const dmg = settings.attackDamage + (weapon?.damage || 0);
-    const hits = dmg > 0 ? this.npcs.hit(p.x, p.z, rot, settings.attackRange, Math.PI / 2.6, dmg) : 0;
+    const hits = dmg > 0 ? this.npcs.hit(p.x, p.z, rot, settings.attackRange, arc / 2, dmg, chance) : 0;
     if (!hits) this.hitObjects(rot);
   }
 
@@ -730,7 +865,7 @@ export class Game extends EventTarget {
     await sleep(1200);
     const r = this.world.rooms.main;
     await this.enterRoom('main', r.spawn.x, r.spawn.z);
-    this.hp = settings.playerMaxHp; this.dead = false; this.invulnT = 2;
+    this.hp = settings.playerMaxHp; this.stamina = settings.staminaMax; this.dead = false; this.invulnT = 2;
     this.emit('hp');
   }
 
@@ -748,6 +883,7 @@ export class Game extends EventTarget {
       this.setLook(this.look);
     } else this.toast(it.desc);
     this.dirty = true;
+    this.updateWeapon();
     this.emit('inventory');
   }
 
@@ -758,11 +894,15 @@ export class Game extends EventTarget {
     this.pickups.items[this.pickups.items.length - 1].t = -1.5;
     if (ITEMS[id].kind === 'hat') this.setLook(this.look);
     this.dirty = true;
+    this.updateWeapon();
     this.emit('inventory');
   }
 
   combatFrame(dt) {
     this.atkCd -= dt; this.invulnT -= dt;
+    this.staminaWait -= dt;
+    if (this.staminaWait <= 0 && this.stamina < settings.staminaMax) { this.stamina = Math.min(settings.staminaMax, this.stamina + settings.staminaRegen * dt); this.emit('stamina'); }
+    if (this.exhausted && this.stamina > settings.staminaMax * 0.25) this.exhausted = false;
     this.player.group.visible = !(this.invulnT > 0 && Math.floor(this.invulnT * 12) % 2);
     const inp = this.input;
     if (this.talk) {
@@ -771,6 +911,9 @@ export class Game extends EventTarget {
       return;
     }
     if (inp.consume('key:f') || inp.consume('key:j') || inp.consume('key: ') || inp.consume('attack')) this.attackTap();
+    if (inp.consume('key:q') || inp.consume('key:tab')) this.cycleLock();
+    if (inp.consume('key:e') && this.focus) this.focus.act();
+    if (inp.consume('key:g')) { setSetting('debugCollision', !settings.debugCollision); this.toast('Marcas de colisão: ' + (settings.debugCollision ? 'ligadas' : 'desligadas')); }
     if (inp.consume('key:i')) this.emit('openinventory');
   }
 
@@ -789,6 +932,8 @@ export class Game extends EventTarget {
     this.nearPortal = near;
   }
 }
+
+const OBJ_ACTIONS = { fruittree: 'Colher', tree: 'Sacudir', pine: 'Sacudir', bush: 'Mexer', rock: 'Ler lápide', sign: 'Ler', mailbox: 'Abrir', bed: 'Descansar', bookshelf: 'Ler', tv: 'Assistir' };
 
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
