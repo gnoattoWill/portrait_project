@@ -48,6 +48,23 @@ function loadImage(src) {
 }
 
 // Desenha uma entrada de tileset num canvas com o tamanho dado.
+// gira a matiz (cor) de um canvas inteiro — usado para variar a cor de NPCs individuais
+export function hueCanvas(c, deg) {
+  if (!deg) return c;
+  const ctx = c.getContext('2d'), img = ctx.getImageData(0, 0, c.width, c.height), d = img.data;
+  const a = deg * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a);
+  const m = [0.213 + cs * 0.787 - sn * 0.213, 0.715 - cs * 0.715 - sn * 0.715, 0.072 - cs * 0.072 + sn * 0.928,
+    0.213 - cs * 0.213 + sn * 0.143, 0.715 + cs * 0.285 + sn * 0.140, 0.072 - cs * 0.072 - sn * 0.283,
+    0.213 - cs * 0.213 - sn * 0.787, 0.715 - cs * 0.715 + sn * 0.715, 0.072 + cs * 0.928 + sn * 0.072];
+  for (let i = 0; i < d.length; i += 4) {
+    if (!d[i + 3]) continue;
+    const r = d[i], g = d[i + 1], b = d[i + 2];
+    d[i] = m[0] * r + m[1] * g + m[2] * b; d[i + 1] = m[3] * r + m[4] * g + m[5] * b; d[i + 2] = m[6] * r + m[7] * g + m[8] * b;
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
 export async function drawEntry(entry, sheets, w, h) {
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h));

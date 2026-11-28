@@ -60,6 +60,7 @@ export function sanitizeNpc(n) {
     hp: num(n.hp, 3, 1, 999), damage: num(n.damage, 1, 0, 99), aggro: num(n.aggro, 5, 0, 50),
     drop: typeof n.drop === 'string' ? n.drop.slice(0, 32) : '', dropChance: num(n.dropChance, 0.7, 0, 1),
     respawn: num(n.respawn, 20, 0, 3600),
+    hue: num(n.hue, 0, -180, 180),
     dialog: Array.isArray(n.dialog) ? n.dialog.map(l => String(l).slice(0, 200)).filter(Boolean).slice(0, 30) : [],
   };
   if (n.look && typeof n.look === 'object') out.look = { ...n.look };

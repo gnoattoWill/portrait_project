@@ -57,7 +57,7 @@ export class UI {
     this.modal.addEventListener('pointerdown', e => { if (!e.target.closest('.box')) this.closeModal(); });
     this.buildCat = 'ground';
     this.invIdx = 0;
-    onSettings(() => { this.renderInv(); this.applyTitle(); });
+    onSettings(() => { this.renderInv(); this.applyTitle(); this._ghKey = null; this.renderGestHint(); });
     this.bindHud();
     this.bindGame();
     this.showStart();
@@ -251,7 +251,10 @@ export class UI {
     g.addEventListener('hp', () => this.renderBars());
     g.addEventListener('closemodal', () => this.closeModal());
     g.addEventListener('focus', e => { const d = settings.showHints ? e.detail : null; const h = $('#hint'); h.textContent = d ? (d.kind === 'lock' ? '🎯 ' : d.kind === 'unlock' ? '🔓 ' : '👆 ') + d.label : ''; h.classList.toggle('lockhint', d?.kind === 'lock' || d?.kind === 'unlock'); });
-    g.addEventListener('lock', e => { $('#hint').dataset.lock = e.detail || ''; });
+    g.addEventListener('lock', e => { $('#hint').dataset.lock = e.detail || ''; this.renderGestHint(); });
+    g.addEventListener('focus', e => { this._focus = e.detail; this.renderGestHint(); });
+    g.addEventListener('death', () => this.renderGestHint());
+    g.addEventListener('talk', () => this.renderGestHint());
     let stRaf = 0;
     g.addEventListener('stamina', () => {
       if (stRaf) return;
@@ -640,6 +643,47 @@ export class UI {
     el.classList.remove('use', 'drop'); void el.offsetWidth; el.classList.add(kind);
   }
 
+  // nome curto do gesto que faz uma ação, conforme o esquema de controle configurado
+  gestFor(action) {
+    if (settings.controlMode !== 'full') {
+      const Z = { invUse: '←', invDrop: '→', invNext: '↓', invPrev: '↑', interact: '👆 toque em cima', lock: '👆 toque em cima', unlock: '👆 toque em cima', attack: '👆 toque embaixo' };
+      return Z[action] || null;
+    }
+    const N = { tap: '👆 toque', left: '← deslize', right: '→ deslize', up: '↑ deslize', down: '↓ deslize', long: '✋ segure', double: '👆👆 toque duplo', two: '✌️ dois dedos' };
+    const SHORT = { left: '←', right: '→', up: '↑', down: '↓' };
+    for (const g of ['tap', 'left', 'right', 'up', 'down', 'long', 'double', 'two']) if (settings['gest_' + g] === action) return (action.startsWith('inv') && SHORT[g]) || N[g];
+    return null;
+  }
+  // linha de dicas do item ativo (dentro da caixa): só os gestos que estão configurados
+  invGestText(act) {
+    const u = this.gestFor('invUse'), d = this.gestFor('invDrop');
+    const parts = [u && `${u} ${act}`, d && `${d} jogar fora`].filter(Boolean);
+    return parts.length ? h('small', {}, parts.map((p, i) => h('span', {}, p))) : null;
+  }
+
+  // dicas de gesto na tela: aparecem só quando a ação pode ser usada agora
+  renderGestHint() {
+    const el = $('#gesthint'), g = this.game;
+    document.body.classList.toggle('full-ctl', settings.controlMode === 'full');
+    if (!el) return;
+    if (!settings.gestureHints || !g.running || g.build?.active || g.dead) { el.hidden = true; return; }
+    const tips = [];
+    const add = (action, text, alt) => { const k = this.gestFor(action) || (alt && this.gestFor(alt)); if (k) tips.push([k, text]); };
+    const f = this._focus;
+    if (g.talk) add('interact', 'continuar conversa', 'attack');
+    else {
+      if (f?.kind === 'lock') { add(settings.controlMode === 'full' && this.gestFor('lock') ? 'lock' : 'interact', f.label.replace('Travar mira: ', 'travar mira em ')); }
+      else if (f?.kind === 'unlock') { add('unlock', 'destravar', 'interact'); if (settings.controlMode === 'full') add('lock', 'trocar alvo'); }
+      else if (f) add('interact', f.label.charAt(0).toLowerCase() + f.label.slice(1));
+      if (g.lock || f?.kind === 'lock') add('attack', 'atacar');
+    }
+    const key = JSON.stringify(tips);
+    if (key === this._ghKey) return;
+    this._ghKey = key;
+    el.hidden = !tips.length;
+    el.replaceChildren(...tips.map(([k, t]) => h('div', { class: 'gh' }, h('b', {}, k), h('span', {}, t))));
+  }
+
   renderInv(dir = 0) {
     const g = this.game, el = $('#invlist');
     if (!el || !g.inv) return;
@@ -657,7 +701,7 @@ export class UI {
       const act = it.kind === 'food' ? 'comer' : it.kind === 'weapon' ? (eq ? 'guardar' : 'empunhar') : it.kind === 'hat' ? (eq ? 'tirar' : 'vestir') : it.kind === 'ammo' ? 'munição' : 'examinar';
       return h('div', { class: 'irow ' + cls + (eq ? ' eq' : '') },
         h('img', { src: svgToDataUrl(it.svg), alt: '' }),
-        h('div', { class: 'itxt' }, h('b', {}, it.name + (sl.n > 1 ? ` ×${sl.n}` : '')), cls === 'cur' ? h('small', {}, `← ${act} · → jogar fora`) : null));
+        h('div', { class: 'itxt' }, h('b', {}, it.name + (sl.n > 1 ? ` ×${sl.n}` : '')), cls === 'cur' ? this.invGestText(act) : null));
     };
     const list = slots.length ? [row(this.invIdx - 1, 'prev'), row(this.invIdx, 'cur'), row(this.invIdx + 1, 'next')] : [h('div', { class: 'irow cur empty' }, h('div', { class: 'itxt' }, h('b', {}, 'Sem itens')))];
     const box = h('div', { class: 'ilist' + (dir ? (dir > 0 ? ' down' : ' up') : '') }, list);
@@ -779,6 +823,7 @@ export class UI {
     const upd = () => {
       const e = d.sprite !== 'person' && g.view.ts.get(d.sprite);
       preview.src = e ? (e.svg ? svgToDataUrl(e.svg) : '') : svgToDataUrl(lookSvg(d.look));
+      preview.style.filter = d.hue ? `hue-rotate(${d.hue}deg)` : '';
       lookBtn.hidden = d.sprite !== 'person';
     };
     const field = (label, el) => h('label', { class: 'field' }, label, el);
@@ -796,7 +841,8 @@ export class UI {
         field('Visual', h('select', { onchange: e => { d.sprite = e.target.value; upd(); } },
           h('option', { value: 'person', selected: d.sprite === 'person' }, 'Pessoa (personalizável)'),
           creatures.map(c => h('option', { value: c.id, selected: d.sprite === c.id }, `${c.name}${c.cat === 'object' ? ' (objeto)' : ''}`)))),
-        lookBtn)),
+        lookBtn,
+        field('Matiz da cor (°)', this.hueControl(d.hue || 0, v => { d.hue = v; upd(); })))),
       h('h3', {}, 'Comportamento'),
       h('div', { class: 'split' },
         field('Movimento', h('select', { onchange: e => { d.behavior = e.target.value; } }, NPC_BEHAVIORS.map(([v, l]) => h('option', { value: v, selected: d.behavior === v }, l)))),
@@ -825,6 +871,42 @@ export class UI {
       }, 'primary'],
     ]);
     upd();
+  }
+
+  // controle de matiz: − / número / + e uma faixa colorida para ver a cor
+  hueControl(v, onChange) {
+    const inp = h('input', { type: 'number', min: -180, max: 180, step: 10, value: v, class: 'num', onkeydown: e => e.stopPropagation(),
+      onchange: e => set(parseFloat(String(e.target.value).replace(',', '.')) || 0) });
+    const sw = h('span', { class: 'hueswatch' });
+    const set = x => { x = Math.max(-180, Math.min(180, Math.round(x))); inp.value = x; sw.style.filter = `hue-rotate(${x}deg)`; onChange(x); };
+    sw.style.filter = `hue-rotate(${v}deg)`;
+    const b = (d, t) => h('button', { type: 'button', class: 'nbtn', onclick: e => { e.preventDefault(); set((+inp.value || 0) + d); } }, t);
+    return h('span', { class: 'nrow huerow' }, b(-20, '−'), inp, b(20, '+'), sw, h('button', { type: 'button', class: 'nbtn', title: 'Cor original', onclick: e => { e.preventDefault(); set(0); } }, '↺'));
+  }
+
+  // cor (matiz) de cada NPC da sala atual, direto pelas configurações
+  openNpcColors() {
+    const g = this.game, room = g.room;
+    const npcs = Object.values(room?.npcs || {});
+    const pending = {};
+    const rows = npcs.map(n => {
+      const e = n.sprite !== 'person' && g.view.ts.get(n.sprite);
+      const img = h('img', { class: 'npc-mini', alt: '', src: e ? (e.svg ? svgToDataUrl(e.svg) : '') : svgToDataUrl(lookSvg(n.look)) });
+      img.style.filter = n.hue ? `hue-rotate(${n.hue}deg)` : '';
+      return h('div', { class: 'field numfield' }, h('span', { class: 'nlabel' }, img, ' ', n.name),
+        this.hueControl(n.hue || 0, v => { pending[n.id] = v; img.style.filter = v ? `hue-rotate(${v}deg)` : ''; }));
+    });
+    this.openModal('Cores dos NPCs — ' + (room?.name || ''), h('div', {},
+      h('p', { class: 'muted' }, 'Gire a matiz para mudar a cor de cada NPC desta sala (−180° a 180°). Toque em Aplicar para ver no jogo.'),
+      rows.length ? rows : h('p', {}, 'Nenhum NPC nesta sala.')), [
+      ['Voltar', () => this.openSettings()],
+      ['✔ Aplicar', async () => {
+        const ops = Object.entries(pending).map(([id, hue]) => ({ type: 'npcUpdate', room: g.roomId, id, patch: { hue } }));
+        if (ops.length) await g.doOps(ops);
+        this.toast(ops.length ? 'Cores aplicadas.' : 'Nada mudou.');
+        this.closeModal();
+      }, 'primary'],
+    ]);
   }
 
   // ---------- configurações ----------
@@ -859,7 +941,7 @@ export class UI {
       return h('div', { class: 'field numfield' }, h('span', { class: 'nlabel' }, it.label),
         h('span', { class: 'nrow' }, bump(-1), inp, bump(1), h('small', { class: 'muted' }, `${it.min}–${it.max}`)));
     }
-    if (it.type === 'action') return h('button', { class: 'btn', style: 'margin:3px 4px 3px 0', onclick: () => this.game.runAction(it.action) }, it.label);
+    if (it.type === 'action') return h('button', { class: 'btn', style: 'margin:3px 4px 3px 0', onclick: () => it.action === 'npcColors' ? this.openNpcColors() : this.game.runAction(it.action) }, it.label);
     if (it.type === 'bool') return h('label', { class: 'field inline' }, it.label, h('input', { type: 'checkbox', checked: !!v, onchange: e => setSetting(it.key, e.target.checked) }));
     if (it.type === 'color') return h('label', { class: 'field inline' }, it.label, h('input', { type: 'color', value: v, oninput: e => setSetting(it.key, e.target.value) }));
     if (it.type === 'select') return h('label', { class: 'field inline' }, it.label, h('select', { onchange: e => setSetting(it.key, e.target.value) }, it.options.map(([o, l]) => h('option', { value: o, selected: String(v) === o }, l))));

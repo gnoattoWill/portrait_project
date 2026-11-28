@@ -1,37 +1,56 @@
 // Personagens (jogador local e remotos) + física de movimento 360°.
 import * as THREE from 'three';
 import { curved, bendPoint, curveUniforms } from './curve.js';
-import { svgCanvas, canvasTexture, drawEntry, entryAspect } from './textures.js';
+import { svgCanvas, canvasTexture, drawEntry, entryAspect, hueCanvas } from './textures.js';
 import { lookSvg, normalizeLook, handSvg } from './character.js';
 import { shadowTexture } from './renderer.js';
 import { settings } from './settings.js';
 
 const texCache = new Map();
-function avatarTextures(look) {
-  const key = JSON.stringify(normalizeLook(look));
+function avatarTextures(look, hue = 0) {
+  const key = JSON.stringify(normalizeLook(look)) + '|' + hue;
+  const T = c => canvasTexture(hueCanvas(c, hue));
   if (texCache.has(key)) return texCache.get(key);
   // corpo sem rosto/mãos + rosto e mão como camadas separadas (seguem a arma)
   const set = { front: [], back: [], face: null, hand: null, ready: null };
   set.ready = Promise.all([
     ...[0, 1, 2].flatMap(f => [
-      svgCanvas(lookSvg(look, f, false, 'body'), 128, 192).then(c => { set.front[f] = canvasTexture(c); }),
-      svgCanvas(lookSvg(look, f, true, 'body'), 128, 192).then(c => { set.back[f] = canvasTexture(c); }),
+      svgCanvas(lookSvg(look, f, false, 'body'), 128, 192).then(c => { set.front[f] = T(c); }),
+      svgCanvas(lookSvg(look, f, true, 'body'), 128, 192).then(c => { set.back[f] = T(c); }),
     ]),
-    svgCanvas(lookSvg(look, 0, false, 'face'), 128, 192).then(c => { set.face = canvasTexture(c); }),
-    svgCanvas(lookSvg(look, 0, false, 'pain'), 128, 192).then(c => { set.pain = canvasTexture(c); }),
-    svgCanvas(handSvg(look), 32, 32).then(c => { set.hand = canvasTexture(c); }),
+    svgCanvas(lookSvg(look, 0, false, 'face'), 128, 192).then(c => { set.face = T(c); }),
+    svgCanvas(lookSvg(look, 0, false, 'pain'), 128, 192).then(c => { set.pain = T(c); }),
+    svgCanvas(handSvg(look), 32, 32).then(c => { set.hand = T(c); }),
   ]);
   texCache.set(key, set);
   return set;
 }
 const spriteCache = new Map();
-function spriteTexture(entry, sheets) {
-  const key = entry.id + '|' + (entry.svg || '').length + '|' + JSON.stringify(entry.sheet || '');
+function spriteTexture(entry, sheets, hue = 0) {
+  const key = entry.id + '|' + (entry.svg || '').length + '|' + JSON.stringify(entry.sheet || '') + '|' + hue;
   if (spriteCache.has(key)) return spriteCache.get(key);
-  const a = entryAspect(entry);
-  const set = { tex: null, ready: drawEntry(entry, sheets, a >= 1 ? 192 : 192 * a, a >= 1 ? 192 / a : 192).then(c => { set.tex = canvasTexture(c, { pixel: !!entry.sheet }); }) };
+  const a = entryAspect(entry), W = a >= 1 ? 192 : 192 * a, H = a >= 1 ? 192 / a : 192;
+  const set = { tex: null, blink: null, ready: drawEntry(entry, sheets, W, H).then(c => { set.tex = canvasTexture(hueCanvas(c, hue), { pixel: !!entry.sheet }); }) };
+  // versão de olhos fechados (para piscar ao levar golpe): só para sprites em SVG
+  const bs = entry.svg && !entry.sheet ? blinkSvg(entry.svg) : null;
+  if (bs && bs !== entry.svg) drawEntry({ ...entry, svg: bs }, sheets, W, H).then(c => { set.blink = canvasTexture(hueCanvas(c, hue)); });
   spriteCache.set(key, set);
   return set;
+}
+
+// fecha os olhos de um sprite SVG: olhos (círculos claros pequenos) viram um traço; pupilas somem
+const EYE_FILLS = ['#fff', '#ffffff', '#f2e4c0', '#ffd27a', '#f2f2ee'];
+function blinkSvg(svg) {
+  const re = /<circle\s+cx="([-\d.]+)"\s+cy="([-\d.]+)"\s+r="([\d.]+)"\s+fill="([^"]+)"[^>]*\/>/g;
+  const eyes = [];
+  for (const m of svg.matchAll(re)) if (EYE_FILLS.includes(m[4].toLowerCase()) && +m[3] <= 7) eyes.push({ x: +m[1], y: +m[2], r: +m[3] });
+  const line = (x, y, r) => `<path d="M${x - r * 1.1} ${y}q${r * 1.1} ${r * 0.7} ${r * 2.2} 0" stroke="#24323a" stroke-width="${Math.max(1.3, r * 0.45).toFixed(2)}" fill="none" stroke-linecap="round"/>`;
+  return svg.replace(re, (all, cx, cy, r, fill) => {
+    cx = +cx; cy = +cy; r = +r; fill = fill.toLowerCase();
+    if (EYE_FILLS.includes(fill) && r <= 7) return line(cx, cy, r);
+    if (fill === '#24323a' && r <= 2.6) return eyes.some(e => Math.hypot(e.x - cx, e.y - cy) <= e.r) ? '' : line(cx, cy, r * 1.6);
+    return all;
+  });
 }
 
 const SPR_W = 0.95, SPR_H = 1.42;
@@ -48,8 +67,8 @@ function slashTexture() {
 }
 
 export class Avatar {
-  constructor(scene, { name = '', look = null, labels, sprite = null, sheets = null } = {}) {
-    this.scene = scene;
+  constructor(scene, { name = '', look = null, labels, sprite = null, sheets = null, hue = 0 } = {}) {
+    this.scene = scene; this.hue = +hue || 0;
     this.group = new THREE.Group();
     this.mat = curved(new THREE.MeshBasicMaterial({ transparent: false, alphaTest: 0.5, side: THREE.DoubleSide }));
     this.sprite = new THREE.Mesh(unitGeo, this.mat);
@@ -112,7 +131,7 @@ export class Avatar {
   setProfile(name, look) {
     this.name = name; this.look = normalizeLook(look); this.kind = 'person';
     this.w = SPR_W; this.h = SPR_H;
-    this.tex = avatarTextures(this.look);
+    this.tex = avatarTextures(this.look, this.hue);
     this.tex.ready.then(() => {
       this.applyTex(true);
       this.faceMat.map = this.tex.face; this.faceMat.needsUpdate = true;
@@ -124,8 +143,8 @@ export class Avatar {
   setSprite(name, entry, sheets) {
     this.name = name; this.kind = 'creature';
     this.w = entry.w || 1; this.h = entry.h || 1;
-    const st = spriteTexture(entry, sheets);
-    this.tex = null;
+    const st = spriteTexture(entry, sheets, this.hue);
+    this.tex = null; this.spr = st;
     this.face.visible = false; for (const hm of this.hands) hm.visible = false;
     st.ready.then(() => { this.mat.map = st.tex; this.mat.needsUpdate = true; });
     if (this.nameEl) this.nameEl.textContent = name;
@@ -179,6 +198,7 @@ export class Avatar {
   // reação a dano: pisca de dor (olhos > <) e dá uma recuada para longe do golpe
   hurt(fromX, fromZ) {
     this.flash();
+    if (settings.hurtBlink) this.blinkT = 0.5;
     if (!settings.hurtReact) return;
     const dx = this.x - fromX, dz = this.z - fromZ, d = Math.hypot(dx, dz) || 1;
     this.hurtT = this.hurtDur = 0.38; this.hurtDx = dx / d; this.hurtDz = dz / d;
@@ -320,7 +340,8 @@ export class Avatar {
     if (this.weaponKey && !this.fallen) {
       const g = this.weaponRanged ? this.wGeoMid : this.wGeoHilt;
       if (this.weapon.geometry !== g) this.weapon.geometry = g;
-      this.weapon.position.set(gx, gy, gz + 0.01);
+      // de costas: a arma (e a mão que a segura) fica atrás do corpo
+      this.weapon.position.set(gx, gy, this.facingBack ? Math.min(gz, 0) - 0.06 : gz + 0.01);
       // "para cima" do sprite gira até (wdx, -wdz) na tela (afastar-se = subir).
       // Tamanho sempre igual; a mão fica alta o bastante para a lâmina não entrar no chão.
       // O arco fica de lado (corda virada para o personagem, curva para onde mira).
@@ -351,7 +372,7 @@ export class Avatar {
         ho.scale.setScalar(1);
       } else if (this.weaponKey) {
         h1.scale.setScalar(1); h2.scale.setScalar(1);
-        h1.position.set(gx, gy, gz + 0.03); // a mão segura a arma onde ela está
+        h1.position.set(gx, gy, this.facingBack ? Math.min(gz, 0) - 0.04 : gz + 0.03); // a mão segura a arma onde ela está
         h2.position.set(-0.3, 0.5 + bob - swingArm - Math.sin(this.walkT * 2.2) * 0.015, 0.03);
       } else {
         h1.scale.setScalar(1); h2.scale.setScalar(1);
@@ -373,9 +394,12 @@ export class Avatar {
       this.sprite.rotation.z += -Math.sign(scr || 1) * 0.35 * k * settings.hurtRecoil / 100;
       this.sprite.scale.y *= 1 - 0.08 * k;
     } else if (this.sprite.position.x || this.sprite.position.z) { this.sprite.position.x = this.sprite.position.z = 0; }
-    const pain = this.hurtT > 0 && this.tex?.pain;
-    const fm = pain ? this.tex.pain : this.tex?.face;
+    // golpe: pisca os olhos (fecha/abre rápido algumas vezes)
+    if (this.blinkT > 0) this.blinkT -= dt;
+    const closed = this.blinkT > 0 && Math.floor(this.blinkT / 0.1) % 2 === 0;
+    const fm = closed && this.tex?.pain ? this.tex.pain : this.tex?.face;
     if (fm && this.faceMat.map !== fm) { this.faceMat.map = fm; this.faceMat.needsUpdate = true; }
+    if (this.spr?.tex && !this.corpse) { const sm = closed && this.spr.blink ? this.spr.blink : this.spr.tex; if (this.mat.map !== sm) { this.mat.map = sm; this.mat.needsUpdate = true; } }
     if (this.flashT > 0) { this.flashT -= dt; this.mat.color.setRGB(1, 0.35, 0.35); }
     else if (this.windup > 0) { const k = 0.5 + 0.5 * Math.sin(performance.now() / 50); this.mat.color.setRGB(1, 0.75 + 0.25 * k, 0.45 + 0.3 * k); this.sprite.scale.y *= 1 + 0.06 * k; }
     else if (!this.corpse) this.mat.color.setRGB(1, 1, 1);

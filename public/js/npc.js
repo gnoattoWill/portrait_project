@@ -28,7 +28,7 @@ export class NpcManager {
   spawn(def) {
     const g = this.game;
     const entry = def.sprite !== 'person' ? g.view.ts.get(def.sprite) : null;
-    const av = new Avatar(g.scene, { name: def.name, look: def.look, labels: g.labels, sprite: entry, sheets: g.world.sheets });
+    const av = new Avatar(g.scene, { name: def.name, look: def.look, labels: g.labels, sprite: entry, sheets: g.world.sheets, hue: def.hue || 0 });
     av.x = def.x; av.z = def.z;
     const maxHp = Math.max(1, Math.round(def.hp * (def.boss ? settings.bossHpMul / 100 : def.hostile ? settings.enemyHpMul / 100 : 1)));
     const st = { def, av, maxHp, hp: maxHp, ai: { state: 'idle', t: 0 }, atkCd: 0, wait: Math.random() * 2, target: null, talk: 0, kx: 0, kz: 0, vx: 0, vz: 0 };

@@ -279,7 +279,9 @@ body:has(#lootwheel.active) #invwheel.open, body:has(#invwheel.active) #lootwhee
 .irow img { width: 30px; height: 30px; flex: 0 0 auto; }
 .irow .itxt { min-width: 0; }
 .irow b { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.irow small { display: block; font-size: 11px; color: var(--accent); font-weight: 700; white-space: nowrap; }
+.irow small { display: flex; flex-wrap: wrap; column-gap: 8px; row-gap: 1px; font-size: 11px; color: var(--accent); font-weight: 700; line-height: 1.25; }
+.irow small span { white-space: nowrap; }
+.irow.cur { max-width: 62vw; }
 .irow.prev, .irow.next { opacity: var(--inv-op, .4); transform: scale(.85); transform-origin: left center; }
 .irow.cur { border-color: #e0a83a; box-shadow: 0 0 0 2px #e0a83a, var(--shadow); padding: 7px 14px 7px 8px; }
 .irow.cur img { width: 40px; height: 40px; }
@@ -326,7 +328,7 @@ body.building #invlist, body.building #hint { display: none !important; }
 /* impacto estilo quadrinho */
 .comic { position: absolute; left: 0; top: 0; width: var(--sz, 64px); height: var(--sz, 64px); pointer-events: none; display: grid; place-items: center; will-change: transform, opacity; }
 .comic svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.comic path { fill: #ffd84a; stroke: #24323a; stroke-width: 4; stroke-linejoin: round; }
+.comic path { fill: #d8453a; stroke: #24323a; stroke-width: 4; stroke-linejoin: round; }
 .comic b { position: relative; font: 900 17px/1 'Rubik', system-ui, sans-serif; color: #d0412a; -webkit-text-stroke: 1.2px #24323a; paint-order: stroke fill; letter-spacing: -.5px; transform: rotate(-6deg); }
 .comic.big path { fill: #ff8a3a; }
 .comic.big b { font-size: 22px; color: #fff6d8; }
@@ -363,5 +365,15 @@ body.building #invlist, body.building #hint { display: none !important; }
   background-size: 100% 100%, 100% 45%; background-repeat: no-repeat; background-position: 0 0, 0 100%; }
 .sbar .num { font: 800 12px/1 'Space Grotesk', system-ui, sans-serif; color: #fff7e6; text-shadow: 0 1px 0 #1a1410, 0 0 3px #1a1410; white-space: nowrap; letter-spacing: .3px; }
 .floater.hurt { color: #ff6a5a; font-size: 19px; }
-.comic path.in { fill: #fff6d8; stroke: none; }
 .comic.big path.in { fill: #ffd84a; }
+
+.hueswatch { width: 34px; height: 22px; border-radius: 6px; border: 2px solid #24323a; background: linear-gradient(90deg, #d0614a, #e0a83a, #6aa84f, #2f8a96, #7e4a80); flex: none; }
+.huerow { flex-wrap: wrap; }
+.npc-mini { width: 28px; height: 28px; object-fit: contain; vertical-align: middle; }
+
+/* dicas de gesto (só quando dá para usar) */
+#gesthint { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--mz, 34%) + 10px); display: flex; flex-direction: column; align-items: center; gap: 5px; pointer-events: none; z-index: 4; max-width: calc(100vw - 32px); }
+#gesthint .gh { display: flex; align-items: center; gap: 8px; background: rgba(20,16,14,.62); color: #fff7e6; border-radius: 999px; padding: 5px 12px 5px 6px; font-size: 13px; font-weight: 700; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+#gesthint .gh b { background: #fff7e6; color: #24323a; border-radius: 999px; padding: 2px 8px; font-size: 12px; }
+body.full-ctl #gesthint { bottom: 14%; }
+body.talking #gesthint { bottom: 40%; }

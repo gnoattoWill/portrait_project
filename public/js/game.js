@@ -899,11 +899,12 @@ export class Game extends EventTarget {
 
   // balão de impacto de quadrinho (sem texto) no ponto do golpe
   comicHit(x, z, h, big) {
-    if (!settings.hitComic || settings.hitComicOpacity <= 0) return;
+    // só no golpe que acerta; quando o inimigo é derrotado não aparece balão
+    if (big || !settings.hitComic || settings.hitComicOpacity <= 0) return;
     const el = document.createElement('div');
     el.className = 'comic' + (big ? ' big' : '');
     el.style.setProperty('--sz', settings.hitComicSize * (big ? 1.35 : 1) + 'px');
-    el.innerHTML = `<svg viewBox="-50 -50 100 100"><path d="${COMIC_STAR}" /><path class="in" d="${COMIC_STAR}" transform="scale(.55)" /></svg>`;
+    el.innerHTML = `<svg viewBox="-50 -50 100 100"><path d="${COMIC_STAR}" /></svg>`;
     this.labels.appendChild(el);
     this.floaters.push({ el, comic: true, x: x + (Math.random() - 0.5) * 0.25, z, y: h * 0.6, t: 0, life: 0.55, rot: (Math.random() - 0.5) * 30 });
   }
@@ -1028,7 +1029,7 @@ export class Game extends EventTarget {
   // arco: gasta uma flecha, a chance de acerto é decidida no impacto
   shootArrow(rot, w) {
     const p = this.player;
-    if (!this.inv.remove('arrow', 1)) { this.toast('Sem flechas.'); this.atkCd = 0.4; return; }
+    if (!settings.infiniteArrows && !this.inv.remove('arrow', 1)) { this.toast('Sem flechas.'); this.atkCd = 0.4; return; }
     p.attack(rot, 0.01);
     const chance = this.hitChance();
     this.stamina = Math.max(0, this.stamina - settings.staminaCost * 0.6);

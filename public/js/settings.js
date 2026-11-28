@@ -16,6 +16,7 @@ export const SETTINGS_DEF = [
   ] },
   { group: 'Combate', items: [
     { key: 'godMode', label: 'Invencibilidade (para testes)', type: 'bool', def: false },
+    { key: 'infiniteArrows', label: 'Flechas infinitas (para testes)', type: 'bool', def: false },
     { key: 'lockRange', label: 'Distância máxima da mira travada', type: 'range', min: 3, max: 30, step: 1, def: 14, unit: 'u' },
     { key: 'lockAutoRange', label: 'Distância para destacar inimigo (toque em qualquer lugar trava)', type: 'range', min: 2, max: 20, step: 0.5, def: 8, unit: 'u' },
     { key: 'lockStrafe', label: 'Velocidade andando travado (%)', type: 'range', min: 30, max: 100, step: 5, def: 80 },
@@ -45,6 +46,7 @@ export const SETTINGS_DEF = [
     { key: 'hitComicOpacity', label: 'Opacidade do balão de impacto (%)', type: 'range', min: 0, max: 100, step: 5, def: 85 },
     { key: 'hitComicSize', label: 'Tamanho do balão de impacto (px)', type: 'range', min: 20, max: 140, step: 2, def: 56 },
     { key: 'floatArc', label: 'Números de dano em parábola', type: 'bool', def: true },
+    { key: 'hurtBlink', label: 'Piscar os olhos ao levar golpe', type: 'bool', def: true },
     { key: 'hurtReact', label: 'Personagens reagem ao dano (careta e recuo)', type: 'bool', def: true },
     { key: 'hurtRecoil', label: 'Força do recuo ao levar dano (%)', type: 'range', min: 0, max: 300, step: 10, def: 100 },
     { key: 'invulnTime', label: 'Invencibilidade após dano', type: 'range', min: 0, max: 3, step: 0.1, def: 0.9, unit: 's' },
@@ -67,6 +69,7 @@ export const SETTINGS_DEF = [
     { key: 'invScale', label: 'Tamanho (%)', type: 'range', min: 60, max: 150, step: 5, def: 100 },
   ] },
   { group: 'Inimigos', items: [
+    { key: 'npcColorsBtn', label: '🎨 Cores dos NPCs desta sala', type: 'action', action: 'npcColors' },
     { key: 'enemyHpMul', label: 'Vida dos inimigos (%)', type: 'range', min: 10, max: 500, step: 10, def: 200 },
     { key: 'bossHpMul', label: 'Vida dos chefes (%)', type: 'range', min: 25, max: 400, step: 25, def: 100 },
     { key: 'enemyDmgMul', label: 'Dano dos golpes inimigos (%)', type: 'range', min: 0, max: 500, step: 10, def: 50 },
@@ -116,6 +119,7 @@ export const SETTINGS_DEF = [
     { key: 'talkZoom', label: 'Zoom ao conversar (%)', type: 'range', min: 20, max: 100, step: 5, def: 45 },
   ] },
   { group: 'Controles', items: [
+    { key: 'gestureHints', label: 'Mostrar na tela o que cada gesto faz (quando dá para usar)', type: 'bool', def: true },
     { key: 'controlMode', label: 'Esquema de controle', type: 'select', def: 'zones', options: [['zones', 'Áreas (baixo move/ataca, cima interage)'], ['full', 'Tela inteira + gestos']] },
     { key: 'moveZone', label: 'Altura da área de movimento (parte de baixo)', type: 'range', min: 0.2, max: 0.6, step: 0.01, def: 0.34 },
     { key: 'showZoneLine', label: 'Mostrar divisória das áreas', type: 'bool', def: true },
@@ -140,6 +144,7 @@ export const SETTINGS_DEF = [
   ] },
   { group: 'Depuração', items: [
     { key: 'godMode', label: 'Invencibilidade (para testes)', type: 'bool', def: false },
+    { key: 'infiniteArrows', label: 'Flechas infinitas (para testes)', type: 'bool', def: false },
     { key: 'showHints', label: 'Mostrar descrição da interação na tela', type: 'bool', def: true },
     { key: 'showNames', label: 'Mostrar nomes dos NPCs', type: 'bool', def: true },
     { key: 'showOwnName', label: 'Mostrar seu nome', type: 'bool', def: true },
