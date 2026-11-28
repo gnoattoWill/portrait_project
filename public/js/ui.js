@@ -707,7 +707,7 @@ export class UI {
       const sl = slots[this.invIdx], it = sl && (ITEMS[sl.id] || { name: sl.id, svg: '<svg xmlns="http://www.w3.org/2000/svg"/>' });
       const eq = sl && (g.inv.weapon === sl.id || g.inv.hat === sl.id);
       el.replaceChildren(h('div', { class: 'isq' + (eq ? ' eq' : '') + (sl ? '' : ' empty') + (dir ? (dir > 0 ? ' down' : ' up') : ''), title: it ? it.name : 'Sem itens' },
-        it ? h('img', { src: svgToDataUrl(it.svg), alt: it.name }) : h('span', {}, '·'),
+        it ? h('img', { src: svgToDataUrl(it.svg), alt: it.name, class: it.kind === 'weapon' ? 'tall' : '' }) : h('span', {}, '·'),
         sl && sl.n > 1 ? h('b', {}, '×' + sl.n) : null));
       return;
     }
