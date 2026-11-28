@@ -40,7 +40,7 @@ export class Game extends EventTarget {
 
     this.world = null; this.roomId = 'main';
     this.mode = null; this.slot = null; this.dirty = false;
-    this.camYaw = 0; this.zoom = 1; this.talkZoomCur = 1; // câmera fixa (sem giro)
+    this.camYaw = 0; this.zoom = +settings.camZoom || 1; this.talkZoomCur = 1; // câmera fixa (sem giro)
     this.lock = null; this.goal = null; this.talk = null;
     this.camFocus = new THREE.Vector3();
     this.camTarget = new THREE.Vector3();
@@ -77,7 +77,37 @@ export class Game extends EventTarget {
   toast(msg) { this.emit('toast', msg); }
 
   // ---------------- início / término ----------------
+  // tela inicial: a ilha padrão passa devagar no fundo (câmera viajando sobre o mapa)
+  async startAttract() {
+    if (this.running || this.attract) return;
+    this.attract = { t: Math.random() * 100 };
+    const world = createDefaultWorld(7);
+    this.world = world; this.roomId = 'main';
+    await this.view.setWorld(world);
+    if (!this.attract) return;
+    await this.view.setRoom('main');
+    if (!this.attract) return;
+    this.applyLook();
+  }
+  attractFrame(dt) {
+    const A = this.attract, r = this.world?.rooms.main;
+    if (!r) { this.renderer.render(this.scene, this.camera); return; }
+    A.t += dt;
+    // passeio suave em forma de 8 sobre a ilha
+    const cx = r.w / 2, cz = r.h / 2, x = cx + Math.sin(A.t * 0.06) * r.w * 0.28, z = cz + Math.sin(A.t * 0.12) * r.h * 0.22;
+    this.camTarget.set(x, 0, z);
+    const pitch = THREE.MathUtils.degToRad(settings.camPitch + 6), dist = settings.camDistance * 1.25;
+    this.camera.position.set(x, 0.7 + Math.sin(pitch) * dist, z + Math.cos(pitch) * dist);
+    this.camera.lookAt(x, 0.7, z);
+    curveUniforms.uCurveCenter.value.set(x, 0, z);
+    this.view.update(this.camYaw, dt);
+    this.view.animateWater(this.clock.elapsedTime);
+    this.view.followOcean(x, z);
+    this.renderer.render(this.scene, this.camera);
+  }
+
   async startLocal(slot, data) {
+    this.attract = null;
     this.stopOnline();
     this.mode = 'local'; this.slot = slot;
     const world = data?.world ? normalizeWorld(data.world) : createDefaultWorld(Math.floor(Math.random() * 1e9));
@@ -87,6 +117,7 @@ export class Game extends EventTarget {
   }
 
   async startOnline(host) {
+    this.attract = null;
     const m = await this.net.connect(host, { name: settings.playerName, look: this.effectiveLook() });
     this.mode = 'online'; this.slot = null;
     for (const r of this.remotes.values()) r.av.dispose();
@@ -185,6 +216,7 @@ export class Game extends EventTarget {
     if (k === 'showGrid') this.view.setGrid(this.build.active && settings.showGrid);
     if (k.startsWith?.('joystick') || k === '*') this.input.layoutJoystick();
     if ((k === 'playerName' || k === '*') && this.player) this.setLook(this.look);
+    if (k === 'camZoom' || k === '*') this.zoom = clamp(+settings.camZoom || 1, settings.zoomMin / 100, settings.zoomMax / 100);
     if ((k === 'playerMaxHp' || k === '*') && this.hp != null) {
       const old = this._hpMax || settings.playerMaxHp;
       this.hp = Math.min(settings.playerMaxHp, Math.max(this.dead ? 0 : 0.5, this.hp / old * settings.playerMaxHp));
@@ -356,6 +388,9 @@ export class Game extends EventTarget {
     // zona de cima: interagir / travar mira
     inp.on('interactTap', e => { if (!ok()) return; if (this.talk) return this.advanceTalk(); this.interactTap(e); });
     // modo tela inteira: cada gesto executa a ação escolhida nas configurações
+    // pinça: aproxima/afasta a câmera; o zoom fica salvo
+    inp.on('pinch', r => { if (ok()) this.zoom = clamp(this.zoom * r, settings.zoomMin / 100, settings.zoomMax / 100); });
+    inp.on('pinchEnd', () => setSetting('camZoom', +this.zoom.toFixed(3)));
     inp.on('gesture', g => { if (ok()) this.gestureAction(settings['gest_' + g] || 'none'); });
     // gestos do inventário (parte de cima)
     inp.on('invOpen', () => { if (ok() && !this.talk) this.emit('panel', { open: 'inv' }); });
@@ -384,7 +419,7 @@ export class Game extends EventTarget {
     c.addEventListener('pointerleave', () => this.view.showCursor(null));
     c.addEventListener('wheel', e => {
       e.preventDefault();
-      this.zoom = clamp(this.zoom * (e.deltaY > 0 ? 1.1 : 0.9), 0.35, 3);
+      this.zoom = clamp(this.zoom * (e.deltaY > 0 ? 1.1 : 0.9), settings.zoomMin / 100, settings.zoomMax / 100);
     }, { passive: false });
   }
 
@@ -471,6 +506,7 @@ export class Game extends EventTarget {
   // ---------------- laço principal ----------------
   frame() {
     const dt = Math.min(0.05, this.clock.getDelta());
+    if ((!this.running || !this.player) && this.attract) return this.attractFrame(dt);
     if (!this.running || !this.player) { this.renderer.render(this.scene, this.camera); return; }
     const inp = this.input;
 
@@ -578,7 +614,7 @@ export class Game extends EventTarget {
   lockTarget() {
     const s = this.lock;
     if (!s) return null;
-    if (s.deadUntil || this.npcs.list.get(s.def.id) !== s || Math.hypot(s.av.x - this.player.x, s.av.z - this.player.z) > settings.lockRange * 1.25) {
+    if (s.deadUntil || this.npcs.list.get(s.def.id) !== s || Math.hypot(s.av.x - this.player.x, s.av.z - this.player.z) > settings.lockRange * settings.lockBreak / 100) {
       this.lock = null; this.emit('lock', null); return null;
     }
     return s;
@@ -702,7 +738,7 @@ export class Game extends EventTarget {
     let best = null, bs = Infinity;
     if (!this.lock && !this.talk && !this.dead) for (const s of this.lockables()) {
       const dx = s.av.x - p.x, dz = s.av.z - p.z, d = Math.hypot(dx, dz);
-      if (d > settings.lockAutoRange) continue;
+      if (d > settings.lockRange) continue;
       let a = Math.atan2(dx, dz) - p.rot; a = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
       const sc = d + a * 1.5;
       if (sc < bs) { bs = sc; best = s; }

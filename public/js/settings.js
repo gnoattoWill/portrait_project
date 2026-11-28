@@ -48,8 +48,8 @@ export const SETTINGS_DEF = [
     { key: 'baseHit', label: 'Chance base de acerto', type: 'range', min: 5, max: 100, step: 1, def: 80, unit: '%' },
   ] },
   { cat: 'Combate', group: 'Mira travada', items: [
-    { key: 'lockRange', label: 'Distância máxima da mira travada', type: 'range', min: 3, max: 30, step: 1, def: 14, unit: 'u' },
-    { key: 'lockAutoRange', label: 'Distância para destacar inimigo (toque em qualquer lugar trava)', type: 'range', min: 2, max: 20, step: 0.5, def: 8, unit: 'u' },
+    { key: 'lockRange', label: 'Distância para travar a mira em inimigos', type: 'range', min: 1, max: 30, step: 0.5, def: 8, unit: 'u' },
+    { key: 'lockBreak', label: 'A mira destrava sozinha além de (% dessa distância)', type: 'range', min: 100, max: 300, step: 10, def: 150 },
     { key: 'lockStrafe', label: 'Velocidade andando travado (%)', type: 'range', min: 30, max: 100, step: 5, def: 80 },
     { key: 'lockLine', label: 'Linha e círculo no alvo travado', type: 'bool', def: true },
   ] },
@@ -101,7 +101,9 @@ export const SETTINGS_DEF = [
     { key: 'aiStrafeSpeed', label: 'Velocidade ao rondar (%)', type: 'range', min: 20, max: 250, step: 10, def: 100 },
     { key: 'aiFlee', label: 'Inimigos fracos fogem com pouca vida', type: 'bool', def: true },
     { key: 'aiFleeHp', label: 'Fogem com vida abaixo de (%)', type: 'range', min: 5, max: 70, step: 5, def: 25 },
-    { key: 'aiChargeRange', label: 'Distância máxima da investida', type: 'range', min: 2, max: 15, step: 0.5, def: 7, unit: 'u' },
+    { key: 'aiChargeRange', label: 'Distância a partir da qual o corredor começa a investida', type: 'range', min: 2, max: 15, step: 0.5, def: 7, unit: 'u' },
+    { key: 'aiChargeDist', label: 'Distância percorrida na investida (dash) dos corredores', type: 'range', min: 0.5, max: 15, step: 0.5, def: 6.5, unit: 'u' },
+    { key: 'aiChargeSpeed', label: 'Velocidade da investida (%)', type: 'range', min: 30, max: 300, step: 10, def: 100 },
   ] },
   { cat: 'Inimigos', group: 'IA: atiradores', items: [
     { key: 'aiRangedMin', label: 'Atiradores recuam se você chegar a menos de', type: 'range', min: 0, max: 10, step: 0.5, def: 3, unit: 'u' },
@@ -121,8 +123,36 @@ export const SETTINGS_DEF = [
     { key: 'hudOpacity', label: 'Opacidade da HUD (%)', type: 'range', min: 20, max: 100, step: 5, def: 100 },
     { key: 'showRoomName', label: 'Mostrar nome do lugar', type: 'bool', def: true },
     { key: 'showBars', label: 'Mostrar barras de vida e stamina', type: 'bool', def: true },
-    { key: 'gestHintPos', label: 'Posição das dicas de gesto', type: 'select', def: 'top', options: [['top', 'Em cima'], ['middle', 'No meio'], ['bottom', 'Embaixo']] },
     { key: 'hudLayout', label: 'Layout salvo', type: 'hidden', def: '' },
+  ] },
+  { cat: 'Tela (HUD)', group: 'Tamanho de cada elemento', items: [
+    { key: 'hudSize_roomname', label: 'Nome do lugar (%)', type: 'range', min: 30, max: 250, step: 5, def: 100 },
+    { key: 'hudSize_hpbar', label: 'Barra de vida (%)', type: 'range', min: 30, max: 250, step: 5, def: 100 },
+    { key: 'hudSize_stbar', label: 'Barra de stamina (%)', type: 'range', min: 30, max: 250, step: 5, def: 100 },
+    { key: 'hudSize_fps', label: 'FPS (%)', type: 'range', min: 30, max: 250, step: 5, def: 100 },
+    { key: 'hudSize_invlist', label: 'Inventário (%)', type: 'range', min: 30, max: 250, step: 5, def: 100 },
+    { key: 'hudSize_gesthint', label: 'Dicas de gesto (%)', type: 'range', min: 30, max: 250, step: 5, def: 100 },
+    { key: 'hudSize_hud-right', label: 'Botão de menu (%)', type: 'range', min: 30, max: 250, step: 5, def: 100 },
+  ] },
+  { cat: 'Tela (HUD)', group: 'Dicas de gesto', items: [
+    { key: 'ghAlign', label: 'Alinhamento do texto', type: 'select', def: 'center', options: [['left', 'À esquerda'], ['center', 'Centralizado'], ['right', 'À direita']] },
+    { key: 'ghHelp', label: 'Use {nome} para o nome do alvo e {acao} para a ação do objeto (ex.: “Falar com Nina”).', type: 'note' },
+    { key: 'ghTxt_lock', label: 'Mensagem — Travar mira', type: 'text', def: 'travar mira em {nome}' },
+    { key: 'ghTxt_unlock', label: 'Mensagem — Destravar', type: 'text', def: 'destravar mira' },
+    { key: 'ghTxt_switch', label: 'Mensagem — Trocar alvo', type: 'text', def: 'trocar alvo' },
+    { key: 'ghTxt_interact', label: 'Mensagem — Interagir', type: 'text', def: '{acao}' },
+    { key: 'ghTxt_attack', label: 'Mensagem — Atacar', type: 'text', def: 'atacar' },
+    { key: 'ghTxt_talk', label: 'Mensagem — Conversa', type: 'text', def: 'continuar conversa' },
+    { key: 'ghName_tap', label: 'Nome do gesto: Toque rápido', type: 'text', def: '👆 toque' },
+    { key: 'ghName_left', label: 'Nome do gesto: Deslizar ←', type: 'text', def: '← deslize' },
+    { key: 'ghName_right', label: 'Nome do gesto: Deslizar →', type: 'text', def: '→ deslize' },
+    { key: 'ghName_up', label: 'Nome do gesto: Deslizar ↑', type: 'text', def: '↑ deslize' },
+    { key: 'ghName_down', label: 'Nome do gesto: Deslizar ↓', type: 'text', def: '↓ deslize' },
+    { key: 'ghName_long', label: 'Nome do gesto: Segurar', type: 'text', def: '✋ segure' },
+    { key: 'ghName_double', label: 'Nome do gesto: Toque duplo', type: 'text', def: '👆👆 toque duplo' },
+    { key: 'ghName_two', label: 'Nome do gesto: Dois dedos', type: 'text', def: '✌️ dois dedos' },
+    { key: 'ghName_zoneTop', label: 'Nome do gesto: Toque em cima (modo áreas)', type: 'text', def: '👆 toque em cima' },
+    { key: 'ghName_zoneBottom', label: 'Nome do gesto: Toque embaixo (modo áreas)', type: 'text', def: '👆 toque embaixo' },
   ] },
   { cat: 'Tela (HUD)', group: 'Barras', items: [
     { key: 'numScale', label: 'Escala dos números (vida 1 aparece como...)', type: 'range', min: 1, max: 100, step: 1, def: 10 },
@@ -133,6 +163,8 @@ export const SETTINGS_DEF = [
   ] },
   { cat: 'Tela (HUD)', group: 'Inventário', items: [
     { key: 'showInventory', label: 'Mostrar inventário na tela', type: 'bool', def: true },
+    { key: 'invStyle', label: 'Estilo do inventário', type: 'select', def: 'square', options: [['square', 'Quadradinho com o item ativo'], ['list', 'Lista (item ativo + vizinhos)']] },
+    { key: 'invSquare', label: 'Tamanho do quadradinho (px)', type: 'range', min: 36, max: 120, step: 2, def: 60 },
     { key: 'invOpacity', label: 'Transparência dos itens de cima e de baixo (%)', type: 'range', min: 0, max: 100, step: 5, def: 40 },
     { key: 'invTop', label: 'Posição vertical (% da tela)', type: 'range', min: 10, max: 60, step: 1, def: 17 },
     { key: 'invScale', label: 'Tamanho (%)', type: 'range', min: 60, max: 150, step: 5, def: 100 },
@@ -192,6 +224,10 @@ export const SETTINGS_DEF = [
     { key: 'camFov', label: 'Campo de visão', type: 'range', min: 25, max: 100, step: 1, def: 45 },
     { key: 'camSmooth', label: 'Suavidade do seguimento', type: 'range', min: 1, max: 30, step: 0.5, def: 8 },
     { key: 'camOffset', label: 'Personagem mais para cima na tela', type: 'range', min: 0, max: 5, step: 0.1, def: 1.8, unit: 'u' },
+    { key: 'pinchZoom', label: 'Zoom com movimento de pinça (dois dedos)', type: 'bool', def: true },
+    { key: 'zoomMin', label: 'Zoom máximo (aproximar até %)', type: 'range', min: 20, max: 100, step: 5, def: 45 },
+    { key: 'zoomMax', label: 'Zoom mínimo (afastar até %)', type: 'range', min: 100, max: 400, step: 10, def: 220 },
+    { key: 'camZoom', label: 'Zoom atual', type: 'hidden', def: 1 },
     { key: 'talkZoom', label: 'Zoom ao conversar (%)', type: 'range', min: 20, max: 100, step: 5, def: 45 },
   ] },
   { cat: 'Som', group: 'Som', items: [
@@ -239,7 +275,7 @@ export const SETTINGS_CATS = [...new Set(SETTINGS_DEF.map(g => g.cat))];
 
 const KEY = 'cw.settings';
 const defaults = {};
-for (const g of SETTINGS_DEF) for (const it of g.items) if (it.type !== 'action') defaults[it.key] = it.def;
+for (const g of SETTINGS_DEF) for (const it of g.items) if (it.type !== 'action' && it.type !== 'note') defaults[it.key] = it.def;
 // padrões gravados no build (config/defaults.json → window.__GAME_DEFAULTS__): suas alterações viram o padrão do jogo
 {
   const bd = globalThis.__GAME_DEFAULTS__;
@@ -249,13 +285,14 @@ for (const g of SETTINGS_DEF) for (const it of g.items) if (it.type !== 'action'
 export const settings = { ...defaults };
 const listeners = new Set();
 
-const SETTINGS_VERSION = 8;
+const SETTINGS_VERSION = 9;
 export function loadSettings() {
   try {
     const st = JSON.parse(localStorage.getItem(KEY) || '{}');
     if ((st._v || 1) < 2) { delete st.skyColor; delete st.fogFar; }
     if ((st._v || 1) < 3) delete st.lockRange;
     if ((st._v || 1) < 6) delete st.tapTime;
+    if ((st._v || 1) < 9 && st.lockAutoRange != null) { st.lockRange = st.lockAutoRange; delete st.lockAutoRange; }
     if ((st._v || 1) < 8 && st.showInteractLines === false) { st.interactLine = false; st.interactCircle = false; }
     if ((st._v || 1) < 7) { delete st.enemyHpMul; delete st.enemyDmgMul; delete st.projDmgMul; } // inimigos mais fortes e menos letais
     if ((st._v || 1) < 5) { delete st.skyColor; delete st.fogFar; delete st.debugCollision; }

@@ -62,7 +62,14 @@ export class Input {
     if (e.button === 2) return;
     this.canvas.setPointerCapture?.(e.pointerId);
     const zone = this.zoneOf(e.clientY);
-    const p = { zone, x0: e.clientX, y0: e.clientY, t0: e.timeStamp || performance.now(), moved: 0, gesture: null };
+    const p = { zone, x0: e.clientX, y0: e.clientY, cx: e.clientX, cy: e.clientY, t0: e.timeStamp || performance.now(), moved: 0, gesture: null };
+    // pinça: dois dedos na tela ao mesmo tempo podem dar zoom
+    const others = [...this.pointers.entries()];
+    if (settings.pinchZoom && !this.buildMode && others.length === 1) {
+      const [oid, o] = others[0];
+      this.pinch = { a: oid, b: e.pointerId, d0: Math.hypot(e.clientX - o.cx, e.clientY - o.cy), on: false };
+      this.pinch.dPrev = this.pinch.d0;
+    }
     // inventário: um gesto por vez — um segundo dedo na parte de cima é ignorado
     if (zone === 'act' && !this.buildMode && [...this.pointers.values()].some(q => q.zone === 'act' && !q.ignore)) p.ignore = true;
     if (zone === 'full') {
@@ -89,6 +96,21 @@ export class Input {
     const p = this.pointers.get(e.pointerId);
     if (!p) { if (e.pointerType === 'mouse') this.fire('hover', e); return; }
     p.moved = Math.max(p.moved, Math.hypot(e.clientX - p.x0, e.clientY - p.y0));
+    p.cx = e.clientX; p.cy = e.clientY;
+    const pin = this.pinch;
+    if (pin && (e.pointerId === pin.a || e.pointerId === pin.b)) {
+      const A = this.pointers.get(pin.a), B = this.pointers.get(pin.b);
+      if (A && B) {
+        const d = Math.hypot(A.cx - B.cx, A.cy - B.cy);
+        if (!pin.on && Math.abs(d - pin.d0) > 24) {
+          // virou pinça: os dois dedos deixam de valer como toque/gesto/joystick
+          pin.on = true; pin.dPrev = d;
+          for (const q of [A, B]) { q.used = true; q.ignore = true; q.gesture = 'pinch'; q.pinched = true; }
+          if (this.joy.active) this.endJoy();
+        }
+        if (pin.on) { this.fire('pinch', pin.dPrev / Math.max(10, d)); pin.dPrev = d; return; }
+      }
+    }
     if (this.joy.active && e.pointerId === this.joy.id) {
       // tela inteira: o joystick só "pega" depois de um instante — um deslize rápido é gesto, não passo
       if (p.zone === 'full' && (e.timeStamp - p.t0) < settings.swipeMaxTime * 1000 * 0.6 && !p.joyOn) { this.joy.x = this.joy.y = 0; return; }
@@ -114,6 +136,8 @@ export class Input {
     const p = this.pointers.get(e.pointerId);
     if (!p) return;
     this.pointers.delete(e.pointerId);
+    if (this.pinch && (e.pointerId === this.pinch.a || e.pointerId === this.pinch.b)) { if (this.pinch.on) this.fire('pinchEnd'); this.pinch = null; }
+    if (p.pinched) { clearTimeout(p.lpTimer); if (this.joy.active && e.pointerId === this.joy.id) this.endJoy(); return; }
     // usa o horário do próprio evento: com FPS baixo o processamento atrasa e o toque pareceria longo
     const quick = ((e.timeStamp || performance.now()) - p.t0) < settings.tapTime * 1000 && p.moved < 24;
     if (this.joy.active && e.pointerId === this.joy.id) this.endJoy();

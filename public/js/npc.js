@@ -268,7 +268,7 @@ export class NpcManager {
       case 'charge': {
         if (!A.hit && toP < 0.75) { A.hit = true; this.strike(s, 1.5); }
         if (A.t <= 0) { A.state = 'recover'; A.t = settings.aiRecover * 1.5; }
-        return { direct: { vx: Math.sin(A.dir) * sp * 5, vz: Math.cos(A.dir) * sp * 5 } };
+        return { direct: { vx: Math.sin(A.dir) * (A.chargeV || sp * 5), vz: Math.cos(A.dir) * (A.chargeV || sp * 5) } };
       }
       case 'recover':
         if (A.t <= 0) { A.state = 'chase'; s.atkCd = cdBase * (0.6 + Math.random() * 0.8); }
@@ -325,7 +325,12 @@ export class NpcManager {
     av.attack(A.dir);
     switch (A.move) {
       case 'melee': A.state = 'attack'; A.t = 0.18; return { direct: { vx: 0, vz: 0 } };
-      case 'charge': A.state = 'charge'; A.t = 0.75; return { direct: { vx: 0, vz: 0 } };
+      case 'charge': {
+        // dash: distância configurável (por NPC ou geral) na velocidade da investida
+        A.chargeV = sp * 5 * settings.aiChargeSpeed / 100;
+        A.state = 'charge'; A.t = (s.def.chargeDist || settings.aiChargeDist) / Math.max(0.5, A.chargeV);
+        return { direct: { vx: 0, vz: 0 } };
+      }
       case 'shot': {
         // mira com leve antecipação do movimento do jogador
         const pv = g.ctrl, lead = toP / (def.projSpeed * settings.projSpeedMul / 100);

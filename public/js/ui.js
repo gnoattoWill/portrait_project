@@ -140,6 +140,7 @@ export class UI {
 
   showStart() {
     this.applyTitle();
+    this.game.startAttract();
     $('#start').classList.remove('hidden');
     $('#hud').classList.add('hidden');
     $('#buildbar').classList.add('hidden');
@@ -647,11 +648,12 @@ export class UI {
 
   // nome curto do gesto que faz uma ação, conforme o esquema de controle configurado
   gestFor(action) {
+    const nm = k => settings['ghName_' + k] ?? k;
     if (settings.controlMode !== 'full') {
-      const Z = { invUse: '←', invDrop: '→', invNext: '↓', invPrev: '↑', interact: '👆 toque em cima', lock: '👆 toque em cima', unlock: '👆 toque em cima', attack: '👆 toque embaixo' };
+      const Z = { invUse: '←', invDrop: '→', invNext: '↓', invPrev: '↑', interact: nm('zoneTop'), lock: nm('zoneTop'), unlock: nm('zoneTop'), attack: nm('zoneBottom') };
       return Z[action] || null;
     }
-    const N = { tap: '👆 toque', left: '← deslize', right: '→ deslize', up: '↑ deslize', down: '↓ deslize', long: '✋ segure', double: '👆👆 toque duplo', two: '✌️ dois dedos' };
+    const N = { tap: nm('tap'), left: nm('left'), right: nm('right'), up: nm('up'), down: nm('down'), long: nm('long'), double: nm('double'), two: nm('two') };
     const SHORT = { left: '←', right: '→', up: '↑', down: '↓' };
     for (const g of ['tap', 'left', 'right', 'up', 'down', 'long', 'double', 'two']) if (settings['gest_' + g] === action) return (action.startsWith('inv') && SHORT[g]) || N[g];
     return null;
@@ -670,15 +672,18 @@ export class UI {
     if (!el) return;
     if (!settings.gestureHints || !g.running || g.build?.active || g.dead) { el.hidden = true; return; }
     const tips = [];
-    const add = (action, text, alt) => { const k = this.gestFor(action) || (alt && this.gestFor(alt)); if (k) tips.push([k, text]); };
+    const add = (action, text, alt) => { if (!text) return; const k = this.gestFor(action) || (alt && this.gestFor(alt)); if (k) tips.push([k, text]); };
     const f = this._focus;
-    if (g.talk) add('interact', 'continuar conversa', 'attack');
+    // mensagens escritas nas configurações: {nome} = alvo, {acao} = ação do objeto
+    const msg = (k, vars = {}) => String(settings['ghTxt_' + k] ?? '').replace(/\{(nome|acao)\}/g, (_, v) => vars[v] ?? '');
+    if (g.talk) add('interact', msg('talk'), 'attack');
     else {
-      if (f?.kind === 'lock') { add(settings.controlMode === 'full' && this.gestFor('lock') ? 'lock' : 'interact', f.label.replace('Travar mira: ', 'travar mira em ')); }
-      else if (f?.kind === 'unlock') { add('unlock', 'destravar', 'interact'); if (settings.controlMode === 'full') add('lock', 'trocar alvo'); }
-      else if (f) add('interact', f.label.charAt(0).toLowerCase() + f.label.slice(1));
-      if (g.lock || f?.kind === 'lock') add('attack', 'atacar');
+      if (f?.kind === 'lock') add(settings.controlMode === 'full' && this.gestFor('lock') ? 'lock' : 'interact', msg('lock', { nome: g.lockCand?.def.name || f.label.replace('Travar mira: ', '') }));
+      else if (f?.kind === 'unlock') { add('unlock', msg('unlock'), 'interact'); if (settings.controlMode === 'full') add('lock', msg('switch')); }
+      else if (f) add('interact', msg('interact', { acao: f.label, nome: f.label }));
+      if (g.lock || f?.kind === 'lock') add('attack', msg('attack'));
     }
+    el.dataset.align = settings.ghAlign;
     const key = JSON.stringify(tips);
     if (key === this._ghKey) return;
     this._ghKey = key;
@@ -695,6 +700,17 @@ export class UI {
     el.style.setProperty('--inv-scale', settings.invScale / 100);
     const slots = g.inv.slots;
     this.invIdx = Math.max(0, Math.min(this.invIdx || 0, slots.length - 1));
+    // estilo "quadradinho": só o ícone do item ativo (quantidade no canto)
+    el.classList.toggle('square', settings.invStyle === 'square');
+    if (settings.invStyle === 'square') {
+      el.style.setProperty('--sq', settings.invSquare + 'px');
+      const sl = slots[this.invIdx], it = sl && (ITEMS[sl.id] || { name: sl.id, svg: '<svg xmlns="http://www.w3.org/2000/svg"/>' });
+      const eq = sl && (g.inv.weapon === sl.id || g.inv.hat === sl.id);
+      el.replaceChildren(h('div', { class: 'isq' + (eq ? ' eq' : '') + (sl ? '' : ' empty') + (dir ? (dir > 0 ? ' down' : ' up') : ''), title: it ? it.name : 'Sem itens' },
+        it ? h('img', { src: svgToDataUrl(it.svg), alt: it.name }) : h('span', {}, '·'),
+        sl && sl.n > 1 ? h('b', {}, '×' + sl.n) : null));
+      return;
+    }
     const row = (k, cls) => {
       const sl = slots[k];
       if (!sl) return h('div', { class: 'irow ghost ' + cls });
@@ -855,7 +871,7 @@ export class UI {
       h('div', { class: 'split' }, chk('hostile', 'Hostil (persegue e ataca)'), chk('attackable', 'Pode ser atacado'), chk('boss', 'Chefe')),
       h('div', { class: 'split' },
         field('Estilo de combate (IA)', h('select', { onchange: e => { d.ai = e.target.value; } }, NPC_AI.map(([v, l]) => h('option', { value: v, selected: d.ai === v }, l)))),
-        field('Alcance do golpe', num('reach', 0.1, 0.3, 4)), field('Aviso antes do golpe (s)', num('windup', 0.05, 0.05, 3))),
+        field('Alcance do golpe', num('reach', 0.1, 0.3, 4)), field('Aviso antes do golpe (s)', num('windup', 0.05, 0.05, 3)), field('Distância do dash (0 = config.)', num('chargeDist', 0.5, 0, 30))),
       h('div', { class: 'split' }, field('Velocidade do projétil', num('projSpeed', 0.5, 1, 30)), field('Dano do projétil', num('projDamage', 0.5, 0, 99)), field('Intervalo de ataque (s)', num('fireRate', 0.1, 0.2, 20))),
       h('div', { class: 'split' }, field('Vida', num('hp', 1, 1, 999)), field('Dano', num('damage', 0.5, 0, 99)), field('Visão (aggro)', num('aggro', 0.5, 0, 50))),
       h('div', { class: 'split' },
@@ -918,12 +934,13 @@ export class UI {
     const L = this.hudLayout(), root = document.documentElement;
     root.style.setProperty('--hud-scale', settings.hudScale / 100);
     root.style.setProperty('--hud-op', settings.hudOpacity / 100);
-    document.body.dataset.ghpos = settings.gestHintPos;
     $('#roomname')?.classList.toggle('off', !settings.showRoomName);
     for (const id of ['hpbar', 'stbar']) $('#' + id)?.classList.toggle('off', !settings.showBars);
     for (const id of HUD_ITEMS) {
       const el = document.getElementById(id); if (!el) continue;
       const p = L[id];
+      // tamanho: geral × individual (× tamanho do inventário)
+      el.style.scale = String((settings.hudScale / 100) * ((settings['hudSize_' + id] ?? 100) / 100) * (id === 'invlist' ? settings.invScale / 100 : 1));
       el.classList.toggle('hud-placed', !!p);
       if (p) {
         // guarda a posição como fração da tela, mantendo o elemento inteiro visível
@@ -984,6 +1001,10 @@ export class UI {
   // configurações divididas em abas (uma por tema)
   openSettings(tab) {
     // abas = categorias; dentro, seções com título
+    // guarda a rolagem: barra de abas (horizontal) e conteúdo de cada aba (vertical)
+    const cEl = this.modal.querySelector('.content'), oldTabs = cEl.querySelector('.stabs');
+    this._setScroll ||= {};
+    if (oldTabs && !this.modal.classList.contains('hidden')) { this._tabsX = oldTabs.scrollLeft; this._setScroll[this.settingsTab] = cEl.scrollTop; }
     this.settingsTab = Math.min(SETTINGS_CATS.length - 1, tab ?? this.settingsTab ?? 0);
     const cat = SETTINGS_CATS[this.settingsTab];
     const tabs = h('div', { class: 'stabs' }, SETTINGS_CATS.map((c, i) => h('button', { class: 'btn' + (i === this.settingsTab ? ' on' : ''), onclick: () => this.openSettings(i) }, c)));
@@ -999,6 +1020,9 @@ export class UI {
       ['🏭 Padrões de fábrica', async () => { if (await this.confirm('Voltar às configurações de fábrica? (seus padrões salvos são apagados)')) { clearUserDefaults(); resetSettings(true); this.openSettings(); } }, 'danger'],
       ['Fechar', () => this.closeModal(), 'primary'],
     ]);
+    const nt = cEl.querySelector('.stabs');
+    if (nt) { nt.scrollLeft = this._tabsX || 0; nt.querySelector('.on')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }
+    cEl.scrollTop = this._setScroll[this.settingsTab] || 0;
     this.onClose = () => this.updateBadge();
   }
 
@@ -1016,6 +1040,7 @@ export class UI {
       return h('div', { class: 'field numfield' }, h('span', { class: 'nlabel' }, it.label),
         h('span', { class: 'nrow' }, bump(-1), inp, bump(1), h('small', { class: 'muted' }, `${it.min}–${it.max}`)));
     }
+    if (it.type === 'note') return h('p', { class: 'muted', style: 'margin:4px 0;font-size:12px' }, it.label);
     if (it.type === 'action') return h('button', { class: 'btn', style: 'margin:3px 4px 3px 0', onclick: () => it.action === 'npcColors' ? this.openNpcColors() : it.action === 'hudEdit' ? this.hudEdit() : it.action === 'hudReset' ? (setSetting('hudLayout', ''), this.toast('Layout da HUD restaurado.')) : this.game.runAction(it.action) }, it.label);
     if (it.type === 'bool') return h('label', { class: 'field inline' }, it.label, h('input', { type: 'checkbox', checked: !!v, onchange: e => setSetting(it.key, e.target.checked) }));
     if (it.type === 'color') return h('label', { class: 'field inline' }, it.label, h('input', { type: 'color', value: v, oninput: e => setSetting(it.key, e.target.value) }));
