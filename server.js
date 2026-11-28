@@ -25,8 +25,9 @@ try {
   world = normalizeWorld(JSON.parse(fs.readFileSync(SAVE_FILE, 'utf8')));
   console.log(`Mundo carregado de ${SAVE_FILE}`);
 } catch {
-  world = createDefaultWorld(Math.floor(Math.random() * 1e9));
-  console.log('Novo mundo criado.');
+  // mundo padrão do projeto (o save do dono, em config/world.json) ou a praia original
+  try { world = normalizeWorld(JSON.parse(fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), 'config/world.json'), 'utf8')).world); console.log('Novo mundo criado a partir de config/world.json.'); }
+  catch { world = createDefaultWorld(Math.floor(Math.random() * 1e9)); console.log('Novo mundo criado.'); }
 }
 let saveTimer = null;
 function scheduleSave() {

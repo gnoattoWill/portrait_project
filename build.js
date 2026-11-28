@@ -31,6 +31,14 @@ try {
   gameDefaults = `<script>window.__GAME_DEFAULTS__ = ${JSON.stringify(set).replace(/</g, '\\u003c')};</script>`;
   console.log('padrões do jogo: config/defaults.json (' + Object.keys(set).length + ' valores)');
 } catch { /* sem padrões personalizados */ }
+// mundo padrão: o seu save, lido do banco do artifact antes do build (config/world.json)
+try {
+  const w = JSON.parse(fs.readFileSync(path.join(root, 'config/world.json'), 'utf8'));
+  if (w.world?.rooms) {
+    gameDefaults += `<script>window.__DEFAULT_WORLD__ = ${JSON.stringify(w).replace(/</g, '\\u003c')};</script>`;
+    console.log('mundo padrão: config/world.json (' + Object.keys(w.world.rooms).length + ' cômodos)');
+  }
+} catch { /* sem mundo personalizado: usa a praia original */ }
 const title = (() => { try { return JSON.parse(fs.readFileSync(path.join(root, 'config/defaults.json'), 'utf8')).settings?.gameTitle; } catch { return null; } })() || 'Mundo Cilíndrico';
 
 const out = `<title>${title.replace(/</g, '')}</title>

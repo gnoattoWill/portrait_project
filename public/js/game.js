@@ -12,6 +12,10 @@ import { InkLayer } from './ink.js';
 import { pushDefaults } from './defaults-sync.js';
 import { Inventory, ITEMS, weaponSvg } from './items.js';
 import { sound } from './audio.js';
+import { scheduleWorldPush, pushWorld } from './world-sync.js';
+// mundo padrão embutido no build (o save do dono, lido do banco do artifact)
+const BUILT_WORLD = globalThis.__DEFAULT_WORLD__ || null;
+const builtWorld = () => BUILT_WORLD?.world ? normalizeWorld(clone(BUILT_WORLD.world)) : null;
 import { loadLook, saveLook, normalizeLook } from './character.js';
 import { applyOp, createDefaultWorld, normalizeWorld, makeId, canPlace, portalPoint, footprint, portalRoomOps, clone, objCenter } from '/shared/world.js';
 
@@ -81,7 +85,7 @@ export class Game extends EventTarget {
   async startAttract() {
     if (this.running || this.attract) return;
     this.attract = { t: Math.random() * 100 };
-    const world = createDefaultWorld(7);
+    const world = builtWorld() || createDefaultWorld(7);
     this.world = world; this.roomId = 'main';
     await this.view.setWorld(world);
     if (!this.attract) return;
@@ -110,8 +114,11 @@ export class Game extends EventTarget {
     this.attract = null;
     this.stopOnline();
     this.mode = 'local'; this.slot = slot;
-    const world = data?.world ? normalizeWorld(data.world) : createDefaultWorld(Math.floor(Math.random() * 1e9));
-    await this.loadWorld(world, data?.player);
+    // novo jogo: começa do mundo padrão do build (seu save), ou gera a praia original
+    const world = data?.world ? normalizeWorld(data.world) : builtWorld() || createDefaultWorld(Math.floor(Math.random() * 1e9));
+    const player = data?.player || (BUILT_WORLD?.player?.inv ? { inv: clone(BUILT_WORLD.player.inv), stats: clone(BUILT_WORLD.player.stats || {}) } : undefined);
+    await this.loadWorld(world, player);
+    if (data) scheduleWorldPush(() => this.running && this.mode === 'local' ? this.snapshot() : null);
     this.dirty = !data;
     if (!data) this.save();
   }
@@ -306,10 +313,18 @@ export class Game extends EventTarget {
     try {
       const size = saveGame(this.slot, this.snapshot());
       this.dirty = false; this.lastSave = performance.now();
+      scheduleWorldPush(() => this.running && this.mode === 'local' ? this.snapshot() : null);
       this.emit('saved', size);
     } catch (e) {
       this.toast('Erro ao salvar: ' + e.message);
     }
+  }
+
+  // botão do menu: usa o mundo atual como padrão já (sem esperar o salvamento automático)
+  async publishWorld() {
+    if (this.mode !== 'local' || !this.world) return this.toast('Funciona só no jogo local.');
+    this.save();
+    this.toast(await pushWorld(this.snapshot(), { force: true }) ? 'Este mundo virou o padrão: entra no próximo build.' : 'Não foi possível enviar (só funciona no artifact publicado, como dono).');
   }
 
   // ---------------- rede ----------------

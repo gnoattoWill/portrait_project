@@ -150,7 +150,7 @@ export class UI {
       h('div', { class: 'n' }, s.name, h('small', {}, new Date(s.updated).toLocaleString() + ' · ' + Math.round(s.size / 1024) + ' KB')),
       h('button', { class: 'btn primary', onclick: () => this.play(s.slot, loadGame(s.slot)) }, 'Jogar'),
       h('button', { class: 'btn', title: 'Renomear', onclick: async () => { const n = await this.prompt('Novo nome:', s.name); if (n) { renameSave(s.slot, n); this.showStart(); } } }, '✏️'),
-      h('button', { class: 'btn', title: 'Exportar', onclick: () => this.exportJson(`${s.name}.json`, loadGame(s.slot)) }, '⬇'),
+      h('button', { class: 'btn', title: 'Exportar (mundo + configurações)', onclick: () => this.exportJson(`${s.name}.json`, { ...loadGame(s.slot), settings: exportableSettings() }) }, '⬇'),
       h('button', { class: 'btn danger', title: 'Excluir', onclick: async () => { if (await this.confirm(`Excluir "${s.name}"?`)) { deleteSave(s.slot); this.showStart(); } } }, '🗑'),
     )) : h('div', { class: 'muted' }, 'Nenhum jogo salvo ainda.'));
 
@@ -195,6 +195,9 @@ export class UI {
       const d = JSON.parse(f.data);
       const data = d.world ? d : { world: d };
       data.world = normalizeWorld(data.world);
+      // o arquivo exportado também traz as configurações: aplica se você quiser
+      if (d.settings && await this.confirm('Este arquivo também tem configurações. Usar essas configurações?')) importSettings(JSON.stringify(d.settings));
+      delete data.settings;
       await this.play('s' + Date.now().toString(36), data);
       this.game.save();
     } catch (e) { if (e.message !== 'nenhum arquivo') this.toast('Arquivo inválido: ' + e.message); }
@@ -1061,6 +1064,7 @@ export class UI {
       tile('🚪', 'Cômodos', () => this.openRooms()),
       tile('🎨', 'Tileset', () => this.openTileset()),
       tile('⚙️', 'Configurações', () => this.openSettings()),
+      tile('⭐', 'Usar este mundo como padrão', () => g.publishWorld()),
       tile(settings.godMode ? '🛡️' : '💔', settings.godMode ? 'Invencível: ligado' : 'Invencível: desligado', () => { setSetting('godMode', !settings.godMode); this.toast(settings.godMode ? 'Invencibilidade ligada' : 'Invencibilidade desligada'); }),
     );
     const sTabs = h('div', { class: 'mtabs' }, SETTINGS_CATS.map((c, i) => h('button', { class: 'btn', onclick: () => this.openSettings(i) }, c)));
@@ -1070,7 +1074,7 @@ export class UI {
     ), [
       ['💾 Salvar agora', () => { g.save(); }, 'primary'],
       !online ? ['📄 Salvar como novo', () => { g.slot = 's' + Date.now().toString(36); g.save(); }] : null,
-      ['⬇ Exportar .json', () => this.exportJson(`${g.world.name}.json`, g.snapshot())],
+      ['⬇ Exportar .json', () => { this.exportJson(`${g.world.name}.json`, { ...g.snapshot(), settings: exportableSettings() }); g.publishWorld(); }],
       online ? ['⬆ Enviar save (.json) p/ servidor', async () => {
         try {
           const f = await pickFile('.json'); const d = JSON.parse(f.data);
@@ -1088,6 +1092,7 @@ export class UI {
 }
 
 const HUD_ITEMS = ['roomname', 'hpbar', 'stbar', 'fps', 'invlist', 'gesthint', 'hud-right'];
+function exportableSettings() { const o = {}; for (const [k, v] of Object.entries(settings)) if (k !== '_v') o[k] = v; return o; }
 function fmt(v, it) { return (Math.round(v * 1000) / 1000) + (it.unit ? ' ' + it.unit : ''); }
 
 async function thumbFresh(entry, sheets) {

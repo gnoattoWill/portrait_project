@@ -100,6 +100,11 @@ A câmera é fixa. Portas só abrem tocando nelas.
 ### Layout da tela
 - **Configurações → Tela (HUD) → ✋ Arrastar elementos da tela**: arraste nome do lugar, barras, FPS, inventário, dicas de gesto e menu; ✔ salva. Também há tamanho, opacidade e o que mostrar.
 
+### Seu save como padrão
+- Jogando o artifact publicado (como dono), cada salvamento envia o mundo e o inventário para o banco do artifact (`config/world`). Também há **⭐ Usar este mundo como padrão** no menu.
+- No build, esse documento é gravado em `config/world.json` e embutido: **Novo mundo** começa igual ao seu save (o servidor LAN também usa esse arquivo).
+- Exportar um save agora inclui as configurações; ao importar, o jogo pergunta se quer aplicá-las.
+
 ## Estrutura
 
 ```
