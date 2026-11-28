@@ -313,6 +313,9 @@ export class Avatar {
     const side = dx * Math.cos(camYaw) - dz * Math.sin(camYaw);
     this.facingBack = toCam < -0.25;
     let sx = side < -0.05 ? -1 : 1;
+    // de costas o personagem é espelhado: a mão direita (que segura a arma) troca de lado na tela
+    const hs = this.facingBack && this.kind === 'person' ? -1 : 1;
+    if (hs < 0) sx = -sx;
     if (this.kind === 'creature') sx = side > 0.05 ? -1 : 1;
     let rz = -side * Math.min(1, this.speed / 5) * 0.12;
     let swing = 0;
@@ -342,7 +345,7 @@ export class Avatar {
     const swingArm0 = moving ? Math.sin(this.walkT * Math.PI) * 0.05 : 0;
     const striking = this.attackT > 0 && !this.weaponRanged && !!this.weaponKey;
     const gT = striking ? [wdx * reach, HAND_Y + bob, wdz * reach]
-      : [0.3, HAND_Y - 0.08 + bob + swingArm0 * 0.5 + Math.sin(this.walkT * 2.2) * 0.012, 0.03];
+      : [0.3 * hs, HAND_Y - 0.08 + bob + swingArm0 * 0.5 + Math.sin(this.walkT * 2.2) * 0.012, 0.03];
     if (!this.grip) this.grip = gT.slice();
     const kg = striking ? 1 - Math.exp(-45 * dt) : 1 - Math.exp(-16 * dt);
     for (let i = 0; i < 3; i++) this.grip[i] += (gT[i] - this.grip[i]) * kg;
@@ -383,11 +386,11 @@ export class Avatar {
       } else if (this.weaponKey) {
         h1.scale.setScalar(1); h2.scale.setScalar(1);
         h1.position.set(gx, gy, this.facingBack ? Math.min(gz, 0) - 0.04 : gz + 0.03); // a mão segura a arma onde ela está
-        h2.position.set(-0.3, 0.5 + bob - swingArm - Math.sin(this.walkT * 2.2) * 0.015, 0.03);
+        h2.position.set(-0.3 * hs, 0.5 + bob - swingArm - Math.sin(this.walkT * 2.2) * 0.015, 0.03);
       } else {
         h1.scale.setScalar(1); h2.scale.setScalar(1);
-        h1.position.set(0.3, 0.5 + bob + swingArm + Math.sin(this.walkT * 2.2) * 0.015, 0.03);
-        h2.position.set(-0.3, 0.5 + bob - swingArm - Math.sin(this.walkT * 2.2) * 0.015, 0.03);
+        h1.position.set(0.3 * hs, 0.5 + bob + swingArm + Math.sin(this.walkT * 2.2) * 0.015, 0.03);
+        h2.position.set(-0.3 * hs, 0.5 + bob - swingArm - Math.sin(this.walkT * 2.2) * 0.015, 0.03);
       }
       h1.rotation.y = h2.rotation.y = camYaw;
     }
