@@ -1,6 +1,6 @@
 // Interface: tela inicial, HUD, barra de construção, editor de tileset,
 // gerenciador de cômodos, configurações e salvamentos.
-import { settings, SETTINGS_DEF, onSettings, setSetting, resetSettings, exportSettings, importSettings, saveAsDefaults, clearUserDefaults, hasUserDefaults, fmtNum } from './settings.js';
+import { settings, SETTINGS_DEF, SETTINGS_CATS, onSettings, setSetting, resetSettings, exportSettings, importSettings, saveAsDefaults, clearUserDefaults, hasUserDefaults, fmtNum } from './settings.js';
 import { listSaves, loadGame, deleteSave, downloadJson, pickFile, renameSave } from './storage.js';
 import { drawEntry, svgToDataUrl } from './textures.js';
 import { hashStr } from './renderer.js';
@@ -57,7 +57,9 @@ export class UI {
     this.modal.addEventListener('pointerdown', e => { if (!e.target.closest('.box')) this.closeModal(); });
     this.buildCat = 'ground';
     this.invIdx = 0;
-    onSettings(() => { this.renderInv(); this.applyTitle(); this._ghKey = null; this.renderGestHint(); });
+    onSettings(() => { this.renderInv(); this.applyTitle(); this._ghKey = null; this.renderGestHint(); this.applyHud(); });
+    addEventListener('resize', () => this.applyHud());
+    setTimeout(() => this.applyHud(), 0);
     this.bindHud();
     this.bindGame();
     this.showStart();
@@ -250,7 +252,7 @@ export class UI {
     g.addEventListener('togglebuild', () => this.toggleBuild());
     g.addEventListener('hp', () => this.renderBars());
     g.addEventListener('closemodal', () => this.closeModal());
-    g.addEventListener('focus', e => { const d = settings.showHints ? e.detail : null; const h = $('#hint'); h.textContent = d ? (d.kind === 'lock' ? '🎯 ' : d.kind === 'unlock' ? '🔓 ' : '👆 ') + d.label : ''; h.classList.toggle('lockhint', d?.kind === 'lock' || d?.kind === 'unlock'); });
+    // (a descrição antiga da interação foi substituída pelas dicas de gesto)
     g.addEventListener('lock', e => { $('#hint').dataset.lock = e.detail || ''; this.renderGestHint(); });
     g.addEventListener('focus', e => { this._focus = e.detail; this.renderGestHint(); });
     g.addEventListener('death', () => this.renderGestHint());
@@ -689,7 +691,7 @@ export class UI {
     if (!el || !g.inv) return;
     el.hidden = !settings.showInventory || !g.running;
     el.style.setProperty('--inv-op', settings.invOpacity / 100);
-    el.style.top = settings.invTop + '%';
+    if (!this.hudPos('invlist')) el.style.top = settings.invTop + '%';
     el.style.setProperty('--inv-scale', settings.invScale / 100);
     const slots = g.inv.slots;
     this.invIdx = Math.max(0, Math.min(this.invIdx || 0, slots.length - 1));
@@ -724,7 +726,7 @@ export class UI {
     const n = parseInt(c.slice(1), 16);
     el.style.background = `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
     const killer = settings.deathShowKiller && this.game.lastHitBy ? `Derrotado por: ${this.game.lastHitBy}` : '';
-    el.replaceChildren(h('h2', {}, settings.deathTitle), h('p', {}, settings.deathText), killer ? h('small', {}, killer) : null);
+    el.replaceChildren(...[h('h2', {}, settings.deathTitle), h('p', {}, settings.deathText), killer ? h('small', {}, killer) : null].filter(Boolean));
     el.hidden = false; requestAnimationFrame(() => el.classList.add('on'));
   }
 
@@ -789,7 +791,7 @@ export class UI {
     const ts = g.view.ts;
     const icon = n => {
       const e = n.sprite !== 'person' && ts.get(n.sprite);
-      return h('img', { class: 'npc-ic', src: e ? svgToDataUrl(e.svg || '<svg xmlns="http://www.w3.org/2000/svg"/>') : svgToDataUrl(lookSvg(n.look)), alt: '' });
+      return h('img', { class: 'npc-ic', src: e ? svgToDataUrl(e.svg || '<svg xmlns="http://www.w3.org/2000/svg"/>') : svgToDataUrl(lookSvg(n.look)), alt: '', style: n.hue ? `filter:hue-rotate(${n.hue}deg)` : '' });
     };
     const content = h('div', {},
       h('p', { class: 'muted' }, `NPCs de "${room.name}". Hostis perseguem e atacam o jogador; atacáveis podem ser derrotados e soltam itens. Use criaturas do tileset (categoria Criaturas) ou pessoas personalizadas.`),
@@ -909,13 +911,86 @@ export class UI {
     ]);
   }
 
+  // ---------- layout da HUD ----------
+  hudLayout() { try { return JSON.parse(settings.hudLayout || '{}') || {}; } catch { return {}; } }
+  hudPos(id) { return this.hudLayout()[id]; }
+  applyHud() {
+    const L = this.hudLayout(), root = document.documentElement;
+    root.style.setProperty('--hud-scale', settings.hudScale / 100);
+    root.style.setProperty('--hud-op', settings.hudOpacity / 100);
+    document.body.dataset.ghpos = settings.gestHintPos;
+    $('#roomname')?.classList.toggle('off', !settings.showRoomName);
+    for (const id of ['hpbar', 'stbar']) $('#' + id)?.classList.toggle('off', !settings.showBars);
+    for (const id of HUD_ITEMS) {
+      const el = document.getElementById(id); if (!el) continue;
+      const p = L[id];
+      el.classList.toggle('hud-placed', !!p);
+      if (p) {
+        // guarda a posição como fração da tela, mantendo o elemento inteiro visível
+        const r = el.getBoundingClientRect();
+        const x = Math.max(0, Math.min(innerWidth - Math.min(r.width, innerWidth), p.x * innerWidth));
+        const y = Math.max(0, Math.min(innerHeight - Math.min(r.height || 20, innerHeight), p.y * innerHeight));
+        Object.assign(el.style, { position: 'fixed', left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto', margin: '0' });
+      } else for (const k of ['position', 'left', 'top', 'right', 'bottom', 'margin']) if (!(id === 'invlist' && k === 'top')) el.style[k] = '';
+    }
+  }
+  // modo de edição: arraste cada elemento da tela; ✔ salva
+  hudEdit() {
+    this.closeModal();
+    const g = this.game;
+    document.body.classList.add('hud-edit');
+    const gh = $('#gesthint'); gh.hidden = false; this._ghKey = 'edit';
+    gh.replaceChildren(h('div', { class: 'gh' }, h('b', {}, '✌️ gesto'), h('span', {}, 'dicas de gesto')));
+    $('#invlist').hidden = false; $('#fps').hidden = false;
+    const L = this.hudLayout();
+    const bar = h('div', { id: 'hudbar' }, h('span', {}, 'Arraste os elementos da tela'),
+      h('button', { class: 'btn', onclick: () => { for (const k of Object.keys(L)) delete L[k]; this.applyHudTemp(L); } }, '↺ Padrão'),
+      h('button', { class: 'btn primary', onclick: () => done() }, '✔ Pronto'));
+    document.body.append(bar);
+    const cleanup = [];
+    for (const id of HUD_ITEMS) {
+      const el = document.getElementById(id); if (!el) continue;
+      el.classList.add('hud-drag');
+      const down = e => {
+        if (e.target.closest('#hudbar')) return;
+        e.preventDefault(); e.stopPropagation();
+        const r = el.getBoundingClientRect(), ox = e.clientX - r.left, oy = e.clientY - r.top;
+        el.setPointerCapture?.(e.pointerId);
+        const mv = ev => {
+          const x = Math.max(0, Math.min(innerWidth - r.width, ev.clientX - ox)), y = Math.max(0, Math.min(innerHeight - r.height, ev.clientY - oy));
+          L[id] = { x: x / innerWidth, y: y / innerHeight };
+          Object.assign(el.style, { position: 'fixed', left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto', margin: '0' });
+          el.classList.add('hud-placed');
+        };
+        const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
+        el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+      };
+      el.addEventListener('pointerdown', down, true);
+      cleanup.push(() => { el.removeEventListener('pointerdown', down, true); el.classList.remove('hud-drag'); });
+    }
+    const done = () => {
+      cleanup.forEach(f => f()); bar.remove();
+      document.body.classList.remove('hud-edit');
+      setSetting('hudLayout', Object.keys(L).length ? JSON.stringify(L) : '');
+      this._ghKey = null; this.renderGestHint(); this.renderInv(); this.applyHud();
+      $('#fps').hidden = !settings.showFps;
+      this.toast('Layout da HUD salvo.');
+    };
+    void g;
+  }
+  applyHudTemp(L) { const keep = settings.hudLayout; settings.hudLayout = JSON.stringify(L); this.applyHud(); settings.hudLayout = keep; }
+
   // ---------- configurações ----------
   // configurações divididas em abas (uma por tema)
   openSettings(tab) {
-    this.settingsTab = tab ?? this.settingsTab ?? 0;
-    const tabs = h('div', { class: 'stabs' }, SETTINGS_DEF.map((grp, i) => h('button', { class: 'btn' + (i === this.settingsTab ? ' on' : ''), onclick: () => this.openSettings(i) }, grp.group)));
-    const grp = SETTINGS_DEF[this.settingsTab] || SETTINGS_DEF[0];
-    const body = h('div', { class: 'sbody' }, grp.items.map(it => this.settingField(it)));
+    // abas = categorias; dentro, seções com título
+    this.settingsTab = Math.min(SETTINGS_CATS.length - 1, tab ?? this.settingsTab ?? 0);
+    const cat = SETTINGS_CATS[this.settingsTab];
+    const tabs = h('div', { class: 'stabs' }, SETTINGS_CATS.map((c, i) => h('button', { class: 'btn' + (i === this.settingsTab ? ' on' : ''), onclick: () => this.openSettings(i) }, c)));
+    const groups = SETTINGS_DEF.filter(g => g.cat === cat);
+    const body = h('div', { class: 'sbody' }, groups.map(g => h('section', { class: 'sgroup' },
+      groups.length > 1 || g.group !== cat ? h('h3', {}, g.group) : null,
+      g.items.filter(it => it.type !== 'hidden').map(it => this.settingField(it)))));
     this.openModal('Configurações', h('div', {}, tabs, body), [
       ['⬇ Exportar', () => this.exportJson('configuracoes.json', exportSettings())],
       ['⬆ Importar', async () => { try { const f = await pickFile('.json'); importSettings(f.data); this.openSettings(); } catch {} }],
@@ -941,7 +1016,7 @@ export class UI {
       return h('div', { class: 'field numfield' }, h('span', { class: 'nlabel' }, it.label),
         h('span', { class: 'nrow' }, bump(-1), inp, bump(1), h('small', { class: 'muted' }, `${it.min}–${it.max}`)));
     }
-    if (it.type === 'action') return h('button', { class: 'btn', style: 'margin:3px 4px 3px 0', onclick: () => it.action === 'npcColors' ? this.openNpcColors() : this.game.runAction(it.action) }, it.label);
+    if (it.type === 'action') return h('button', { class: 'btn', style: 'margin:3px 4px 3px 0', onclick: () => it.action === 'npcColors' ? this.openNpcColors() : it.action === 'hudEdit' ? this.hudEdit() : it.action === 'hudReset' ? (setSetting('hudLayout', ''), this.toast('Layout da HUD restaurado.')) : this.game.runAction(it.action) }, it.label);
     if (it.type === 'bool') return h('label', { class: 'field inline' }, it.label, h('input', { type: 'checkbox', checked: !!v, onchange: e => setSetting(it.key, e.target.checked) }));
     if (it.type === 'color') return h('label', { class: 'field inline' }, it.label, h('input', { type: 'color', value: v, oninput: e => setSetting(it.key, e.target.value) }));
     if (it.type === 'select') return h('label', { class: 'field inline' }, it.label, h('select', { onchange: e => setSetting(it.key, e.target.value) }, it.options.map(([o, l]) => h('option', { value: o, selected: String(v) === o }, l))));
@@ -963,7 +1038,7 @@ export class UI {
       tile('⚙️', 'Configurações', () => this.openSettings()),
       tile(settings.godMode ? '🛡️' : '💔', settings.godMode ? 'Invencível: ligado' : 'Invencível: desligado', () => { setSetting('godMode', !settings.godMode); this.toast(settings.godMode ? 'Invencibilidade ligada' : 'Invencibilidade desligada'); }),
     );
-    const sTabs = h('div', { class: 'mtabs' }, SETTINGS_DEF.map((grp, i) => h('button', { class: 'btn', onclick: () => this.openSettings(i) }, grp.group)));
+    const sTabs = h('div', { class: 'mtabs' }, SETTINGS_CATS.map((c, i) => h('button', { class: 'btn', onclick: () => this.openSettings(i) }, c)));
     this.openModal('Menu', h('div', {}, grid, h('h3', {}, 'Configurações'), sTabs, h('h3', {}, 'Jogo salvo'),
       h('p', { class: 'muted' }, online ? 'No multijogador o mundo é salvo automaticamente no servidor (pasta saves/).' : `Salvamento local no navegador. Salvamento automático: ${settings.autosave ? 'a cada ' + settings.autosave + 's' : 'desligado'}.`),
       h('label', { class: 'field' }, 'Nome do mundo', h('input', { value: g.world.name, onchange: e => { g.world.name = e.target.value || 'Mundo'; g.dirty = true; } })),
@@ -987,6 +1062,7 @@ export class UI {
   }
 }
 
+const HUD_ITEMS = ['roomname', 'hpbar', 'stbar', 'fps', 'invlist', 'gesthint', 'hud-right'];
 function fmt(v, it) { return (Math.round(v * 1000) / 1000) + (it.unit ? ' ' + it.unit : ''); }
 
 async function thumbFresh(entry, sheets) {

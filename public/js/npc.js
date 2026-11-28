@@ -91,6 +91,11 @@ export class NpcManager {
       if (d > range + NPC_R) continue;
       if (d > 0.35 && (ox * dx + oz * dz) / d < Math.cos(arc)) continue;
       n++;
+      // esquiva: inimigos que não estão atacando podem pular para trás antes do golpe
+      if (s.def.hostile && settings.aiDodge > 0 && ['chase', 'idle', 'alert'].includes(s.ai.state) && Math.random() * 100 < settings.aiDodge) {
+        const k = 6 / (d || 1); s.kx = ox * k; s.kz = oz * k;
+        g.floatText(s.av.x, s.av.z, 'Esquivou!', 'miss', s.av.h); sound.play('miss'); continue;
+      }
       if (Math.random() > chance) { g.floatText(s.av.x, s.av.z, 'Errou!', 'miss', s.av.h); sound.play('miss'); continue; }
       this.damageNpc(s, dmg, px, pz);
     }
@@ -156,7 +161,7 @@ export class NpcManager {
       let tx = null, tz = null, speed = def.speed;
       s.wait -= dt; s.atkCd -= dt;
       const homeD = Math.hypot(av.x - def.x, av.z - def.z);
-      const leash = def.radius + def.aggro * settings.enemyAggroMul / 100 + 4;
+      const leash = (def.radius + def.aggro * settings.enemyAggroMul / 100 + 4) * settings.aiLeash / 100;
       let direct = null;
       const fight = def.hostile ? this.hostileAI(s, dt, toP, homeD, leash) : null;
       if (fight) { ({ tx, tz } = fight); speed = fight.speed ?? speed; direct = fight.direct || null; }
@@ -231,7 +236,12 @@ export class NpcManager {
     const spBoss = s.phase2 ? 1.35 : 1;
     switch (A.state) {
       case 'idle': case 'return':
-        if (seen && homeD < leash) { A.state = 'alert'; A.t = settings.aiReaction; g.floatText(av.x, av.z, '!', 'alert', av.h); sound.play('alert'); s.combatT = 3; return { tx: null, speed: 0 }; }
+        if (seen && homeD < leash) {
+          A.state = 'alert'; A.t = settings.aiReaction; g.floatText(av.x, av.z, '!', 'alert', av.h); sound.play('alert'); s.combatT = 3;
+          // avisa os companheiros por perto
+          if (settings.aiGroupAlert > 0) for (const o of this.list.values()) if (o !== s && o.def.hostile && !o.deadUntil && (o.ai.state === 'idle' || o.ai.state === 'return') && Math.hypot(o.av.x - av.x, o.av.z - av.z) < settings.aiGroupAlert) { o.ai.state = 'alert'; o.ai.t = settings.aiReaction + 0.2; o.combatT = 3; }
+          return { tx: null, speed: 0 };
+        }
         if (A.state === 'return') { if (homeD < 0.6) A.state = 'idle'; return { tx: def.x, tz: def.z, speed: sp }; }
         return null; // patrulha normal (passear/parado)
       case 'alert':
@@ -265,9 +275,12 @@ export class NpcManager {
         return { tx: null, speed: 0, direct: { vx: s.vx * 0.85, vz: s.vz * 0.85 } };
       case 'chase': default: {
         if (!seen && toP > aggro * 1.5 || homeD > leash) { A.state = 'return'; return { tx: def.x, tz: def.z, speed: sp }; }
-        if (settings.aiFlee && !def.boss && !def.dummy && s.maxHp > 2 && s.hp <= s.maxHp * 0.25 && !A.fled && def.speed > 0) { A.fled = true; A.state = 'flee'; A.t = 2; g.floatText(av.x, av.z, '!!', 'alert', av.h); }
+        if (settings.aiFlee && !def.boss && !def.dummy && s.maxHp > 2 && s.hp <= s.maxHp * settings.aiFleeHp / 100 && !A.fled && def.speed > 0) { A.fled = true; A.state = 'flee'; A.t = 2; g.floatText(av.x, av.z, '!!', 'alert', av.h); }
         face(ang);
-        const ready = s.atkCd <= 0;
+        // limite de atacantes ao mesmo tempo (os outros ficam rondando)
+        let busy = 0;
+        if (settings.aiMaxAttackers > 0 && !def.boss) for (const o of this.list.values()) if (o !== s && ['windup', 'attack', 'charge'].includes(o.ai.state)) busy++;
+        const ready = s.atkCd <= 0 && (settings.aiMaxAttackers <= 0 || def.boss || busy < settings.aiMaxAttackers);
         const startWindup = (move, mult = 1) => { A.state = 'windup'; A.move = move; A.t = A.winT = winT * mult / (def.boss ? spBoss : 1); A.dir = ang; A.hit = false; return { tx: null, speed: 0 }; };
         if (def.ai === 'boss') {
           if (settings.bossSummon && s.phase2) { A.summonT = (A.summonT ?? 4) - dt; if (A.summonT <= 0) { A.summonT = 12; this.summon(s); } }
@@ -279,18 +292,18 @@ export class NpcManager {
           if (ready && toP < aggro + 1) return startWindup('shot', 1);
           // mantém distância: recua se perto, aproxima se longe, circula no meio
           if (def.speed <= 0) return { tx: null, speed: 0 };
-          if (toP < 3) return { tx: av.x - (p.x - av.x), tz: av.z - (p.z - av.z), speed: sp };
-          if (toP > 6.5) return { tx: p.x, tz: p.z, speed: sp };
-          return this.strafe(s, ang, sp * 0.7);
+          if (toP < settings.aiRangedMin) return { tx: av.x - (p.x - av.x), tz: av.z - (p.z - av.z), speed: sp };
+          if (toP > settings.aiRangedMax) return { tx: p.x, tz: p.z, speed: sp };
+          return this.strafe(s, ang, sp * 0.7 * settings.aiStrafeSpeed / 100);
         }
         if (def.ai === 'charger') {
-          if (ready && toP > 1.6 && toP < 7) return startWindup('charge', 1.4);
+          if (ready && toP > 1.6 && toP < settings.aiChargeRange) return startWindup('charge', 1.4);
           if (toP < 2.5) return { tx: av.x - (p.x - av.x), tz: av.z - (p.z - av.z), speed: sp }; // abre espaço para investir
-          return toP > 5 ? { tx: p.x, tz: p.z, speed: sp } : this.strafe(s, ang, sp * 0.8);
+          return toP > 5 ? { tx: p.x, tz: p.z, speed: sp } : this.strafe(s, ang, sp * 0.8 * settings.aiStrafeSpeed / 100);
         }
         // corpo a corpo
         if (ready && toP < def.reach + 0.5) return startWindup('melee', 1);
-        if (!ready && toP < 2.6 && settings.aiStrafe) return this.strafe(s, ang, sp * 0.8);
+        if (!ready && toP < 2.6 && settings.aiStrafe) return this.strafe(s, ang, sp * 0.8 * settings.aiStrafeSpeed / 100);
         return { tx: p.x, tz: p.z, speed: sp * 1.2 };
       }
     }
@@ -316,7 +329,7 @@ export class NpcManager {
       case 'shot': {
         // mira com leve antecipação do movimento do jogador
         const pv = g.ctrl, lead = toP / (def.projSpeed * settings.projSpeedMul / 100);
-        const tx = g.player.x + pv.vx * lead * 0.5, tz = g.player.z + pv.vz * lead * 0.5;
+        const la = settings.aiLead / 100, tx = g.player.x + pv.vx * lead * la, tz = g.player.z + pv.vz * lead * la;
         g.projectiles.fire({ x: av.x, z: av.z, dir: Math.atan2(tx - av.x, tz - av.z), speed: def.projSpeed, dmg: def.projDamage, owner: 'enemy', kind: def.sprite === 'urchin' ? 'spike' : 'ink', from: s });
         return rec();
       }

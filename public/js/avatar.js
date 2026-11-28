@@ -20,6 +20,7 @@ function avatarTextures(look, hue = 0) {
     ]),
     svgCanvas(lookSvg(look, 0, false, 'face'), 128, 192).then(c => { set.face = T(c); }),
     svgCanvas(lookSvg(look, 0, false, 'pain'), 128, 192).then(c => { set.pain = T(c); }),
+    svgCanvas(lookSvg(look, 0, false, 'dead'), 128, 192).then(c => { set.dead = T(c); }),
     svgCanvas(handSvg(look), 32, 32).then(c => { set.hand = T(c); }),
   ]);
   texCache.set(key, set);
@@ -32,19 +33,24 @@ function spriteTexture(entry, sheets, hue = 0) {
   const a = entryAspect(entry), W = a >= 1 ? 192 : 192 * a, H = a >= 1 ? 192 / a : 192;
   const set = { tex: null, blink: null, ready: drawEntry(entry, sheets, W, H).then(c => { set.tex = canvasTexture(hueCanvas(c, hue), { pixel: !!entry.sheet }); }) };
   // versão de olhos fechados (para piscar ao levar golpe): só para sprites em SVG
-  const bs = entry.svg && !entry.sheet ? blinkSvg(entry.svg) : null;
-  if (bs && bs !== entry.svg) drawEntry({ ...entry, svg: bs }, sheets, W, H).then(c => { set.blink = canvasTexture(hueCanvas(c, hue)); });
+  // e de morto (olhos em X)
+  for (const mode of ['blink', 'dead']) {
+    const bs = entry.svg && !entry.sheet ? eyesSvg(entry.svg, mode) : null;
+    if (bs && bs !== entry.svg) drawEntry({ ...entry, svg: bs }, sheets, W, H).then(c => { set[mode] = canvasTexture(hueCanvas(c, hue)); });
+  }
   spriteCache.set(key, set);
   return set;
 }
 
 // fecha os olhos de um sprite SVG: olhos (círculos claros pequenos) viram um traço; pupilas somem
 const EYE_FILLS = ['#fff', '#ffffff', '#f2e4c0', '#ffd27a', '#f2f2ee'];
-function blinkSvg(svg) {
+function eyesSvg(svg, mode = 'blink') {
   const re = /<circle\s+cx="([-\d.]+)"\s+cy="([-\d.]+)"\s+r="([\d.]+)"\s+fill="([^"]+)"[^>]*\/>/g;
   const eyes = [];
   for (const m of svg.matchAll(re)) if (EYE_FILLS.includes(m[4].toLowerCase()) && +m[3] <= 7) eyes.push({ x: +m[1], y: +m[2], r: +m[3] });
-  const line = (x, y, r) => `<path d="M${x - r * 1.1} ${y}q${r * 1.1} ${r * 0.7} ${r * 2.2} 0" stroke="#24323a" stroke-width="${Math.max(1.3, r * 0.45).toFixed(2)}" fill="none" stroke-linecap="round"/>`;
+  const line = mode === 'dead'
+    ? (x, y, r) => { const k = Math.max(1.6, r * 0.95), w = Math.max(1.3, r * 0.4).toFixed(2); return `<path d="M${x - k} ${y - k}L${x + k} ${y + k}M${x + k} ${y - k}L${x - k} ${y + k}" stroke="#24323a" stroke-width="${w}" stroke-linecap="round"/>`; }
+    : (x, y, r) => `<path d="M${x - r * 1.1} ${y}q${r * 1.1} ${r * 0.7} ${r * 2.2} 0" stroke="#24323a" stroke-width="${Math.max(1.3, r * 0.45).toFixed(2)}" fill="none" stroke-linecap="round"/>`;
   return svg.replace(re, (all, cx, cy, r, fill) => {
     cx = +cx; cy = +cy; r = +r; fill = fill.toLowerCase();
     if (EYE_FILLS.includes(fill) && r <= 7) return line(cx, cy, r);
@@ -162,11 +168,15 @@ export class Avatar {
     if (on) {
       this.facingBack = false; this.speed = 0; this.attackT = 0;
       this.applyTex(true);
+      // cara de morto (olhos em X)
+      const dead = settings.deadFace;
+      if (this.kind === 'person' && this.tex?.dead && dead) { this.faceMat.map = this.tex.dead; this.faceMat.needsUpdate = true; this.face.visible = true; this.face.position.set(0, 0, 0.004); }
+      if (this.spr) { const m = dead && this.spr.dead ? this.spr.dead : this.spr.tex; if (m) { this.mat.map = m; this.mat.needsUpdate = true; } }
       const k = this.kind === 'creature';
       this.sprite.rotation.set(0, 0, k ? Math.PI : Math.PI / 2);
       this.sprite.position.set(0, k ? this.h * 0.95 : 0.12, 0);
       this.sprite.scale.set(this.w, this.h, 1);
-      this.mat.color.setRGB(0.62, 0.62, 0.62);
+      this.mat.color.setRGB(0.62, 0.62, 0.62); this.faceMat.color.setRGB(0.62, 0.62, 0.62);
       this.shadow.scale.setScalar(Math.max(0.8, this.h / SPR_H * 1.4));
     } else {
       this.sprite.rotation.set(0, 0, 0); this.sprite.position.set(0, 0, 0);
@@ -198,7 +208,7 @@ export class Avatar {
   // reação a dano: pisca de dor (olhos > <) e dá uma recuada para longe do golpe
   hurt(fromX, fromZ) {
     this.flash();
-    if (settings.hurtBlink) this.blinkT = 0.5;
+    if (settings.hurtBlink) this.blinkT = settings.hurtBlinkTime;
     if (!settings.hurtReact) return;
     const dx = this.x - fromX, dz = this.z - fromZ, d = Math.hypot(dx, dz) || 1;
     this.hurtT = this.hurtDur = 0.38; this.hurtDx = dx / d; this.hurtDz = dz / d;
@@ -394,12 +404,12 @@ export class Avatar {
       this.sprite.rotation.z += -Math.sign(scr || 1) * 0.35 * k * settings.hurtRecoil / 100;
       this.sprite.scale.y *= 1 - 0.08 * k;
     } else if (this.sprite.position.x || this.sprite.position.z) { this.sprite.position.x = this.sprite.position.z = 0; }
-    // golpe: pisca os olhos (fecha/abre rápido algumas vezes)
+    // golpe: fecha os olhos uma vez (sem ficar alternando) e abre de novo; morto: olhos em X
     if (this.blinkT > 0) this.blinkT -= dt;
-    const closed = this.blinkT > 0 && Math.floor(this.blinkT / 0.1) % 2 === 0;
-    const fm = closed && this.tex?.pain ? this.tex.pain : this.tex?.face;
+    const closed = this.blinkT > 0, deadF = this.fallen && settings.deadFace;
+    const fm = deadF && this.tex?.dead ? this.tex.dead : closed && this.tex?.pain ? this.tex.pain : this.tex?.face;
     if (fm && this.faceMat.map !== fm) { this.faceMat.map = fm; this.faceMat.needsUpdate = true; }
-    if (this.spr?.tex && !this.corpse) { const sm = closed && this.spr.blink ? this.spr.blink : this.spr.tex; if (this.mat.map !== sm) { this.mat.map = sm; this.mat.needsUpdate = true; } }
+    if (this.spr?.tex && !this.corpse) { const sm = deadF && this.spr.dead ? this.spr.dead : closed && this.spr.blink ? this.spr.blink : this.spr.tex; if (this.mat.map !== sm) { this.mat.map = sm; this.mat.needsUpdate = true; } }
     if (this.flashT > 0) { this.flashT -= dt; this.mat.color.setRGB(1, 0.35, 0.35); }
     else if (this.windup > 0) { const k = 0.5 + 0.5 * Math.sin(performance.now() / 50); this.mat.color.setRGB(1, 0.75 + 0.25 * k, 0.45 + 0.3 * k); this.sprite.scale.y *= 1 + 0.06 * k; }
     else if (!this.corpse) this.mat.color.setRGB(1, 1, 1);
@@ -411,7 +421,7 @@ export class Avatar {
       const t = this.fallT, e = t < 0.75 ? Math.pow(t / 0.75, 2) : 1 - Math.sin((t - 0.75) / 0.25 * Math.PI) * 0.08; // tomba e quica de leve
       this.sprite.rotation.z = (sx < 0 ? -1 : 1) * e * Math.PI / 2;
       this.sprite.scale.y = this.h; this.sprite.position.y = this.w * 0.48 * Math.min(1, e); // pivô nos pés: levanta meia largura para não afundar no chão
-      this.weapon.visible = false; this.face.visible = !this.facingBack; for (const hm of this.hands) hm.visible = false;
+      this.facingBack = false; this.weapon.visible = false; this.face.visible = this.kind === 'person' && !!this.tex; for (const hm of this.hands) hm.visible = false;
       this.trail.mesh.visible = false;
     }
     const sq2 = this.updateUse(dt, camYaw);

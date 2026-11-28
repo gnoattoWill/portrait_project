@@ -820,15 +820,17 @@ export class Game extends EventTarget {
     const PINK = '#f08a3a', BLOOD = '#d8453a', BONE = '#ffffff', VIOLET = '#3f8fa0';
     // linhas leves: traço fino e contínuo, translúcido, sem contorno nem tremor
     const T = { width: 0.022, outline: false, jitter: 0 };
-    if (settings.showInteractLines && this.tapNow?.kind === 'lock' && this.lockCand) {
+    // interação: linha e contorno podem ser desligados separadamente
+    const IL = settings.interactLine, IC = settings.interactCircle;
+    if ((IL || IC) && this.tapNow?.kind === 'lock' && this.lockCand) {
       const c = this.lockCand;
-      ink.line([[p.x, p.z], [c.av.x, c.av.z]], { ...T, color: BLOOD, alpha: 0.45 });
-      ink.poly(c.av.x, c.av.z, 0.42, 20, { ...T, color: BLOOD, alpha: 0.6 });
+      if (IL) ink.line([[p.x, p.z], [c.av.x, c.av.z]], { ...T, color: BLOOD, alpha: 0.45 });
+      if (IC) ink.poly(c.av.x, c.av.z, 0.42, 20, { ...T, color: BLOOD, alpha: 0.6 });
     }
-    if (settings.showInteractLines && this.focus && !this.talk && this.tapNow === this.focus) {
+    if ((IL || IC) && this.focus && !this.talk && this.tapNow === this.focus) {
       const f = this.focus;
-      ink.line([[p.x, p.z], [f.x, f.z]], { ...T, color: PINK, alpha: 0.5 });
-      ink.poly(f.x, f.z, 0.34, 20, { ...T, color: PINK, alpha: 0.7 });
+      if (IL) ink.line([[p.x, p.z], [f.x, f.z]], { ...T, color: PINK, alpha: 0.5 });
+      if (IC) ink.poly(f.x, f.z, 0.34, 20, { ...T, color: PINK, alpha: 0.7 });
     }
     const t = this.lockTarget();
     // mira travada: linha até o alvo + círculo em volta dele (além da seta acima)
@@ -988,7 +990,7 @@ export class Game extends EventTarget {
       f.el.hidden = !settings.showFps;
       const v = Math.round(f.frames / f.t);
       f.el.textContent = v + ' fps';
-      f.el.className = v < 25 ? 'bad' : v < 45 ? 'mid' : '';
+      f.el.classList.toggle('bad', v < 25); f.el.classList.toggle('mid', v >= 25 && v < 45);
     }
     f.frames = 0; f.t = 0;
   }

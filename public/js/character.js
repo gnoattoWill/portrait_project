@@ -53,13 +53,15 @@ function shade(hex, f = 0.8) {
 // mode: 'full' (tudo), 'body' (sem rosto e sem mãos), 'face' (só o rosto)
 export function lookSvg(look, frame = 0, back = false, mode = 'full') {
   const P = normalizeLook(look);
-  if (mode === 'face' || mode === 'pain') back = false;
+  if (mode === 'face' || mode === 'pain' || mode === 'dead') back = false;
   const step = frame === 1 ? [-2, 2] : frame === 2 ? [2, -2] : [0, 0];
   const sk = P.skin, hc = P.hairColor, sc = P.shirtColor, pc = P.pantsColor;
   const p = [];
   // rosto: olhos redondos com brilho, boquinha e bochechas leves
   const face = `<circle cx="25.5" cy="35" r="2.6" fill="${L}"/><circle cx="38.5" cy="35" r="2.6" fill="${L}"/><circle cx="26.3" cy="34.1" r=".9" fill="#fff"/><circle cx="39.3" cy="34.1" r=".9" fill="#fff"/><ellipse cx="21" cy="40.5" rx="2.6" ry="1.5" fill="#e8907a" opacity=".45"/><ellipse cx="43" cy="40.5" rx="2.6" ry="1.5" fill="#e8907a" opacity=".45"/><path d="M29.5 41q2.5 2 5 0" stroke="${L}" stroke-width="1.5" fill="none" stroke-linecap="round"/>`;
   // rosto de dor: olhos espremidos (> <), boquinha aberta tremida
+  // rosto de morto: olhos em X e boquinha reta
+  if (mode === 'dead') return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 96"><path d="M22.8 32.3l5.4 5.4M28.2 32.3l-5.4 5.4M35.8 32.3l5.4 5.4M41.2 32.3l-5.4 5.4" stroke="${L}" stroke-width="2" stroke-linecap="round"/><path d="M29 42.5h6" stroke="${L}" stroke-width="1.6" stroke-linecap="round"/></svg>`;
   if (mode === 'pain') return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 96"><path d="M23 32.5l4.5 2.5l-4.5 2.5M41 32.5l-4.5 2.5l4.5 2.5" stroke="${L}" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="21" cy="40.5" rx="2.8" ry="1.6" fill="#e8907a" opacity=".7"/><ellipse cx="43" cy="40.5" rx="2.8" ry="1.6" fill="#e8907a" opacity=".7"/><path d="M28.5 43q1 -2.6 2 0q1 -2.6 2 0q1 -2.6 2 0q1 -2.6 2 0" stroke="${L}" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg>`;
   if (mode === 'face') return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 96">${face}</svg>`;
 

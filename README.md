@@ -97,6 +97,9 @@ A câmera é fixa. Portas só abrem tocando nelas.
 ### Vida e stamina
 - Barras com régua no estilo Dark Souls (crescem com o máximo, rastro amarelo do dano). Aba **Barras**: escala dos números, comprimento e marcas.
 
+### Layout da tela
+- **Configurações → Tela (HUD) → ✋ Arrastar elementos da tela**: arraste nome do lugar, barras, FPS, inventário, dicas de gesto e menu; ✔ salva. Também há tamanho, opacidade e o que mostrar.
+
 ## Estrutura
 
 ```
