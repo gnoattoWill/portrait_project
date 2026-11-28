@@ -62,7 +62,7 @@ body:has(#start:not(.hidden)) #zoneline, body.talking #zoneline, body:has(#hud.h
 #talkbox .who { position: absolute; top: -16px; left: 22px; background: #2f8a96; color: #fff; padding: 3px 14px; border-radius: 14px; font-size: 15px; font-weight: 900; }
 #talkbox .more { position: absolute; right: 18px; bottom: 8px; color: #2f8a96; animation: bob 0.8s ease-in-out infinite alternate; }
 @keyframes bob { to { transform: translateY(4px); } }
-body.talking #hud-right, body.talking #hearts, body.talking #hint { opacity: 0; pointer-events: none; }
+body.talking #hud-right, body.talking #hpbar, body.talking #stbar, body.talking #hint { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { #reticle, #talkbox .more { animation: none; } }
 
 /* barra de construção */
@@ -324,11 +324,10 @@ body.building #invlist, body.building #hint { display: none !important; }
 #buildbar .tile span { font-size: 9px; max-width: 50px; }
 
 /* impacto estilo quadrinho */
-.comic { position: absolute; left: 0; top: 0; width: 78px; height: 78px; pointer-events: none; display: grid; place-items: center; will-change: transform, opacity; }
+.comic { position: absolute; left: 0; top: 0; width: var(--sz, 64px); height: var(--sz, 64px); pointer-events: none; display: grid; place-items: center; will-change: transform, opacity; }
 .comic svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .comic path { fill: #ffd84a; stroke: #24323a; stroke-width: 4; stroke-linejoin: round; }
 .comic b { position: relative; font: 900 17px/1 'Rubik', system-ui, sans-serif; color: #d0412a; -webkit-text-stroke: 1.2px #24323a; paint-order: stroke fill; letter-spacing: -.5px; transform: rotate(-6deg); }
-.comic.big { width: 104px; height: 104px; }
 .comic.big path { fill: #ff8a3a; }
 .comic.big b { font-size: 22px; color: #fff6d8; }
 .floater { will-change: transform, opacity; }
@@ -346,3 +345,23 @@ body.building #invlist, body.building #hint { display: none !important; }
 .numfield .num::-webkit-inner-spin-button, .numfield .num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .numfield .nbtn { width: 34px; height: 34px; border-radius: 8px; border: 2px solid #24323a; background: #f3ede0; font: 900 18px/1 inherit; color: #24323a; }
 .numfield small { font-size: 11px; min-width: 52px; }
+
+/* barras de vida e stamina (estilo Dark Souls, com régua) */
+.sbar { display: flex; align-items: center; gap: 8px; pointer-events: none; margin: 3px 0; }
+.sbar .track { position: relative; width: var(--w, 120px); height: 12px; background: rgba(20,16,14,.72); border: 2px solid #1a1410; box-shadow: 0 0 0 1px rgba(232,214,170,.55), 0 2px 0 rgba(0,0,0,.25); overflow: hidden; transition: width .25s; }
+.sbar.st .track { height: 8px; }
+.sbar .track i { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; }
+.sbar .lag { background: #e8c25a; transition: width .5s ease-in; }
+.sbar.hp .fill { background: linear-gradient(#e0574a, #a3231c 60%, #7a1712); transition: width .08s linear; }
+.sbar.st .fill { background: linear-gradient(#7fcf6a, #3d8a32 60%, #2a6522); transition: width .08s linear; }
+.sbar.st.low .fill { background: linear-gradient(#e0a64a, #a3681c); }
+.sbar.hp.low .fill { animation: hplow .6s ease-in-out infinite alternate; }
+@keyframes hplow { to { filter: brightness(1.45); } }
+.sbar .ticks { position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(var(--tk5) - 2px), rgba(26,20,16,.85) calc(var(--tk5) - 2px) var(--tk5)),
+              repeating-linear-gradient(90deg, transparent 0 calc(var(--tk) - 1px), rgba(26,20,16,.45) calc(var(--tk) - 1px) var(--tk));
+  background-size: 100% 100%, 100% 45%; background-repeat: no-repeat; background-position: 0 0, 0 100%; }
+.sbar .num { font: 800 12px/1 'Space Grotesk', system-ui, sans-serif; color: #fff7e6; text-shadow: 0 1px 0 #1a1410, 0 0 3px #1a1410; white-space: nowrap; letter-spacing: .3px; }
+.floater.hurt { color: #ff6a5a; font-size: 19px; }
+.comic path.in { fill: #fff6d8; stroke: none; }
+.comic.big path.in { fill: #ffd84a; }

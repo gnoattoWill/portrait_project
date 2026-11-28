@@ -42,7 +42,9 @@ export class Input {
   on(name, f) { this.handlers[name] = f; }
   fire(name, e) { this.handlers[name]?.(e); }
 
-  zoneOf(y) { return y > innerHeight * (1 - settings.moveZone) ? 'move' : 'act'; }
+  // modo "tela inteira": qualquer lugar é joystick; ações viram gestos (configuráveis)
+  get fullMode() { return settings.controlMode === 'full' && !this.buildMode; }
+  zoneOf(y) { if (this.fullMode) return 'full'; return y > innerHeight * (1 - settings.moveZone) ? 'move' : 'act'; }
 
   layout() {
     const s = settings.joystickSize;
@@ -51,7 +53,7 @@ export class Input {
     this.base.style.setProperty('--joy-op', settings.joystickOpacity);
     this.line.style.top = ((1 - settings.moveZone) * 100) + '%';
     document.documentElement.style.setProperty('--mz', (settings.moveZone * 100) + '%');
-    this.line.hidden = !settings.showZoneLine;
+    this.line.hidden = !settings.showZoneLine || settings.controlMode === 'full';
   }
   layoutJoystick() { this.layout(); }
   setBuildMode(on) { this.buildMode = on; }
@@ -63,8 +65,15 @@ export class Input {
     const p = { zone, x0: e.clientX, y0: e.clientY, t0: e.timeStamp || performance.now(), moved: 0, gesture: null };
     // inventário: um gesto por vez — um segundo dedo na parte de cima é ignorado
     if (zone === 'act' && !this.buildMode && [...this.pointers.values()].some(q => q.zone === 'act' && !q.ignore)) p.ignore = true;
+    if (zone === 'full') {
+      // segundo dedo: candidato a "toque com dois dedos"; o primeiro deixa de valer como gesto
+      const other = [...this.pointers.values()].find(q => q.zone === 'full' && !q.second);
+      if (other) { other.used = true; p.second = true; this.pointers.set(e.pointerId, p); return; }
+      // segurar parado = "toque longo"
+      p.lpTimer = setTimeout(() => { if (this.pointers.get(e.pointerId) === p && p.moved < 18 && !p.used) { p.used = true; this.gesture('long'); } }, settings.longPressTime * 1000);
+    }
     this.pointers.set(e.pointerId, p);
-    if (zone === 'move' && !this.joy.active) {
+    if ((zone === 'move' || zone === 'full') && !this.joy.active) {
       this.joy.active = true; this.joy.id = e.pointerId;
       this.joy.cx = e.clientX; this.joy.cy = e.clientY; this.joy.x = this.joy.y = 0;
       const s = settings.joystickSize;
@@ -81,6 +90,9 @@ export class Input {
     if (!p) { if (e.pointerType === 'mouse') this.fire('hover', e); return; }
     p.moved = Math.max(p.moved, Math.hypot(e.clientX - p.x0, e.clientY - p.y0));
     if (this.joy.active && e.pointerId === this.joy.id) {
+      // tela inteira: o joystick só "pega" depois de um instante — um deslize rápido é gesto, não passo
+      if (p.zone === 'full' && (e.timeStamp - p.t0) < settings.swipeMaxTime * 1000 * 0.6 && !p.joyOn) { this.joy.x = this.joy.y = 0; return; }
+      p.joyOn = true;
       const R = settings.joystickSize / 2;
       let dx = (e.clientX - this.joy.cx) / R, dy = (e.clientY - this.joy.cy) / R;
       const m = Math.hypot(dx, dy);
@@ -105,6 +117,7 @@ export class Input {
     // usa o horário do próprio evento: com FPS baixo o processamento atrasa e o toque pareceria longo
     const quick = ((e.timeStamp || performance.now()) - p.t0) < settings.tapTime * 1000 && p.moved < 24;
     if (this.joy.active && e.pointerId === this.joy.id) this.endJoy();
+    if (p.zone === 'full') { clearTimeout(p.lpTimer); if (!cancel) this.fullUp(e, p); return; }
     if (p.zone === 'act' && this.buildMode) { this.fire('buildUp', e); return; }
     if (cancel && !(p.zone === 'move' && quick)) return;
     if (p.zone === 'move' && quick) { this.fire(this.buildMode ? 'buildTap' : 'attackTap', e); return; }
@@ -115,6 +128,30 @@ export class Input {
     if (p.gesture === 'horiz') { if (Math.abs(dx) > 55) this.fire(dx < 0 ? 'invUse' : 'invDrop', e); return; }
     if (p.moved < 30) this.fire('interactTap', e);
   }
+
+  // classifica o gesto ao soltar (modo tela inteira)
+  fullUp(e, p) {
+    const dt = (e.timeStamp || performance.now()) - p.t0;
+    if (p.second) { if (dt < settings.tapTime * 1000 && p.moved < 30) this.gesture('two'); return; }
+    if (p.used) return;
+    const dx = e.clientX - p.x0, dy = e.clientY - p.y0, d = Math.hypot(dx, dy);
+    if (d >= settings.swipeMinDist && dt <= settings.swipeMaxTime * 1000) {
+      const g = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down');
+      return this.gesture(g);
+    }
+    if (dt < settings.tapTime * 1000 && p.moved < 24) {
+      // toque duplo só atrasa o toque simples se estiver configurado para algo
+      const now = e.timeStamp || performance.now();
+      const dbl = settings.gest_double && settings.gest_double !== 'none';
+      if (dbl && this._lastTap && now - this._lastTap.t < settings.doubleTapTime * 1000 && Math.hypot(e.clientX - this._lastTap.x, e.clientY - this._lastTap.y) < 60) {
+        clearTimeout(this._tapTimer); this._lastTap = null; return this.gesture('double');
+      }
+      this._lastTap = { t: now, x: e.clientX, y: e.clientY };
+      if (dbl) this._tapTimer = setTimeout(() => this.gesture('tap'), settings.doubleTapTime * 1000);
+      else this.gesture('tap');
+    }
+  }
+  gesture(name) { this.fire('gesture', name); }
 
   endJoy() {
     this.joy.active = false; this.joy.x = this.joy.y = 0; this.joy.id = null;

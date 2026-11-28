@@ -91,6 +91,12 @@ A câmera é fixa. Portas só abrem tocando nelas.
 ### Placas
 - Toque numa placa para ler; **✏️ Escrever** troca a mensagem (até 200 letras, salva no mundo).
 
+### Controles alternativos
+- **Configurações → Controles → Esquema de controle → Tela inteira + gestos**: a tela toda vira joystick e as ações viram gestos (toque, deslizar ←→↑↓, toque longo, toque duplo, dois dedos). Cada gesto escolhe sua ação na aba **Gestos**.
+
+### Vida e stamina
+- Barras com régua no estilo Dark Souls (crescem com o máximo, rastro amarelo do dano). Aba **Barras**: escala dos números, comprimento e marcas.
+
 ## Estrutura
 
 ```

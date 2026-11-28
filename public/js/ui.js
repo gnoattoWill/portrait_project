@@ -1,6 +1,6 @@
 // Interface: tela inicial, HUD, barra de construção, editor de tileset,
 // gerenciador de cômodos, configurações e salvamentos.
-import { settings, SETTINGS_DEF, onSettings, setSetting, resetSettings, exportSettings, importSettings, saveAsDefaults, clearUserDefaults, hasUserDefaults } from './settings.js';
+import { settings, SETTINGS_DEF, onSettings, setSetting, resetSettings, exportSettings, importSettings, saveAsDefaults, clearUserDefaults, hasUserDefaults, fmtNum } from './settings.js';
 import { listSaves, loadGame, deleteSave, downloadJson, pickFile, renameSave } from './storage.js';
 import { drawEntry, svgToDataUrl } from './textures.js';
 import { hashStr } from './renderer.js';
@@ -241,13 +241,14 @@ export class UI {
     const g = this.game;
     g.addEventListener('toast', e => this.toast(e.detail));
     g.addEventListener('sign', e => this.readSign(e.detail));
+    g.addEventListener('openmenu', () => this.openMenu());
     g.addEventListener('room', e => { this.setRoomName(e.detail); if (g.build.active) this.renderBuildbar(); });
     g.addEventListener('fade', e => $('#fade').classList.toggle('on', e.detail));
     g.addEventListener('players', () => this.updateBadge());
     g.addEventListener('world', () => { this.updateBadge(); if (g.build.active) this.renderBuildbar(); });
     g.addEventListener('saved', e => this.toast(g.mode === 'online' ? 'Mundo salvo no servidor' : `Jogo salvo (${Math.round(e.detail / 1024)} KB)`));
     g.addEventListener('togglebuild', () => this.toggleBuild());
-    g.addEventListener('hp', () => this.renderHearts());
+    g.addEventListener('hp', () => this.renderBars());
     g.addEventListener('closemodal', () => this.closeModal());
     g.addEventListener('focus', e => { const d = settings.showHints ? e.detail : null; const h = $('#hint'); h.textContent = d ? (d.kind === 'lock' ? '🎯 ' : d.kind === 'unlock' ? '🔓 ' : '👆 ') + d.label : ''; h.classList.toggle('lockhint', d?.kind === 'lock' || d?.kind === 'unlock'); });
     g.addEventListener('lock', e => { $('#hint').dataset.lock = e.detail || ''; });
@@ -256,12 +257,7 @@ export class UI {
       if (stRaf) return;
       stRaf = requestAnimationFrame(() => {
         stRaf = 0;
-        const f = Math.max(0, g.stamina / settings.staminaMax);
-        const el = $('#stamina');
-        el.firstChild.style.width = (f * 100) + '%';
-        el.classList.toggle('low', f < 0.3);
-        el.title = `Stamina ${Math.round(g.stamina)}/${settings.staminaMax} · chance de acerto ${Math.round(g.hitChance() * 100)}%`;
-        el.dataset.chance = Math.round(g.hitChance() * 100) + '%';
+        this.setBar($('#stbar'), g.stamina, settings.staminaMax, settings.stBarUnit, settings.stTick, 'Stamina', Math.round(g.hitChance() * 100), 1);
       });
     });
     g.addEventListener('invlist', e => this.invList(e.detail));
@@ -689,16 +685,32 @@ export class UI {
   }
 
   // ---------- vida ----------
-  renderHearts() {
-    const g = this.game, el = $('#hearts');
-    const max = settings.playerMaxHp, hp = g.hp;
-    const parts = [];
-    for (let i = 0; i < max; i += 2) {
-      const v = Math.max(0, Math.min(2, hp - i));
-      parts.push(h('span', { class: 'heart' + (v === 2 ? '' : v === 1 ? ' half' : ' empty') }, '♥'));
+  // barras estilo Dark Souls: o comprimento cresce com o máximo, régua com marcas
+  // pequenas e grandes, e um rastro amarelo que mostra o quanto acabou de perder
+  renderBars() {
+    const g = this.game;
+    this.setBar($('#hpbar'), g.hp, settings.playerMaxHp, settings.hpBarUnit, 1, 'Vida', null, settings.numScale);
+  }
+  setBar(el, v, max, unitPx, tickEvery, name, chance, sc = 1) {
+    if (!el) return;
+    const w = Math.round(Math.min(innerWidth * 0.62, Math.max(70, max * unitPx)));
+    const f = Math.max(0, Math.min(1, v / max));
+    if (el._w !== w || el._max !== max) {
+      el._w = w; el._max = max;
+      el.style.setProperty('--w', w + 'px');
+      // marcas: menor a cada `tickEvery` (valor exibido), maior a cada 5 marcas
+      const minor = w / (max / tickEvery);
+      el.style.setProperty('--tk', Math.max(3, minor) + 'px');
+      el.style.setProperty('--tk5', Math.max(15, minor * 5) + 'px');
     }
-    el.replaceChildren(...parts);
-    el.title = `Vida: ${hp}/${max}`;
+    const fill = el.querySelector('.fill'), lag = el.querySelector('.lag');
+    fill.style.width = (f * 100) + '%';
+    if (el._f == null || f >= el._f) { lag.style.transition = 'none'; lag.style.width = (f * 100) + '%'; }
+    else { clearTimeout(el._lagT); lag.style.transition = 'none'; el._lagT = setTimeout(() => { lag.style.transition = ''; lag.style.width = (f * 100) + '%'; }, 450); }
+    el._f = f;
+    el.classList.toggle('low', f < 0.3);
+    el.querySelector('.num').textContent = `${fmtNum(v * sc)} / ${fmtNum(max * sc)}` + (chance != null && settings.showHitChance ? `  ·  ${chance}%` : '');
+    el.title = `${name}: ${fmtNum(v * sc)} de ${fmtNum(max * sc)}`;
   }
 
   // ---------- personalização de personagem ----------

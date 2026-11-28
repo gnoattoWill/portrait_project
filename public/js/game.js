@@ -5,7 +5,7 @@ import { WorldView } from './renderer.js';
 import { Avatar, PlayerController } from './avatar.js';
 import { Input } from './input.js';
 import { Net } from './net.js';
-import { settings, onSettings, setSetting } from './settings.js';
+import { settings, onSettings, setSetting, shownNum } from './settings.js';
 import { saveGame } from './storage.js';
 import { NpcManager, Pickups, Projectiles } from './npc.js';
 import { InkLayer } from './ink.js';
@@ -108,7 +108,11 @@ export class Game extends EventTarget {
     if (!this.player) this.player = new Avatar(this.scene, { name: settings.playerName, look: this.effectiveLook(), labels: this.labels });
     this.pickups.clear();
     this.inv = new Inventory(playerState?.inv || { slots: [{ id: 'sword_wood', n: 1 }, { id: 'bow', n: 1 }, { id: 'arrow', n: 15 }, { id: 'fruit', n: 2 }], weapon: 'sword_wood' });
-    this.hp = Math.min(settings.playerMaxHp, playerState?.hp ?? settings.playerMaxHp);
+    // vida salva é guardada junto com o máximo da época: se o máximo mudou, mantém a proporção
+    // (antes um save com vida 2 ficava 2 de 18 depois de aumentar a vida máxima)
+    const ps = playerState, M = settings.playerMaxHp;
+    this.hp = ps?.hp == null || !ps.hpMax ? M : Math.min(M, Math.max(0.5, ps.hp / ps.hpMax * M));
+    this._hpMax = M;
     this.stats = playerState?.stats || {};
     this.player.setProfile(settings.playerName, this.effectiveLook());
     this.updateWeapon();
@@ -181,7 +185,13 @@ export class Game extends EventTarget {
     if (k === 'showGrid') this.view.setGrid(this.build.active && settings.showGrid);
     if (k.startsWith?.('joystick') || k === '*') this.input.layoutJoystick();
     if ((k === 'playerName' || k === '*') && this.player) this.setLook(this.look);
-    if (k === 'playerMaxHp') { this.hp = Math.min(this.hp, settings.playerMaxHp); this.emit('hp'); }
+    if ((k === 'playerMaxHp' || k === '*') && this.hp != null) {
+      const old = this._hpMax || settings.playerMaxHp;
+      this.hp = Math.min(settings.playerMaxHp, Math.max(this.dead ? 0 : 0.5, this.hp / old * settings.playerMaxHp));
+      this._hpMax = settings.playerMaxHp; this.emit('hp');
+    }
+    if (k === 'staminaMax' || k === 'stBarUnit' || k === 'stTick' || k === 'numScale' || k === 'showHitChance' || k === '*') this.emit('stamina');
+    if (k === 'hpBarUnit' || k === 'numScale' || k === '*') this.emit('hp');
   }
 
   resize() {
@@ -256,7 +266,7 @@ export class Game extends EventTarget {
 
   // ---------------- salvamento ----------------
   snapshot() {
-    return { world: this.world, player: { room: this.roomId, x: this.player.x, z: this.player.z, rot: this.player.rot, inv: this.inv.toJSON(), hp: this.hp, stats: this.stats }, savedAt: Date.now() };
+    return { world: this.world, player: { room: this.roomId, x: this.player.x, z: this.player.z, rot: this.player.rot, inv: this.inv.toJSON(), hp: this.hp, hpMax: settings.playerMaxHp, stats: this.stats }, savedAt: Date.now() };
   }
   save() {
     if (!this.world) return;
@@ -345,6 +355,8 @@ export class Game extends EventTarget {
     inp.on('attackTap', e => { if (!ok()) return; if (this.talk) return this.advanceTalk(); this.attackTap(); });
     // zona de cima: interagir / travar mira
     inp.on('interactTap', e => { if (!ok()) return; if (this.talk) return this.advanceTalk(); this.interactTap(e); });
+    // modo tela inteira: cada gesto executa a ação escolhida nas configurações
+    inp.on('gesture', g => { if (ok()) this.gestureAction(settings['gest_' + g] || 'none'); });
     // gestos do inventário (parte de cima)
     inp.on('invOpen', () => { if (ok() && !this.talk) this.emit('panel', { open: 'inv' }); });
     inp.on('panelStep', a => this.emit('panel', { step: a.d, side: a.side }));
@@ -730,6 +742,23 @@ export class Game extends EventTarget {
     if (t) this.toast('Chegue mais perto para interagir.');
   }
 
+  gestureAction(a) {
+    if (a === 'none') return;
+    if (this.talk && (a === 'attack' || a === 'interact')) return this.advanceTalk();
+    if (this.talk || this.dead) return;
+    switch (a) {
+      case 'attack': return this.attackTap();
+      case 'interact': { const t = this.tapAction(); if (t) return t.act(); return; }
+      case 'lock': if (this.lock) return this.cycleLock(1); if (this.lockCand) return this.setLock(this.lockCand); return this.toast('Nenhum inimigo por perto.');
+      case 'unlock': return this.setLock(null);
+      case 'invUse': return this.emit('invlist', { use: true });
+      case 'invDrop': return this.emit('invlist', { drop: true });
+      case 'invNext': return this.emit('invlist', { step: 1 });
+      case 'invPrev': return this.emit('invlist', { step: -1 });
+      case 'menu': return this.emit('openmenu');
+    }
+  }
+
   swipeV(dir) {
     if (this.lock) this.cycleLock(dir);
   }
@@ -868,13 +897,13 @@ export class Game extends EventTarget {
     if (this.floaters.length > 40) { const o = this.floaters.shift(); o.el.remove(); }
   }
 
-  // estrela de quadrinho no ponto do golpe ("POW!", "TUM!"...)
+  // balão de impacto de quadrinho (sem texto) no ponto do golpe
   comicHit(x, z, h, big) {
-    if (!settings.hitComic) return;
-    const words = big ? ['KO!', 'BOOM!', 'KAPOW!'] : ['POW!', 'TUM!', 'PAF!', 'BAM!', 'TOC!'];
+    if (!settings.hitComic || settings.hitComicOpacity <= 0) return;
     const el = document.createElement('div');
     el.className = 'comic' + (big ? ' big' : '');
-    el.innerHTML = `<svg viewBox="-50 -50 100 100"><path d="${COMIC_STAR}" /></svg><b>${words[Math.floor(Math.random() * words.length)]}</b>`;
+    el.style.setProperty('--sz', settings.hitComicSize * (big ? 1.35 : 1) + 'px');
+    el.innerHTML = `<svg viewBox="-50 -50 100 100"><path d="${COMIC_STAR}" /><path class="in" d="${COMIC_STAR}" transform="scale(.55)" /></svg>`;
     this.labels.appendChild(el);
     this.floaters.push({ el, comic: true, x: x + (Math.random() - 0.5) * 0.25, z, y: h * 0.6, t: 0, life: 0.55, rot: (Math.random() - 0.5) * 30 });
   }
@@ -889,7 +918,7 @@ export class Game extends EventTarget {
         const s = this.screenOf(f.x, f.y, f.z);
         const sc = k < 0.25 ? 0.4 + k / 0.25 * 0.9 : 1.3 - (k - 0.25) * 0.4;
         f.el.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) translate(-50%, -50%) rotate(${f.rot}deg) scale(${sc.toFixed(3)})`;
-        f.el.style.opacity = k > 0.8 ? String((1 - k) / 0.2) : '1';
+        f.el.style.opacity = String((settings.hitComicOpacity / 100) * (k > 0.8 ? (1 - k) / 0.2 : 1));
         continue;
       }
       if (f.arc) { f.vy += f.gy * dt; f.ox += f.vx * dt; f.oy += f.vy * dt; } else f.y += dt * 0.9;
@@ -1084,6 +1113,7 @@ export class Game extends EventTarget {
     if (settings.godMode) { this.floatText(this.player.x, this.player.z, 'invencível', 'miss', 1.4); this.invulnT = 0.3; return; }
     this.hp = Math.max(0, this.hp - dmg);
     this.invulnT = settings.invulnTime;
+    if (settings.playerDmgNumbers) this.floatText(this.player.x, this.player.z, '-' + shownNum(dmg), 'hurt', this.player.h);
     this.player.hurt(fx, fz); sound.play('hurt');
     if (settings.shakeOnHurt) this.hitFeedback(1.6, false);
     const dx = this.player.x - fx, dz = this.player.z - fz, d = Math.hypot(dx, dz) || 1;
@@ -1144,8 +1174,9 @@ export class Game extends EventTarget {
     if (settings.useAnim && it.kind === 'food' && this.hp < settings.playerMaxHp) this.player.playUse(it.kind, it.svg);
     if (it.kind === 'food') {
       if (this.hp >= settings.playerMaxHp) return this.toast('Sua vida já está cheia.');
+      const before = this.hp;
       this.inv.remove(id); this.heal(it.heal); sound.play('eat'); sound.play('heal');
-      this.floatText(this.player.x, this.player.z, `+${it.heal} ♥`, 'heal', 1.5);
+      this.floatText(this.player.x, this.player.z, `+${shownNum(this.hp - before)}`, 'heal', 1.5);
     } else if (it.kind === 'weapon') {
       this.inv.weapon = this.inv.weapon === id ? null : id; sound.play('equip');
       this.toast(this.inv.weapon ? `Equipou ${it.name}` : `Guardou ${it.name}`);

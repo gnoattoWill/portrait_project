@@ -307,10 +307,20 @@ export class Avatar {
       if (this.attackT > 0 && this.weaponRanged) reach = 0.22; // puxa a corda
     }
     const wdx = Math.sin(this.wAng), wdz = Math.cos(this.wAng);
+    // empunhadura: parada, a mão fica no mesmo lugar de quando está vazia (lado direito);
+    // só no golpe corpo a corpo ela acompanha o movimento da arma e depois volta
+    const swingArm0 = moving ? Math.sin(this.walkT * Math.PI) * 0.05 : 0;
+    const striking = this.attackT > 0 && !this.weaponRanged && !!this.weaponKey;
+    const gT = striking ? [wdx * reach, HAND_Y + bob, wdz * reach]
+      : [0.3, HAND_Y - 0.08 + bob + swingArm0 * 0.5 + Math.sin(this.walkT * 2.2) * 0.012, 0.03];
+    if (!this.grip) this.grip = gT.slice();
+    const kg = striking ? 1 - Math.exp(-45 * dt) : 1 - Math.exp(-16 * dt);
+    for (let i = 0; i < 3; i++) this.grip[i] += (gT[i] - this.grip[i]) * kg;
+    const [gx, gy, gz] = this.grip;
     if (this.weaponKey && !this.fallen) {
       const g = this.weaponRanged ? this.wGeoMid : this.wGeoHilt;
       if (this.weapon.geometry !== g) this.weapon.geometry = g;
-      this.weapon.position.set(wdx * reach, HAND_Y + bob, wdz * reach);
+      this.weapon.position.set(gx, gy, gz + 0.01);
       // "para cima" do sprite gira até (wdx, -wdz) na tela (afastar-se = subir).
       // Tamanho sempre igual; a mão fica alta o bastante para a lâmina não entrar no chão.
       // O arco fica de lado (corda virada para o personagem, curva para onde mira).
@@ -341,9 +351,8 @@ export class Avatar {
         ho.scale.setScalar(1);
       } else if (this.weaponKey) {
         h1.scale.setScalar(1); h2.scale.setScalar(1);
-        h1.position.set(wdx * (reach - 0.02), HAND_Y + bob + 0.02, wdz * (reach - 0.02) + 0.03);
-        const off = wdx >= 0 ? -1 : 1;
-        h2.position.set(off * 0.3, 0.5 + bob - swingArm + Math.sin(this.walkT * 2.2) * 0.015, 0.03);
+        h1.position.set(gx, gy, gz + 0.03); // a mão segura a arma onde ela está
+        h2.position.set(-0.3, 0.5 + bob - swingArm - Math.sin(this.walkT * 2.2) * 0.015, 0.03);
       } else {
         h1.scale.setScalar(1); h2.scale.setScalar(1);
         h1.position.set(0.3, 0.5 + bob + swingArm + Math.sin(this.walkT * 2.2) * 0.015, 0.03);

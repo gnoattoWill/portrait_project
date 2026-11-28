@@ -30,6 +30,7 @@ export const SETTINGS_DEF = [
     { key: 'staminaDelay', label: 'Espera antes de recuperar', type: 'range', min: 0, max: 3, step: 0.1, def: 0.7, unit: 's' },
     { key: 'npcHitChance', label: 'Chance de acerto dos inimigos', type: 'range', min: 0, max: 100, step: 1, def: 65, unit: '%' },
     { key: 'playerMaxHp', label: 'Vida máxima do jogador', type: 'range', min: 1, max: 40, step: 1, def: 10 },
+    { key: 'playerDmgNumbers', label: 'Mostrar o dano que eu levo', type: 'bool', def: true },
     { key: 'attackDamage', label: 'Dano base do ataque', type: 'range', min: 0, max: 20, step: 0.5, def: 1 },
     { key: 'attackRange', label: 'Alcance do ataque', type: 'range', min: 0.5, max: 4, step: 0.1, def: 1.3, unit: 'u' },
     { key: 'attackCooldown', label: 'Intervalo entre ataques', type: 'range', min: 0.05, max: 2, step: 0.05, def: 0.35, unit: 's' },
@@ -40,7 +41,9 @@ export const SETTINGS_DEF = [
     { key: 'hitStop', label: 'Pausa de impacto / hit-stop (s)', type: 'range', min: 0, max: 0.2, step: 0.01, def: 0.06 },
     { key: 'shakeOnHurt', label: 'Tremer quando eu levo dano', type: 'bool', def: true },
     { key: 'hitVibrate', label: 'Vibrar o celular ao acertar', type: 'bool', def: false },
-    { key: 'hitComic', label: 'Balão de quadrinho no acerto (POW!)', type: 'bool', def: true },
+    { key: 'hitComic', label: 'Balão de impacto no acerto', type: 'bool', def: true },
+    { key: 'hitComicOpacity', label: 'Opacidade do balão de impacto (%)', type: 'range', min: 0, max: 100, step: 5, def: 85 },
+    { key: 'hitComicSize', label: 'Tamanho do balão de impacto (px)', type: 'range', min: 20, max: 140, step: 2, def: 56 },
     { key: 'floatArc', label: 'Números de dano em parábola', type: 'bool', def: true },
     { key: 'hurtReact', label: 'Personagens reagem ao dano (careta e recuo)', type: 'bool', def: true },
     { key: 'hurtRecoil', label: 'Força do recuo ao levar dano (%)', type: 'range', min: 0, max: 300, step: 10, def: 100 },
@@ -113,12 +116,27 @@ export const SETTINGS_DEF = [
     { key: 'talkZoom', label: 'Zoom ao conversar (%)', type: 'range', min: 20, max: 100, step: 5, def: 45 },
   ] },
   { group: 'Controles', items: [
+    { key: 'controlMode', label: 'Esquema de controle', type: 'select', def: 'zones', options: [['zones', 'Áreas (baixo move/ataca, cima interage)'], ['full', 'Tela inteira + gestos']] },
     { key: 'moveZone', label: 'Altura da área de movimento (parte de baixo)', type: 'range', min: 0.2, max: 0.6, step: 0.01, def: 0.34 },
     { key: 'showZoneLine', label: 'Mostrar divisória das áreas', type: 'bool', def: true },
     { key: 'tapTime', label: 'Duração máxima de um toque (ataque)', type: 'range', min: 0.1, max: 1.5, step: 0.05, def: 0.6, unit: 's' },
     { key: 'joystickSize', label: 'Tamanho do joystick', type: 'range', min: 70, max: 220, step: 5, def: 130, unit: 'px' },
     { key: 'joystickDeadzone', label: 'Zona morta', type: 'range', min: 0, max: 0.5, step: 0.01, def: 0.12 },
     { key: 'joystickOpacity', label: 'Opacidade do joystick', type: 'range', min: 0.05, max: 1, step: 0.05, def: 0.35 },
+  ] },
+  { group: 'Gestos', items: [
+    { key: 'gest_tap', label: 'Toque rápido', type: 'select', def: 'attack', options: [['none', 'Nada'], ['attack', 'Atacar'], ['interact', 'Interagir / travar mira'], ['lock', 'Travar / trocar alvo'], ['unlock', 'Destravar mira'], ['invUse', 'Usar item ativo'], ['invDrop', 'Jogar item fora'], ['invNext', 'Próximo item'], ['invPrev', 'Item anterior'], ['menu', 'Abrir menu']] },
+    { key: 'gest_left', label: 'Deslizar para a esquerda', type: 'select', def: 'interact', options: [['none', 'Nada'], ['attack', 'Atacar'], ['interact', 'Interagir / travar mira'], ['lock', 'Travar / trocar alvo'], ['unlock', 'Destravar mira'], ['invUse', 'Usar item ativo'], ['invDrop', 'Jogar item fora'], ['invNext', 'Próximo item'], ['invPrev', 'Item anterior'], ['menu', 'Abrir menu']] },
+    { key: 'gest_right', label: 'Deslizar para a direita', type: 'select', def: 'invUse', options: [['none', 'Nada'], ['attack', 'Atacar'], ['interact', 'Interagir / travar mira'], ['lock', 'Travar / trocar alvo'], ['unlock', 'Destravar mira'], ['invUse', 'Usar item ativo'], ['invDrop', 'Jogar item fora'], ['invNext', 'Próximo item'], ['invPrev', 'Item anterior'], ['menu', 'Abrir menu']] },
+    { key: 'gest_up', label: 'Deslizar para cima', type: 'select', def: 'invPrev', options: [['none', 'Nada'], ['attack', 'Atacar'], ['interact', 'Interagir / travar mira'], ['lock', 'Travar / trocar alvo'], ['unlock', 'Destravar mira'], ['invUse', 'Usar item ativo'], ['invDrop', 'Jogar item fora'], ['invNext', 'Próximo item'], ['invPrev', 'Item anterior'], ['menu', 'Abrir menu']] },
+    { key: 'gest_down', label: 'Deslizar para baixo', type: 'select', def: 'invNext', options: [['none', 'Nada'], ['attack', 'Atacar'], ['interact', 'Interagir / travar mira'], ['lock', 'Travar / trocar alvo'], ['unlock', 'Destravar mira'], ['invUse', 'Usar item ativo'], ['invDrop', 'Jogar item fora'], ['invNext', 'Próximo item'], ['invPrev', 'Item anterior'], ['menu', 'Abrir menu']] },
+    { key: 'gest_long', label: 'Segurar parado (toque longo)', type: 'select', def: 'invDrop', options: [['none', 'Nada'], ['attack', 'Atacar'], ['interact', 'Interagir / travar mira'], ['lock', 'Travar / trocar alvo'], ['unlock', 'Destravar mira'], ['invUse', 'Usar item ativo'], ['invDrop', 'Jogar item fora'], ['invNext', 'Próximo item'], ['invPrev', 'Item anterior'], ['menu', 'Abrir menu']] },
+    { key: 'gest_double', label: 'Toque duplo', type: 'select', def: 'none', options: [['none', 'Nada'], ['attack', 'Atacar'], ['interact', 'Interagir / travar mira'], ['lock', 'Travar / trocar alvo'], ['unlock', 'Destravar mira'], ['invUse', 'Usar item ativo'], ['invDrop', 'Jogar item fora'], ['invNext', 'Próximo item'], ['invPrev', 'Item anterior'], ['menu', 'Abrir menu']] },
+    { key: 'gest_two', label: 'Toque com dois dedos', type: 'select', def: 'lock', options: [['none', 'Nada'], ['attack', 'Atacar'], ['interact', 'Interagir / travar mira'], ['lock', 'Travar / trocar alvo'], ['unlock', 'Destravar mira'], ['invUse', 'Usar item ativo'], ['invDrop', 'Jogar item fora'], ['invNext', 'Próximo item'], ['invPrev', 'Item anterior'], ['menu', 'Abrir menu']] },
+    { key: 'swipeMinDist', label: 'Distância mínima do deslize (px)', type: 'range', min: 20, max: 200, step: 5, def: 60 },
+    { key: 'swipeMaxTime', label: 'Tempo máximo do deslize (s)', type: 'range', min: 0.1, max: 0.8, step: 0.02, def: 0.3 },
+    { key: 'longPressTime', label: 'Tempo do toque longo (s)', type: 'range', min: 0.3, max: 2, step: 0.05, def: 0.6 },
+    { key: 'doubleTapTime', label: 'Intervalo do toque duplo (s)', type: 'range', min: 0.15, max: 0.6, step: 0.01, def: 0.28 },
   ] },
   { group: 'Depuração', items: [
     { key: 'godMode', label: 'Invencibilidade (para testes)', type: 'bool', def: false },
@@ -144,6 +162,13 @@ export const SETTINGS_DEF = [
     { key: 'shadows', label: 'Sombras (bolhas)', type: 'bool', def: true },
     { key: 'spriteRes', label: 'Resolução dos sprites SVG', type: 'select', def: '128', options: [['64', 'Baixa'], ['128', 'Média'], ['256', 'Alta']] },
     { key: 'showGrid', label: 'Grade no modo construção', type: 'bool', def: true },
+  ] },
+  { group: 'Barras', items: [
+    { key: 'numScale', label: 'Escala dos números (vida 1 aparece como...)', type: 'range', min: 1, max: 100, step: 1, def: 10 },
+    { key: 'hpBarUnit', label: 'Comprimento da barra de vida por ponto (px)', type: 'range', min: 2, max: 40, step: 1, def: 10 },
+    { key: 'stBarUnit', label: 'Comprimento da barra de stamina por ponto (px)', type: 'range', min: 0.3, max: 4, step: 0.1, def: 1.3 },
+    { key: 'stTick', label: 'Marcas da régua da stamina a cada', type: 'range', min: 1, max: 50, step: 1, def: 10 },
+    { key: 'showHitChance', label: 'Mostrar chance de acerto na stamina', type: 'bool', def: true },
   ] },
   { group: 'Som', items: [
     { key: 'masterVolume', label: 'Volume geral (%)', type: 'range', min: 0, max: 100, step: 5, def: 80 },
@@ -211,3 +236,8 @@ export function resetSettings(factory = false) {
 export function onSettings(f) { listeners.add(f); }
 export function exportSettings() { return JSON.stringify(settings, null, 2); }
 export function importSettings(json) { Object.assign(settings, JSON.parse(json)); saveSettings(); for (const f of listeners) f('*'); }
+
+// números exibidos: inteiros quando possível, no máximo uma casa decimal
+export function fmtNum(v) { const r = Math.round(v * 10) / 10; return Number.isInteger(r) ? String(r) : r.toFixed(1); }
+// valor interno → valor mostrado na tela (vida 1.5 com escala 10 vira 15)
+export function shownNum(v) { return fmtNum(v * (settings.numScale || 1)); }

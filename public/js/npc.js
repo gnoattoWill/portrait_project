@@ -4,7 +4,7 @@ import { Avatar, resolve } from './avatar.js';
 import { curved } from './curve.js';
 import { svgCanvas, canvasTexture } from './textures.js';
 import { ITEMS } from './items.js';
-import { settings } from './settings.js';
+import { settings, shownNum } from './settings.js';
 import { sanitizeNpc, makeId } from '/shared/world.js';
 import { sound } from './audio.js';
 
@@ -101,7 +101,7 @@ export class NpcManager {
     const g = this.game;
     if (s.deadUntil) return;
     s.hp -= dmg;
-    g.floatText(s.av.x, s.av.z, '-' + dmg, 'dmg', s.av.h);
+    g.floatText(s.av.x, s.av.z, '-' + shownNum(dmg), 'dmg', s.av.h);
     s.av.hurt(fromX ?? g.player.x, fromZ ?? g.player.z); s.av.setHp(s.hp, s.maxHp);
     s.combatT = 5;
     g.hitFeedback(s.hp <= 0 ? 1.6 : 1, true);
