@@ -245,8 +245,8 @@ export class UI {
 
   updateBadge() {
     const g = this.game;
-    $('#netbadge').textContent = g.mode === 'online'
-      ? `🌐 Online · ${g.remotes.size + 1} jogador(es): ${[settings.playerName, ...[...g.remotes.values()].map(r => r.av.name)].join(', ')}`
+    $('#netbadge').textContent = g.netOn()
+      ? `${g.hosting ? '📶 Sala ' + g.hosting.code : g.net.transport ? '📶 Wi‑Fi' : '🌐 Online'} · ${g.remotes.size + 1} jogador(es): ${[settings.playerName, ...[...g.remotes.values()].map(r => r.av.name)].join(', ')}`
       : '';
   }
 
@@ -276,7 +276,7 @@ export class UI {
     g.addEventListener('openmenu', () => this.openMenu());
     g.addEventListener('room', e => { this.setRoomName(e.detail); if (g.build.active) this.renderBuildbar(); });
     g.addEventListener('fade', e => $('#fade').classList.toggle('on', e.detail));
-    g.addEventListener('players', () => this.updateBadge());
+    g.addEventListener('players', () => { this.updateBadge(); if (document.querySelector('#workpanel.sub') && this.game.workNpc?.def.role === 'net') this._netRender?.(); });
     g.addEventListener('world', () => { this.updateBadge(); if (g.build.active) this.renderBuildbar(); });
     g.addEventListener('saved', e => this.toast(g.mode === 'online' ? 'Mundo salvo no servidor' : `Jogo salvo (${Math.round(e.detail / 1024)} KB)`));
     g.addEventListener('togglebuild', () => this.toggleBuild());
@@ -1072,7 +1072,7 @@ export class UI {
   async goMission(id, fromParty = false) {
     const g = this.game, m = MISSIONS.find(x => x.id === id);
     // no multijogador, quem está na mesma sala vai junto
-    if (!fromParty && g.mode === 'online') g.net.send({ type: 'party', mission: id, room: g.roomId });
+    if (!fromParty && g.netOn()) g.net.send({ type: 'party', mission: id, room: g.roomId });
     if (!settings.birdCutscene) return g.startMission(id);
     g.prepareCutscene(); // escolheu a missão: para de andar na hora
     const cs = new BirdScene(g);
@@ -1182,23 +1182,38 @@ export class UI {
       check != null ? h('i', { class: 'check' + (check ? ' on' : '') }, check ? '✓' : '') : null);
   }
   // NPC da rede: conectar ao servidor da LAN, ver quem está jogando, desconectar
+  // NPC da rede: Wi‑Fi direto entre aparelhos (código de sala) e, pelo servidor, a LAN tradicional
   openNet(s) {
     const g = this.game;
-    const render = () => {
+    const render = async () => {
       const items = [];
-      if (STANDALONE) items.push(h('p', { class: 'wnote' }, 'Para jogar com amigos na mesma rede: rode "npm start" no computador e abra o endereço mostrado no terminal nos outros aparelhos. Nesta versão (arquivo único) a rede local não está disponível.'));
-      else if (g.mode === 'online') {
-        items.push(h('p', { class: 'wnote' }, `Conectado a ${location.host}. Quem estiver nesta sala vai junto de pássaro quando você sair para uma missão.`));
-        const players = [settings.playerName + ' (você)', ...[...g.remotes.values()].map(r => r.av.name + (r.room === g.roomId ? '' : ' · em outro lugar'))];
-        items.push(...players.map(n => this.wbtn({ icon: '🧑', title: n, disabled: true })));
-        items.push(this.wbtn({ icon: '🔌', title: 'Desconectar', lines: ['Continua jogando sozinho'], onClick: () => { g.net.close(); setTimeout(render, 300); } }));
+      const list = () => [settings.playerName + ' (você)', ...[...g.remotes.values()].map(r => r.av.name + (r.room === g.roomId ? '' : ' · em outro lugar'))].map(n => this.wbtn({ icon: '🧑', title: n, disabled: true }));
+      if (g.hosting) {
+        items.push(h('div', { class: 'wcode' }, h('small', {}, 'Código da sala'), h('b', {}, g.hosting.code)),
+          h('p', { class: 'wnote' }, 'Nos outros celulares (na mesma rede Wi‑Fi), abra este jogo, fale com a Lia e toque em "Entrar com código". Quem estiver nesta sala vai junto de pássaro para as missões.'),
+          ...list(),
+          this.wbtn({ icon: '✖️', title: 'Fechar a sala', onClick: () => { g.stopWifi(); render(); } }));
+      } else if (g.mode === 'online') {
+        items.push(h('p', { class: 'wnote' }, g.net.transport ? 'Conectado pelo Wi‑Fi. Quem estiver nesta sala vai junto de pássaro quando alguém sair para uma missão.' : `Conectado a ${location.host}.`), ...list(),
+          this.wbtn({ icon: '🔌', title: 'Desconectar', lines: ['Continua jogando sozinho'], onClick: () => { g.net.close(); setTimeout(render, 300); } }));
       } else {
-        const host = h('input', { value: location.host, placeholder: 'ip:porta', class: 'whost', onkeydown: e => e.stopPropagation() });
-        items.push(h('p', { class: 'wnote' }, 'Conecte ao servidor da rede local. Os outros jogadores chegam de pássaro.'), host,
-          this.wbtn({ icon: '🌐', title: 'Conectar', onClick: async e => { const b = e.currentTarget; b.disabled = true; try { this.closeWork(); g.endWork(); await g.startOnline(host.value.trim()); this.enterGame(); } catch (err) { this.toast(err.message); b.disabled = false; } } }));
+        const room = await (await import('./wifi.js')).wifiRoom();
+        if (room) {
+          const code = h('input', { placeholder: 'CÓDIGO', maxlength: 4, class: 'whost wcodein', onkeydown: e => e.stopPropagation(), oninput: e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); } });
+          items.push(h('p', { class: 'wnote' }, 'Jogue com amigos na mesma rede Wi‑Fi, direto de celular para celular. Um cria a sala e os outros entram com o código.'),
+            this.wbtn({ icon: '📶', title: 'Criar sala no Wi‑Fi', lines: ['Você é o anfitrião: seu mundo vale para todos'], onClick: async e => { e.currentTarget.disabled = true; try { await g.hostWifi((await import('./wifi.js')).newCode()); render(); } catch (err) { this.toast(err.message); render(); } } }),
+            code,
+            this.wbtn({ icon: '🔗', title: 'Entrar com código', lines: ['Fica com o mundo do anfitrião'], onClick: async e => { const c = code.value.trim(); if (c.length !== 4) return this.toast('Digite o código de 4 letras.'); const b = e.currentTarget; b.disabled = true; this.toast('Conectando pelo Wi‑Fi...'); try { this.closeWork(); g.endWork(); await g.joinWifi(c); this.enterGame(); } catch (err) { this.toast(err.message); b.disabled = false; } } }));
+        } else items.push(h('p', { class: 'wnote' }, 'O Wi‑Fi direto funciona quando o jogo é aberto pelo link do artifact (com a conta conectada).'));
+        if (!STANDALONE) {
+          const host = h('input', { value: location.host, placeholder: 'ip:porta', class: 'whost', onkeydown: e => e.stopPropagation() });
+          items.push(h('p', { class: 'wsec' }, 'Servidor da LAN'), host,
+            this.wbtn({ icon: '🌐', title: 'Conectar ao servidor', onClick: async e => { const b = e.currentTarget; b.disabled = true; try { this.closeWork(); g.endWork(); await g.startOnline(host.value.trim()); this.enterGame(); } catch (err) { this.toast(err.message); b.disabled = false; } } }));
+        }
       }
-      this.workView(s, '🌐 Multijogador local', items, () => this.openWork(s));
+      if (g.workNpc === s) this.workView(s, '📶 Multijogador local', items, () => this.openWork(s));
     };
+    this._netRender = render;
     render();
   }
   closeWork(keepState) {

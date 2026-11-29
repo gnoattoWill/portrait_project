@@ -33,6 +33,10 @@ export class Net {
       };
     });
   }
-  send(m) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); }
-  close() { this.online = false; this.ws?.close(); }
+  // transporte alternativo (Wi‑Fi direto): recebe as mensagens no lugar do WebSocket
+  send(m) { if (this.transport) return this.transport.send(m); if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); }
+  close() {
+    if (this.transport) { const t = this.transport; this.transport = null; t.close(); const was = this.online; this.online = false; if (was) this.emit('disconnect', {}); return; }
+    this.online = false; this.ws?.close();
+  }
 }

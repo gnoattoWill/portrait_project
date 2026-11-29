@@ -564,3 +564,8 @@ body.working #tabbar, body.working #gesthint, body.working #invlist, body.workin
 #workpanel .wnote { margin: 0; background: rgba(250,247,240,.92); border-radius: 10px; padding: 8px 10px; font-size: 12.5px; line-height: 1.35; border: 2px solid #24323a; }
 #workpanel .whost { width: 100%; padding: 8px; border-radius: 10px; border: 2px solid #24323a; font: 700 14px inherit; }
 body:has(#cutscene) #gesthint, body:has(#cutscene) #tabbar, body:has(#cutscene) #invlist, body:has(.tutpop) #gesthint { display: none !important; }
+
+#workpanel .wcode { background: #24323a; color: #fff7e6; border-radius: 12px; padding: 8px 12px; text-align: center; }
+#workpanel .wcode small { display: block; font-size: 11px; opacity: .8; }
+#workpanel .wcode b { font: 900 34px/1.1 'Space Grotesk', ui-monospace, monospace; letter-spacing: 6px; }
+#workpanel .wcodein { text-align: center; font-size: 22px; letter-spacing: 6px; text-transform: uppercase; }

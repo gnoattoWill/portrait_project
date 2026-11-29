@@ -12,6 +12,7 @@ import { InkLayer } from './ink.js';
 import { pushDefaults } from './defaults-sync.js';
 import { Inventory, ITEMS, weaponSvg, weaponStats, armorStats, WEAPON_IDS, ARMOR_IDS, RECIPES, PART_IDS } from './items.js';
 import { sound } from './audio.js';
+import { WifiHost, WifiGuest } from './wifi.js';
 import { scheduleWorldPush, pushWorld } from './world-sync.js';
 // mundo padrão embutido no build (o save do dono, lido do banco do artifact)
 const BUILT_WORLD = globalThis.__DEFAULT_WORLD__ || null;
@@ -134,6 +135,33 @@ export class Game extends EventTarget {
     for (const p of m.players) this.addRemote(p);
     this.toast(`Conectado a ${host || location.host} (${m.players.length + 1} jogadores)`);
   }
+
+  // rede ativa: servidor da LAN, convidado do Wi‑Fi, ou anfitrião do Wi‑Fi (que continua salvando local)
+  netOn() { return this.mode === 'online' || !!this.hosting; }
+  // anfitrião: abre a sala com código; o mundo dele vale para todos
+  async hostWifi(code) {
+    const h = new WifiHost(this.net, () => this.world);
+    await h.open(code, { name: settings.playerName, look: this.effectiveLook() });
+    this.net.transport = h; this.net.online = true; this.net.id = 'host';
+    this.hosting = h;
+    this.sendState(true);
+    this.emit('players');
+    return h;
+  }
+  // convidado: entra na sala do código, recebe o mundo do anfitrião
+  async joinWifi(code) {
+    const gst = new WifiGuest(this.net);
+    const m = await gst.join(code, { name: settings.playerName, look: this.effectiveLook() });
+    this.net.transport = gst; this.net.online = true; this.net.id = m.id;
+    this.attract = null;
+    this.mode = 'online'; this.slot = null;
+    for (const r of this.remotes.values()) r.av.dispose();
+    this.remotes.clear();
+    await this.loadWorld(normalizeWorld(m.world), null);
+    for (const p of m.players) this.addRemote(p);
+    this.toast(`Conectado pelo Wi‑Fi (${m.players.length + 1} jogadores)`);
+  }
+  stopWifi() { this.hosting = null; this.net.close(); }
 
   stopOnline() {
     if (this.net.online) this.net.close();
@@ -266,7 +294,7 @@ export class Game extends EventTarget {
     const applied = [];
     for (const op of ops) if (applyOp(this.world, op)) applied.push(op);
     if (!applied.length) return false;
-    if (local && this.mode === 'online') this.net.send({ type: 'op', ops: applied });
+    if (local && this.netOn()) this.net.send({ type: 'op', ops: applied });
     this.dirty = true;
     await this.reflectOps(applied);
     return true;
@@ -376,7 +404,8 @@ export class Game extends EventTarget {
     n.on('party', m => { if (m.room === this.roomId && !this.mission && !this.cutscene && this.running) this.emit('party', m); });
     n.on('saved', () => this.emit('saved', 0));
     n.on('disconnect', () => {
-      this.toast('Desconectado do servidor. Continuando offline.');
+      if (this.hosting) { this.hosting = null; for (const r of this.remotes.values()) r.av.dispose(); this.remotes.clear(); this.emit('players'); this.toast('Sala do Wi‑Fi fechada.'); return; }
+      this.toast('Desconectado. Continuando offline.');
       for (const r of this.remotes.values()) r.av.dispose();
       this.remotes.clear();
       this.mode = 'local'; this.slot = 'lan-' + Date.now().toString(36);
@@ -396,7 +425,7 @@ export class Game extends EventTarget {
   updateRemoteVisibility() { for (const r of this.remotes.values()) r.av.setVisible(r.room === this.roomId); }
 
   sendState(force) {
-    if (this.mode !== 'online' || !this.player) return;
+    if (!this.netOn() || !this.player) return;
     const now = performance.now();
     if (!force && now - this.lastNet < 1000 / settings.netRate) return;
     this.lastNet = now;
@@ -405,7 +434,7 @@ export class Game extends EventTarget {
   }
 
   sendChat(text) {
-    if (this.mode === 'online') this.net.send({ type: 'chat', text });
+    if (this.netOn()) this.net.send({ type: 'chat', text });
     else this.emit('chat', { name: settings.playerName, text });
   }
 

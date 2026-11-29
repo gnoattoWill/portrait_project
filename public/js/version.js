@@ -1,8 +1,13 @@
 // Versão da build e histórico de mudanças (aparece em Configurações → Versão).
 // A cada build nova: aumentar VERSION e acrescentar uma entrada no topo do CHANGELOG.
-export const VERSION = '0.31';
+export const VERSION = '0.32';
 
 export const CHANGELOG = [
+  { v: '0.32', date: '2026-11-29', items: [
+    'Online local pelo Wi‑Fi, direto de celular para celular: fale com a Lia, crie uma sala e os amigos entram com o código de 4 letras.',
+    'Quem cria a sala é o anfitrião: o mundo dele vale para todos e continua salvo no aparelho dele.',
+    'Os amigos chegam de pássaro, aparecem no mapa e vão junto para as missões.',
+  ] },
   { v: '0.31', date: '2026-11-29', items: [
     'Cena do pássaro corrigida: o personagem para de andar ao escolher a missão e ao terminar, a câmera volta ao lugar e o desenho carregado fica do tamanho e na posição do personagem.',
     'Menus dos NPCs de trabalho (missões, loja, ferreiro) agora aparecem à direita, no formato dos botões, sem cobrir o NPC.',

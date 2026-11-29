@@ -120,6 +120,11 @@ A câmera é fixa. Portas só abrem tocando nelas.
 - A versão da build fica em `public/js/version.js` (`VERSION`) junto com o histórico (`CHANGELOG`), mostrado em **Configurações → Versão**, na tela inicial e no título da página.
 - A cada build nova: aumentar o número (0.30 → 0.31 → ...) e acrescentar uma entrada curta no topo do histórico.
 
+### Online local pelo Wi‑Fi
+- Fale com a **Lia** na praça → **Criar sala no Wi‑Fi** mostra um código de 4 letras; nos outros celulares, **Entrar com código**.
+- A conexão é direta entre os aparelhos (WebRTC, só rede local); o artifact (capacidade `room`) serve apenas para os aparelhos se encontrarem pelo código.
+- Os amigos precisam conseguir abrir o artifact (compartilhado com eles com permissão de Colaborador/Contributor).
+
 ## Estrutura
 
 ```
