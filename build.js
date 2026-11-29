@@ -15,7 +15,7 @@ const sharedPlugin = {
 
 const res = await build({
   entryPoints: [path.join(root, 'public/js/main.js')],
-  bundle: true, minify: true, format: 'iife', write: false, target: 'es2020',
+  bundle: true, minify: true, format: 'iife', write: false, target: ['es2017', 'chrome64', 'safari12'], // navegadores de celular mais antigos também
   plugins: [sharedPlugin], legalComments: 'none',
 });
 const js = res.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
@@ -44,12 +44,14 @@ console.log('build ' + VERSION);
 const title0 = (() => { try { return JSON.parse(fs.readFileSync(path.join(root, 'config/defaults.json'), 'utf8')).settings?.gameTitle; } catch { return null; } })() || 'Mundo Cilíndrico';
 
 const title = title0 + (VERSION ? ' ' + VERSION : '');
+// título do jogo já no HTML (aparece mesmo antes do código rodar)
+const bodyT = body.replace('<h1>Mundo <b>Cilíndrico</b></h1>', `<h1>${title0.replace(/</g, '')}</h1>`);
 const out = `<title>${title.replace(/</g, '')}</title>
 <meta name="theme-color" content="#9fd8f5">
 <style>
 ${css}
 </style>
-${body}
+${bodyT}
 <script>window.__STANDALONE__ = true;</script>
 ${gameDefaults}
 <script>
@@ -58,4 +60,7 @@ ${js}
 `;
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
 fs.writeFileSync(path.join(root, 'dist/mundo-cilindrico.html'), out);
+// versão para mandar a outro celular: documento HTML completo (abre direto no navegador)
+fs.writeFileSync(path.join(root, 'dist/mundo-cilindrico-celular.html'),
+  `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"></head><body>\n${out}\n</body></html>\n`);
 console.log('dist/mundo-cilindrico.html', (out.length / 1024).toFixed(0) + ' KB');

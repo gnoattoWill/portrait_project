@@ -1,8 +1,13 @@
 // Versão da build e histórico de mudanças (aparece em Configurações → Versão).
 // A cada build nova: aumentar VERSION e acrescentar uma entrada no topo do CHANGELOG.
-export const VERSION = '0.32';
+export const VERSION = '0.33';
 
 export const CHANGELOG = [
+  { v: '0.33', date: '2026-11-29', items: [
+    'O HTML exportado abre em mais celulares: código compatível com navegadores mais antigos e nova tentativa com gráficos mais simples.',
+    'Se o aparelho não conseguir iniciar o jogo, aparece uma mensagem explicando o motivo e como resolver, em vez de ficar travado no título.',
+    'Novo arquivo pronto para mandar a outro celular (documento HTML completo).',
+  ] },
   { v: '0.32', date: '2026-11-29', items: [
     'Online local pelo Wi‑Fi, direto de celular para celular: fale com a Lia, crie uma sala e os amigos entram com o código de 4 letras.',
     'Quem cria a sala é o anfitrião: o mundo dele vale para todos e continua salvo no aparelho dele.',

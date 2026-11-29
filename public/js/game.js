@@ -24,7 +24,9 @@ export class Game extends EventTarget {
   constructor(canvas) {
     super();
     this.canvas = canvas;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    // gráficos: tenta o normal; se o aparelho recusar, tenta de novo mais simples (sem antialias)
+    try { this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true }); }
+    catch { this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'low-power', precision: 'mediump' }); }
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 400);

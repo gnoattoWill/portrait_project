@@ -569,3 +569,8 @@ body:has(#cutscene) #gesthint, body:has(#cutscene) #tabbar, body:has(#cutscene) 
 #workpanel .wcode small { display: block; font-size: 11px; opacity: .8; }
 #workpanel .wcode b { font: 900 34px/1.1 'Space Grotesk', ui-monospace, monospace; letter-spacing: 6px; }
 #workpanel .wcodein { text-align: center; font-size: 22px; letter-spacing: 6px; text-transform: uppercase; }
+
+.booterr { display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.45; }
+.booterr b { font-size: 16px; }
+.booterr ul { margin: 0; padding-left: 18px; }
+.booterr small { color: var(--muted); word-break: break-word; }
