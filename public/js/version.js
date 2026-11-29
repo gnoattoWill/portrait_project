@@ -1,8 +1,12 @@
 // Versão da build e histórico de mudanças (aparece em Configurações → Versão).
 // A cada build nova: aumentar VERSION e acrescentar uma entrada no topo do CHANGELOG.
-export const VERSION = '0.33';
+export const VERSION = '0.34';
 
 export const CHANGELOG = [
+  { v: '0.34', date: '2026-11-29', items: [
+    'O jogo agora tem um link que abre no Safari e no Chrome (GitHub Pages): https://gnoattowill.github.io/portrait_project/',
+    'Quando o arquivo é aberto numa prévia que não roda o jogo (iPhone, WhatsApp, Drive), aparece uma explicação com o link em vez de só o título.',
+  ] },
   { v: '0.33', date: '2026-11-29', items: [
     'O HTML exportado abre em mais celulares: código compatível com navegadores mais antigos e nova tentativa com gráficos mais simples.',
     'Se o aparelho não conseguir iniciar o jogo, aparece uma mensagem explicando o motivo e como resolver, em vez de ficar travado no título.',

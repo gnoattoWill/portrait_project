@@ -45,7 +45,9 @@ const title0 = (() => { try { return JSON.parse(fs.readFileSync(path.join(root, 
 
 const title = title0 + (VERSION ? ' ' + VERSION : '');
 // título do jogo já no HTML (aparece mesmo antes do código rodar)
-const bodyT = body.replace('<h1>Mundo <b>Cilíndrico</b></h1>', `<h1>${title0.replace(/</g, '')}</h1>`);
+const sub0 = (() => { try { return JSON.parse(fs.readFileSync(path.join(root, 'config/defaults.json'), 'utf8')).settings?.gameSubtitle; } catch { return null; } })();
+const bodyT = body.replace('<h1>Mundo <b>Cilíndrico</b></h1>', `<h1>${title0.replace(/</g, '')}</h1>`)
+  .replace('<p class="sub">uma praia num mundo que se curva</p>', sub0 != null ? `<p class="sub">${String(sub0).replace(/</g, '')}</p>` : '<p class="sub">uma praia num mundo que se curva</p>');
 const out = `<title>${title.replace(/</g, '')}</title>
 <meta name="theme-color" content="#9fd8f5">
 <style>
@@ -60,6 +62,11 @@ ${js}
 `;
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
 fs.writeFileSync(path.join(root, 'dist/mundo-cilindrico.html'), out);
+// GitHub Pages (pasta docs/): mesmo documento completo, para abrir por link no Safari/Chrome
+const fullDoc = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"></head><body>\n${out}\n</body></html>\n`;
+fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
+fs.writeFileSync(path.join(root, 'docs/index.html'), fullDoc);
+fs.writeFileSync(path.join(root, 'docs/.nojekyll'), '');
 // versão para mandar a outro celular: documento HTML completo (abre direto no navegador)
 fs.writeFileSync(path.join(root, 'dist/mundo-cilindrico-celular.html'),
   `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"></head><body>\n${out}\n</body></html>\n`);
