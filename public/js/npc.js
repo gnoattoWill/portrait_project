@@ -115,7 +115,7 @@ export class NpcManager {
     const ox = s.av.x - fromX, oz = s.av.z - fromZ, d = Math.hypot(ox, oz) || 1;
     // chefes e golpes em andamento não são empurrados (armadura de ataque)
     const armored = s.def.boss || s.ai.state === 'attack' || s.ai.state === 'charge';
-    if (!s.def.dummy && s.def.speed > 0 && !armored) { const k = settings.knockback / Math.max(d, 0.3); s.kx = ox / d * k; s.kz = oz / d * k; }
+    if (!s.def.dummy && s.def.speed > 0 && !armored) { const k = (this.knock ?? settings.knockback) / Math.max(d, 0.3); s.kx = ox / d * k; s.kz = oz / d * k; }
     s.wait = 0.4;
     if (s.def.hostile && s.ai.state === 'idle') { s.ai.state = 'chase'; s.ai.t = 0; } // reage a quem bateu
     if (s.hp <= 0) this.kill(s);
@@ -130,7 +130,7 @@ export class NpcManager {
     s.loot = null;
     if (!s.def.dummy && !s.def.temp) {
       if (s.def.drop && ITEMS[s.def.drop] && Math.random() < s.def.dropChance * settings.enemyDropMul / 100) g.pickups.drop(s.def.drop, s.av.x, s.av.z, s.def.drop === 'arrow' ? 3 : 1);
-      if (Math.random() < 0.2 * settings.enemyDropMul / 100) g.pickups.drop('fruit', s.av.x, s.av.z);
+      if (Math.random() < 0.12 * settings.enemyDropMul / 100) g.pickups.drop('potion', s.av.x, s.av.z);
       // moedas: inimigos soltam em média coinDrop (chefes, o triplo)
       if (s.def.hostile && settings.coinDrop > 0) { const n = Math.round(settings.coinDrop * (s.def.boss ? 3 : 1) * (0.5 + Math.random())); if (n > 0) g.pickups.drop('coin', s.av.x, s.av.z, n); }
     }

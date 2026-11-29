@@ -58,7 +58,7 @@ export class UI {
     this.modal.addEventListener('pointerdown', e => { if (!e.target.closest('.box')) this.closeModal(); });
     this.buildCat = 'ground';
     this.invIdx = 0;
-    onSettings(() => { this.renderInv(); this.applyTitle(); this._ghKey = null; this.renderGestHint(); this.applyHud(); });
+    onSettings(() => { this.renderCoins(); this.renderInv(); this.applyTitle(); this._ghKey = null; this.renderGestHint(); this.applyHud(); });
     addEventListener('resize', () => this.applyHud());
     setTimeout(() => this.applyHud(), 0);
     this.bindHud();
@@ -941,10 +941,10 @@ export class UI {
   // ---------- moedas, loja, ferreiro, missões e arsenal ----------
   renderCoins() {
     const el = $('#coins'); if (!el || !this.game.inv) return;
-    el.textContent = '🪙 ' + this.game.inv.count('coin');
+    el.textContent = '🪙 ' + (settings.infiniteMoney ? '∞' : this.game.inv.count('coin'));
     el.classList.toggle('off', !settings.showCoins);
   }
-  coinsLine() { return h('p', { class: 'coinline' }, `Suas moedas: 🪙 ${this.game.inv.count('coin')}`); }
+  coinsLine() { return h('p', { class: 'coinline' }, `Suas moedas: 🪙 ${settings.infiniteMoney ? '∞ (teste)' : this.game.inv.count('coin')}`); }
   itemRow(id, info, btnLabel, onClick, disabled) {
     const it = ITEMS[id];
     return h('div', { class: 'shoprow' }, h('img', { src: svgToDataUrl(it.svg), alt: '' }),

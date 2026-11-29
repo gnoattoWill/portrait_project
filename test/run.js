@@ -11,20 +11,22 @@ for (const m of ['crabs', 'reef', 'cave']) assert.ok(Object.values(w.rooms).some
 // save antigo (versão 1) ganha o hub
 const old = JSON.parse(JSON.stringify(w)); old.version = 1; delete old.rooms.isl_crabs; delete old.rooms.isl_reef;
 for (const r of Object.values(old.rooms)) for (const n of Object.values(r.npcs)) { delete n.role; delete n.mission; }
-old.rooms.main.npcs.x = { id: 'x', name: 'Mau', hostile: true, x: 5, z: 5 };
+old.version = 1; old.rooms.main.npcs.x = { id: 'x', name: 'Mau', hostile: true, x: 5, z: 5 };
 const mig = normalizeWorld(old);
 assert.ok(mig.rooms.isl_crabs && mig.rooms.isl_reef && !mig.rooms.main.npcs.x, 'migração do hub');
-const obj = { id: makeId('o'), t: 'house_red', x: 23, z: 27 };
+const obj = { id: makeId('o'), t: 'house_red', x: 12, z: 26 };
 const ops = portalRoomOps(w, 'main', obj, { name: 'Teste', w: 6, h: 5 });
 for (const op of ops) assert.ok(applyOp(w, op), op.type);
 const room = ops[0].room;
 assert.equal(w.rooms.main.objects[obj.id].link.room, room.id);
 assert.ok(Object.values(w.rooms[room.id].objects).some(o => o.t === 'exitmat' && o.link.room === 'main'));
-assert.ok(!applyOp(w, { type: 'place', room: 'main', obj: { id: 'x', t: 'tree', x: 24, z: 26 } }), 'célula ocupada');
+assert.ok(!applyOp(w, { type: 'place', room: 'main', obj: { id: 'x', t: 'tree', x: 13, z: 26 } }), 'célula ocupada');
 assert.ok(applyOp(w, { type: 'roomUpdate', id: room.id, patch: { w: 12, h: 9 } }));
 assert.equal(w.rooms[room.id].ground.length, 12 * 9);
 assert.ok(applyOp(w, { type: 'roomDelete', id: room.id }));
 assert.ok(!w.rooms.main.objects[obj.id].link, 'link removido');
 const re = normalizeWorld(JSON.parse(JSON.stringify(w)));
 assert.deepEqual(Object.keys(re.rooms), Object.keys(w.rooms));
+assert.ok(w.rooms.main.w === 34 && Object.values(w.rooms.main.npcs).every(n => n.role), 'hub compacto só com NPCs novos');
+for (const r of Object.values(w.rooms)) for (const e of Object.values(r.objects)) if (e.link?.room === 'main') assert.ok(e.link.x < 34 && e.link.z < 34, 'volta para dentro do hub');
 console.log('ok: todos os testes passaram');

@@ -10,7 +10,7 @@ import { saveGame } from './storage.js';
 import { NpcManager, Pickups, Projectiles } from './npc.js';
 import { InkLayer } from './ink.js';
 import { pushDefaults } from './defaults-sync.js';
-import { Inventory, ITEMS, weaponSvg, weaponStats, armorStats } from './items.js';
+import { Inventory, ITEMS, weaponSvg, weaponStats, armorStats, WEAPON_IDS, ARMOR_IDS } from './items.js';
 import { sound } from './audio.js';
 import { scheduleWorldPush, pushWorld } from './world-sync.js';
 // mundo padrão embutido no build (o save do dono, lido do banco do artifact)
@@ -145,7 +145,7 @@ export class Game extends EventTarget {
     await this.view.setWorld(world);
     if (!this.player) this.player = new Avatar(this.scene, { name: settings.playerName, look: this.effectiveLook(), labels: this.labels });
     this.pickups.clear();
-    this.inv = new Inventory(playerState?.inv || { slots: [{ id: 'sword_shield', n: 1 }, { id: 'bow', n: 1 }, { id: 'arrow', n: 15 }, { id: 'fruit', n: 2 }, { id: 'coin', n: 20 }], weapon: 'sword_shield' });
+    this.inv = new Inventory(playerState?.inv || { slots: [{ id: 'sword_shield', n: 1 }, { id: 'potion', n: 2 }, { id: 'coin', n: 20 }], weapon: 'sword_shield' });
     // vida salva é guardada junto com o máximo da época: se o máximo mudou, mantém a proporção
     // (antes um save com vida 2 ficava 2 de 18 depois de aumentar a vida máxima)
     const ps = playerState, M = settings.playerMaxHp;
@@ -154,9 +154,13 @@ export class Game extends EventTarget {
     this.stats = playerState?.stats || {};
     // arsenal (armas guardadas na cabana): começa com as armas corpo a corpo que você já tem
     if (!Array.isArray(this.stats.arsenal)) this.stats.arsenal = [];
+    this.stats.arsenal = this.stats.arsenal.filter(id => ITEMS[id]?.wtype); // armas antigas foram removidas
     for (const s of this.inv.slots) if (ITEMS[s.id]?.kind === 'weapon' && !ITEMS[s.id].ranged && !this.stats.arsenal.includes(s.id)) this.stats.arsenal.push(s.id);
     if (!this.stats.arsenal.includes('sword_shield')) this.stats.arsenal.unshift('sword_shield'); // arma inicial sempre disponível
     this.stats.missions ||= {};
+    this.grantTestItems();
+    if (!this.inv.weapon || !ITEMS[this.inv.weapon]) { if (!this.inv.count('sword_shield')) this.inv.add('sword_shield', 1); this.inv.weapon = 'sword_shield'; }
+    this.sortInv();
     this.player.setProfile(settings.playerName, this.effectiveLook());
     this.updateWeapon();
     this.stamina = settings.staminaMax;
@@ -228,6 +232,7 @@ export class Game extends EventTarget {
     if (k === 'showGrid') this.view.setGrid(this.build.active && settings.showGrid);
     if (k.startsWith?.('joystick') || k === '*') this.input.layoutJoystick();
     if ((k === 'playerName' || k === '*') && this.player) this.setLook(this.look);
+    if (k === 'testAllItems' || k === '*') this.grantTestItems();
     if (k === 'camZoom' || k === '*') this.zoom = clamp(+settings.camZoom || 1, settings.zoomMin / 100, settings.zoomMax / 100);
     if ((k === 'playerMaxHp' || k === '*') && this.hp != null) {
       const old = this._hpMax || settings.playerMaxHp;
@@ -565,8 +570,18 @@ export class Game extends EventTarget {
     let fx = this.player.x, fz = this.player.z, offset = settings.camOffset;
     const lt = this.lockTarget();
     if (this.talk) { fx = (fx + this.talk.npc.av.x) / 2; fz = (fz + this.talk.npc.av.z) / 2; offset = 0.2; }
-    else if (lt) { fx += (lt.av.x - fx) * 0.35; fz += (lt.av.z - fz) * 0.35; } // enquadra jogador e alvo
-    const zt = this.talk ? settings.talkZoom / 100 : lt ? 1.12 : 1;
+    else if (lt) { const k = settings.lockFrame / 100; fx += (lt.av.x - fx) * k; fz += (lt.av.z - fz) * k; } // enquadra jogador e alvo
+    // mira travada: se o jogador ou o alvo chegam perto da borda, a câmera se afasta;
+    // quando eles se aproximam de novo, volta ao zoom normal
+    if (lt && settings.lockAutoZoom) {
+      const W = innerWidth, H = innerHeight, mx = W * settings.lockEdge / 100, mt = H * (settings.lockEdge / 100 + 0.08), mb = H * settings.lockEdge / 100;
+      const out = q => !q.ok || q.x < mx || q.x > W - mx || q.y < mt || q.y > H - mb;
+      const calm = q => q.ok && q.x > mx * 2 && q.x < W - mx * 2 && q.y > mt + mx && q.y < H - mb * 2;
+      const a = this.screenOf(this.player.x, 0.7, this.player.z), b = this.screenOf(lt.av.x, lt.av.h * 0.5, lt.av.z);
+      if (out(a) || out(b)) this.lockZoom = Math.min(settings.lockZoomMax / 100, (this.lockZoom || 1) + dt * 1.6);
+      else if (calm(a) && calm(b)) this.lockZoom = Math.max(1, (this.lockZoom || 1) - dt * 0.8);
+    } else this.lockZoom = 1;
+    const zt = this.talk ? settings.talkZoom / 100 : lt ? (this.lockZoom || 1) : 1;
     this.talkZoomCur += (zt - this.talkZoomCur) * (1 - Math.exp(-5 * dt));
     this.camTarget.x += (fx - this.camTarget.x) * sm;
     this.camTarget.z += (fz - this.camTarget.z) * sm;
@@ -858,9 +873,9 @@ export class Game extends EventTarget {
       if (Math.random() < ch) this.pickups.drop(item, o.x + 0.5, o.z + 1.1); else this.toast(msg);
     };
     switch (o.t) {
-      case 'fruittree': return give('fruit', 0.8, 'Nenhum coco caiu.');
-      case 'tree': return give('wood', 0.25, 'O coqueiro balançou.');
-      case 'rock': return give('shell', 0.3, 'Só areia embaixo da pedra.');
+      case 'fruittree': return give('coin', 0.5, 'Nenhum coco caiu.');
+      case 'tree': return give('coin', 0.2, 'O coqueiro balançou.');
+      case 'rock': return give('coin', 0.3, 'Só areia embaixo da pedra.');
       case 'bush': return this.toast('Só folhas.');
       case 'sign': sound.play('sign'); return this.emit('sign', o);
       case 'weaponrack': sound.play('equip'); return this.emit('arsenal');
@@ -1062,6 +1077,19 @@ export class Game extends EventTarget {
   }
 
   // ---------------- arsenal, loja, ferreiro e missões ----------------
+  // teste: começa com todas as armas no arsenal, as armaduras e poções
+  grantTestItems() {
+    if (!settings.testAllItems || !this.inv) return;
+    for (const id of WEAPON_IDS) if (!this.stats.arsenal.includes(id)) this.stats.arsenal.push(id);
+    for (const id of ARMOR_IDS) if (!this.inv.count(id)) this.inv.add(id, 1);
+    if (this.inv.count('potion') < 10) this.inv.add('potion', 10 - this.inv.count('potion'));
+    this.sortInv(); this.emit('inventory');
+  }
+  // ordem do inventário: arma, poções, armaduras, moedas
+  sortInv() {
+    const rank = id => ({ weapon: 0, food: 1, armor: 2, hat: 3, money: 9 }[ITEMS[id]?.kind] ?? 5);
+    this.inv.slots.sort((a, b) => rank(a.id) - rank(b.id));
+  }
   addToArsenal(id) {
     if (!this.stats.arsenal.includes(id)) this.stats.arsenal.push(id);
     this.dirty = true;
@@ -1070,11 +1098,12 @@ export class Game extends EventTarget {
   equipFromArsenal(id) {
     if (!this.stats.arsenal.includes(id)) return;
     for (const s of [...this.inv.slots]) if (ITEMS[s.id]?.kind === 'weapon' && !ITEMS[s.id].ranged) this.inv.remove(s.id, s.n);
-    this.inv.add(id, 1); this.inv.weapon = id;
+    this.inv.add(id, 1); this.inv.weapon = id; this.sortInv();
     sound.play('equip'); this.toast(`Agora você usa: ${ITEMS[id].name}`);
     this.dirty = true; this.updateWeapon(); this.emit('inventory');
   }
   pay(n) {
+    if (settings.infiniteMoney) { this.emit('inventory'); return true; } // teste: dinheiro infinito
     if (this.inv.count('coin') < n) { this.toast('Moedas insuficientes.'); sound.play('block'); return false; }
     if (n > 0) this.inv.remove('coin', n);
     this.dirty = true; this.emit('inventory'); return true;
@@ -1147,7 +1176,7 @@ export class Game extends EventTarget {
   // arco: gasta uma flecha, a chance de acerto é decidida no impacto
   shootArrow(rot, w) {
     const p = this.player;
-    if (!settings.infiniteArrows && !this.inv.remove('arrow', 1)) { this.toast('Sem flechas.'); this.atkCd = 0.4; return; }
+    if (!this.inv.remove('arrow', 1)) { this.toast('Sem flechas.'); this.atkCd = 0.4; return; }
     p.attack(rot, 0.01);
     const chance = this.hitChance();
     this.stamina = Math.max(0, this.stamina - settings.staminaCost * 0.6);
@@ -1175,7 +1204,8 @@ export class Game extends EventTarget {
   hitChance() {
     const weapon = this.inv.weapon ? ITEMS[this.inv.weapon] : null;
     const st = Math.max(0, this.stamina) / settings.staminaMax;
-    return clamp(settings.baseHit / 100 * (0.3 + 0.7 * st) + (weapon?.acc || 0), 0.05, 0.98);
+    const ws = weapon ? weaponStats(this.inv.weapon) : null;
+    return clamp(settings.baseHit / 100 * (0.3 + 0.7 * st) + (weapon?.acc || 0) + (ws ? ws.hit / 100 : 0), 0.05, 0.98);
   }
 
   attack(dirRot) {
@@ -1201,8 +1231,9 @@ export class Game extends EventTarget {
     sound.play(style === 'punch' ? 'punch' : 'swing');
     if (style === 'spin' || style === 'slam') this.atkCd = (ws ? ws.cooldown : settings.attackCooldown) * 1.6;
     // avanço curto na direção do golpe
-    this.ctrl.vx += Math.sin(rot) * settings.lunge;
-    this.ctrl.vz += Math.cos(rot) * settings.lunge;
+    const lunge = ws ? ws.lunge : settings.lunge;
+    this.ctrl.vx += Math.sin(rot) * lunge;
+    this.ctrl.vz += Math.cos(rot) * lunge;
     const chance = this.hitChance();
     this.stamina = Math.max(0, this.stamina - (ws ? ws.stamina : settings.staminaCost));
     this.staminaWait = settings.staminaDelay;
@@ -1210,7 +1241,9 @@ export class Game extends EventTarget {
     const weapon = this.inv.weapon ? ITEMS[this.inv.weapon] : null;
     const dmg = ws ? ws.damage : settings.attackDamage + (weapon?.damage || 0);
     const bonus = style === 'spin' || style === 'slam' ? 1 : 0; // finalizador do combo bate mais forte
+    this.npcs.knock = ws ? ws.knock : null; // empurrão do tipo de arma
     const hits = dmg > 0 ? this.npcs.hit(p.x, p.z, rot, range, arc / 2, dmg + bonus, chance) : 0;
+    this.npcs.knock = null;
     if (!hits) this.hitObjects(rot);
   }
 
@@ -1222,7 +1255,7 @@ export class Game extends EventTarget {
     if (!o) return;
     this.view.shake(id);
     if ((this.objHitCd.get(id) || 0) > now) return;
-    const table = { fruittree: [['fruit', 0.5], ['wood', 0.15]], tree: [['wood', 0.25]], rock: [['shell', 0.15]] }[o.t];
+    const table = { fruittree: [['coin', 0.35]], tree: [['coin', 0.15]], rock: [['coin', 0.2]] }[o.t];
     if (!table) return;
     this.objHitCd.set(id, now + 2500);
     for (const [item, ch] of table) if (Math.random() < ch) { this.pickups.drop(item, o.x + 0.5, o.z + 1.1); break; }

@@ -5,7 +5,7 @@
 
 import { DEFAULT_TILESET, TILESET_VERSION, RETIRED_IDS, GROUND_REMAP, tilesetMap } from './tileset.js';
 
-export const WORLD_VERSION = 2;
+export const WORLD_VERSION = 3;
 
 export function makeId(prefix = '') {
   // crypto.randomUUID não existe em contextos http (LAN), então usamos Math.random
@@ -365,6 +365,7 @@ export function normalizeWorld(w) {
   }
   delete out.rooms.testroom; // sala de testes removida
   if ((w.version || 1) < 2) ensureHub(out); // saves antigos ganham o hub e as ilhas de missão
+  if ((w.version || 1) < 3) compactHub(out); // hub menor, só com os NPCs novos
   out.rooms.main.outdoor = true;
   out.rooms.main.wall = null;
   return out;
@@ -437,6 +438,65 @@ export function ensureHub(world) {
   }
   // chefe da caverna vira missão
   for (const r of Object.values(world.rooms)) for (const n of Object.values(r.npcs)) if (n.name === 'Polvo Gigante' && n.boss && !n.mission) n.mission = 'cave';
+}
+
+// hub compacto: ilha menor com praça, só vendedora, ferreiro e capitã;
+// as portas (cabana, quiosque, caverna...) são recolocadas em volta da praça
+export function compactHub(world, W = 34, H = 34) {
+  const old = world.rooms.main;
+  if (!old) return;
+  const ts = tilesetMap(world.tileset);
+  const main = createRoom({ id: 'main', name: old.name || 'Praia', w: W, h: H, floor: 'sand', outdoor: true });
+  const set = (x, z, t) => { if (x >= 0 && z >= 0 && x < W && z < H) main.ground[z * W + x] = t; };
+  for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
+    const d = Math.min(x, z, W - 1 - x, H - 1 - z) + Math.sin(x * 0.4 + z * 0.2) * 1;
+    set(x, z, d < 2.5 ? 'deepwater' : d < 4 ? 'water' : d < 8 ? 'sand' : 'grass');
+  }
+  for (let z = 16; z <= 23; z++) for (let x = 10; x <= 23; x++) set(x, z, 'path'); // praça
+  for (let z = 24; z < H - 2; z++) { set(16, z, 'path'); set(17, z, 'path'); }  // deque
+  const fits = o => canPlace(main, o, ts) && !(o.x >= 9 && o.x <= 24 && o.z >= 15 && o.z <= 24);
+  const near = (t, x0, z0, extra = {}) => {
+    for (let r = 0; r < 8; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+      const o = { id: extra.id || makeId('o'), t, x: x0 + dx, z: z0 + dz, ...extra };
+      if (ts.has(t) && fits(o)) { main.objects[o.id] = o; return o; }
+    }
+    return null;
+  };
+  // portas que levam a outros cômodos
+  const slots = [[8, 9], [18, 9], [25, 12], [5, 16], [26, 18], [12, 6], [22, 5]];
+  let si = 0;
+  for (const o of Object.values(old.objects)) {
+    if (!o.link || !ts.has(o.t)) continue;
+    const [sx, sz] = slots[si++ % slots.length];
+    const n = near(o.t, sx, sz, { id: o.id, link: o.link, flip: o.flip });
+    if (!n) continue;
+    const back = world.rooms[o.link.room];
+    const p = portalPoint(n, ts.get(n.t));
+    if (back) for (const e of Object.values(back.objects)) if (e.link?.room === 'main') e.link = { room: 'main', x: p.x, z: p.z + 0.9 };
+  }
+  // cômodos que voltavam para um lugar da ilha antiga sem porta: chegam na praça
+  for (const r of Object.values(world.rooms)) for (const e of Object.values(r.objects))
+    if (e.link?.room === 'main' && !Object.values(main.objects).some(o => o.link?.room === r.id)) e.link = { room: 'main', x: 16.5, z: 21.5 };
+  // placa com mensagem (a primeira) fica na praça
+  const sign = Object.values(old.objects).find(o => o.t === 'sign');
+  if (sign) { const o = { id: sign.id, t: 'sign', x: 14, z: 23, label: sign.label }; if (canPlace(main, o, ts)) main.objects[o.id] = o; }
+  // NPCs: só os do hub
+  const role = r => Object.values(old.npcs).find(n => n.role === r);
+  const keep = (r, x, z) => { const n = role(r); if (n) main.npcs[n.id] = { ...n, x, z, behavior: 'idle' }; };
+  keep('vendor', 11.5, 19.5); keep('smith', 22.5, 19.5); keep('quest', 16.5, 25.5);
+  const put = (t, x, z) => { const o = { id: makeId('o'), t, x, z }; if (ts.has(t) && canPlace(main, o, ts)) main.objects[o.id] = o; };
+  put('stall', 10, 16); put('anvil', 22, 17); put('lamp', 10, 23); put('lamp', 23, 23);
+  // coqueiros na areia
+  const rnd = mulberry32(99);
+  for (let i = 0; i < 70; i++) {
+    const x = 3 + Math.floor(rnd() * (W - 6)), z = 3 + Math.floor(rnd() * (H - 6)), g = main.ground[z * W + x];
+    if (g !== 'sand' && g !== 'grass') continue;
+    const o = { id: makeId('o'), t: rnd() < 0.7 ? 'tree' : 'bush', x, z };
+    if (fits(o) && !(x >= 14 && x <= 19 && z >= 22)) main.objects[o.id] = o;
+  }
+  main.spawn = { x: 16.5, z: 21.5 };
+  world.rooms.main = main;
 }
 
 // sala onde a missão começa (ilha ou entrada da caverna)
@@ -541,6 +601,7 @@ export function createDefaultWorld(seed = 1234, W = 56, H = 56) {
   foe({ name: 'Ouriço', sprite: 'urchin', x: 20.5, z: 46.5, behavior: 'idle', radius: 0, speed: 0, ai: 'ranged', hp: 2, damage: 1, aggro: 6, projSpeed: 5, fireRate: 2.6, drop: 'shell', dropChance: 0.5, respawn: 30 });
   foe({ name: 'Gaivota', sprite: 'bat', x: 12.5, z: 8.5, radius: 5, speed: 2.4, ai: 'melee', hp: 2, damage: 1, windup: 0.3, drop: 'shell', dropChance: 0.5, respawn: 30 });
   ensureHub(world);
+  compactHub(world);
   const shopRoom = Object.values(world.rooms).find(r => r.name === 'Quiosque');
   if (shopRoom) npc(shopRoom, { name: 'Dona Rosa', x: 5.5, z: 2.5, behavior: 'idle', look: { skin: '#e0b48e', hair: 'tied', hairColor: '#8a8a88', shirt: 'tee', shirtColor: '#f2ede2', pantsColor: '#3f8fa0', hat: 'straw' },
     dialog: ['Bem-vinda ao quiosque.', 'Água de coco geladinha... quando o gerador funcionar.', 'Volte mais tarde.'] });
