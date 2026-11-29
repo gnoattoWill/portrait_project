@@ -375,10 +375,18 @@ export function normalizeWorld(w) {
 // ---------- Hub e missões ----------
 // Missões: ir a outra ilha (ou à caverna) e derrotar o chefe. Repetíveis.
 export const MISSIONS = [
-  { id: 'crabs', name: 'Ilha dos Caranguejos', desc: 'Caranguejos e siris dominaram a ilha. Derrote o Caranguejo-rei.', room: 'isl_crabs', reward: 30 },
-  { id: 'reef', name: 'Recife dos Polvos', desc: 'Polvos, ouriços e gaivotas protegem o recife. Derrote o Polvo Ancião.', room: 'isl_reef', reward: 45 },
-  { id: 'herbs', type: 'gather', item: 'herb', name: 'Bosque das Ervas', desc: 'Colete ervas medicinais no bosque. A Marta faz poções com elas.', room: 'isl_herbs', reward: 20 },
-  { id: 'cave', name: 'Caverna do Polvo Gigante', desc: 'Desça até o fundo da caverna e derrote o Polvo Gigante.', room: 'cave', reward: 70 },
+  { id: 'crabs', folder: 'easy', name: 'Ilha dos Caranguejos', desc: 'Caranguejos e siris dominaram a ilha. Derrote o Caranguejo-rei.', room: 'isl_crabs', reward: 30 },
+  { id: 'reef', folder: 'medium', name: 'Recife dos Polvos', desc: 'Polvos, ouriços e gaivotas protegem o recife. Derrote o Polvo Ancião.', room: 'isl_reef', reward: 45 },
+  { id: 'herbs', folder: 'supply', type: 'gather', item: 'herb', name: 'Bosque das Ervas', desc: 'Colete ervas medicinais no bosque. A Marta faz poções com elas.', room: 'isl_herbs', reward: 20 },
+  { id: 'cave', folder: 'hard', name: 'Caverna do Polvo Gigante', desc: 'Desça até o fundo da caverna e derrote o Polvo Gigante.', room: 'cave', reward: 70 },
+];
+
+// pastas de missões (por dificuldade + suprimentos)
+export const MISSION_FOLDERS = [
+  { id: 'easy', name: 'Missões fáceis', icon: '🟢' },
+  { id: 'medium', name: 'Missões médias', icon: '🟡' },
+  { id: 'hard', name: 'Missões difíceis', icon: '🔴' },
+  { id: 'supply', name: 'Missões de suprimentos', icon: '🌿' },
 ];
 
 // ilha simples: mar em volta, areia, um pouco de grama e coqueiros

@@ -474,3 +474,10 @@ body.building #tabbar, body.talking #tabbar { display: none; }
 #workpanel button span { font-size: 20px; }
 @keyframes workin { from { opacity: 0; transform: translate(20px, -50%); } }
 body.working #tabbar, body.working #gesthint, body.working #invlist, body.working #hint { display: none !important; }
+
+/* pastas e checklist de missões */
+.shoprow.folder { width: 100%; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+.shoprow .ficon { font-size: 26px; flex: none; }
+.shoprow .check { flex: none; width: 28px; height: 28px; border-radius: 8px; border: 2.5px solid #24323a; display: grid; place-items: center; font-weight: 900; font-size: 18px; color: #fff; background: var(--panel); }
+.shoprow .check.on { background: #3f9a4a; border-color: #2a6a32; }
+.shoprow.done { border-color: #3f9a4a; }

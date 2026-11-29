@@ -8,7 +8,7 @@ import { DEFAULT_TILESET } from '/shared/tileset.js';
 import { makeId, clone, normalizeWorld, sanitizeEntry, NPC_BEHAVIORS, ROOM_KINDS, NPC_AI } from '/shared/world.js';
 import { LOOK_OPTIONS, DEFAULT_LOOK, lookSvg, normalizeLook, randomLook } from './character.js';
 import { ITEMS, WEAPON_IDS, ARMOR_IDS, weaponStats, armorStats } from './items.js';
-import { MISSIONS } from '/shared/world.js';
+import { MISSIONS, MISSION_FOLDERS } from '/shared/world.js';
 import { sound } from './audio.js';
 
 const STANDALONE = !!window.__STANDALONE__;
@@ -981,15 +981,30 @@ export class UI {
     };
     render();
   }
-  openMissions(npc) {
-    const g = this.game;
-    const rows = MISSIONS.map(m => h('div', { class: 'shoprow mission' },
-      h('div', { class: 'si' }, h('b', {}, (m.type === 'gather' ? '🌿 ' : '🏝️ ') + m.name), h('small', {}, m.type === 'gather' ? `${m.desc} Objetivo: ${settings.herbMissionCount} ervas.` : m.desc),
-        h('small', {}, `Recompensa: 🪙 ${Math.round(m.reward * settings.missionRewardMul / 100)} · concluída ${g.stats.missions?.[m.id] || 0}×`)),
-      h('button', { class: 'btn primary', onclick: () => { this.closeModal(); g.startMission(m.id); } }, '⛵ Ir')));
-    this.openModal(`🗺️ Missões — ${npc?.def.name || ''}`, h('div', {},
-      h('p', { class: 'muted' }, 'Vá até a ilha e derrote o chefe. Dá para repetir quantas vezes quiser.'), rows),
-      [['Fechar', () => this.closeModal(), 'primary']]);
+  // missões: primeiro a pasta (dificuldade / suprimentos), depois a missão; checklist de concluídas
+  openMissions(npc, folder = null) {
+    const g = this.game, done = id => (g.stats.missions?.[id] || 0) > 0;
+    const title = `🗺️ Missões${npc?.def ? ' — ' + npc.def.name : ''}`;
+    if (!folder) {
+      const rows = MISSION_FOLDERS.map(f => {
+        const ms = MISSIONS.filter(m => m.folder === f.id), n = ms.filter(m => done(m.id)).length, all = ms.length > 0 && n === ms.length;
+        return h('button', { class: 'shoprow folder' + (all ? ' done' : ''), onclick: () => this.openMissions(npc, f.id) },
+          h('span', { class: 'ficon' }, f.icon),
+          h('div', { class: 'si' }, h('b', {}, f.name), h('small', {}, ms.length ? `${n} de ${ms.length} concluídas` : 'Em breve')),
+          h('span', { class: 'check' + (all ? ' on' : '') }, all ? '✓' : ''));
+      });
+      return this.openModal(title, h('div', {}, h('p', { class: 'muted' }, 'Escolha uma pasta de missões.'), rows),
+        [['Fechar', () => this.closeModal(), 'primary']]);
+    }
+    const f = MISSION_FOLDERS.find(x => x.id === folder);
+    const ms = MISSIONS.filter(m => m.folder === folder);
+    const rows = ms.map(m => h('div', { class: 'shoprow mission' + (done(m.id) ? ' done' : '') },
+      h('span', { class: 'check' + (done(m.id) ? ' on' : '') }, done(m.id) ? '✓' : ''),
+      h('div', { class: 'si' }, h('b', {}, m.name), h('small', {}, m.type === 'gather' ? `${m.desc} Objetivo: ${settings.herbMissionCount} ervas.` : m.desc),
+        h('small', {}, `Recompensa: 🪙 ${Math.round(m.reward * settings.missionRewardMul / 100)}${done(m.id) ? ' · ✅ Concluída' : ''}`)),
+      h('button', { class: 'btn primary', onclick: () => { this.closeModal(); g.startMission(m.id); } }, done(m.id) ? '⛵ Repetir' : '⛵ Ir')));
+    this.openModal(`${f.icon} ${f.name}`, h('div', {}, rows.length ? rows : h('p', { class: 'muted' }, 'Nenhuma missão nesta pasta ainda.')),
+      [['← Pastas', () => this.openMissions(npc)], ['Fechar', () => this.closeModal(), 'primary']]);
   }
   openArsenal() {
     const g = this.game;
@@ -1003,7 +1018,8 @@ export class UI {
       [['Fechar', () => this.closeModal(), 'primary']]);
   }
   async missionDone({ m, reward, times }) {
-    const msg = `🏆 Missão concluída: ${m.name}!\n+${reward} moedas · concluída ${times}×`;
+    const first = times === 1;
+    const msg = `✅ Missão concluída: ${m.name}!\n+${reward} moedas${first ? '' : ' (repetição)'}`;
     if (settings.missionBack === 'auto') { this.toast(msg.replace('\n', ' — ')); setTimeout(() => this.game.returnHub(), 1500); return; }
     if (settings.missionBack === 'stay') return this.toast(msg.replace('\n', ' — '));
     if (await this.dialog(msg, { ok: '⛵ Voltar ao hub', cancel: 'Ficar na ilha' })) this.game.returnHub();
