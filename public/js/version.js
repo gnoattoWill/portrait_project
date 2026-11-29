@@ -1,8 +1,13 @@
 // Versão da build e histórico de mudanças (aparece em Configurações → Versão).
 // A cada build nova: aumentar VERSION e acrescentar uma entrada no topo do CHANGELOG.
-export const VERSION = '0.34';
+export const VERSION = '0.35';
 
 export const CHANGELOG = [
+  { v: '0.35', date: '2026-11-29', items: [
+    'Multijogador local pelo Wi‑Fi funcionando também no arquivo HTML e no link do GitHub, sem precisar do artifact.',
+    'Conexão por convite: o anfitrião manda um código por mensagem, o amigo cola e devolve uma resposta, e os celulares se conectam direto pelo Wi‑Fi.',
+    'Correção: campos de texto preenchidos (como a mensagem da placa) agora aparecem com o texto certo.',
+  ] },
   { v: '0.34', date: '2026-11-29', items: [
     'O jogo agora tem um link que abre no Safari e no Chrome (GitHub Pages): https://gnoattowill.github.io/portrait_project/',
     'Quando o arquivo é aberto numa prévia que não roda o jogo (iPhone, WhatsApp, Drive), aparece uma explicação com o link em vez de só o título.',

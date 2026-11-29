@@ -24,6 +24,7 @@ export function h(tag, attrs = {}, ...kids) {
     if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else if (k === 'class') el.className = v;
     else if (k === 'style') el.style.cssText = v;
+    else if (k === 'value') el.value = v; // textarea/input: a propriedade, não o atributo
     else if (k in el && typeof v !== 'string') el[k] = v;
     else el.setAttribute(k, v === true ? '' : v);
   }
@@ -1182,29 +1183,73 @@ export class UI {
       check != null ? h('i', { class: 'check' + (check ? ' on' : '') }, check ? '✓' : '') : null);
   }
   // NPC da rede: conectar ao servidor da LAN, ver quem está jogando, desconectar
-  // NPC da rede: Wi‑Fi direto entre aparelhos (código de sala) e, pelo servidor, a LAN tradicional
-  openNet(s) {
+  // caixinha com um código (copiar / compartilhar por mensagem)
+  codeBox(code, label) {
+    const ta = h('textarea', { class: 'wcodebox', readOnly: true, rows: 3, value: code, onclick: e => e.target.select() });
+    const copy = async () => { try { await navigator.clipboard.writeText(code); this.toast('Código copiado.'); } catch { ta.select(); document.execCommand?.('copy'); this.toast('Código copiado.'); } };
+    const share = async () => { try { await navigator.share({ text: `${label}: ${code}` }); } catch { copy(); } };
+    return [h('p', { class: 'wsec' }, label), ta, h('div', { class: 'wrow2' },
+      h('button', { class: 'wb', onclick: copy }, h('span', {}, '📋'), h('div', { class: 'wt' }, h('b', {}, 'Copiar'))),
+      navigator.share ? h('button', { class: 'wb', onclick: share }, h('span', {}, '📤'), h('div', { class: 'wt' }, h('b', {}, 'Enviar'))) : null)];
+  }
+  pasteBox(ph) { return h('textarea', { class: 'wcodebox', rows: 3, placeholder: ph, onkeydown: e => e.stopPropagation() }); }
+
+  // NPC da rede: Wi‑Fi direto entre aparelhos. Com o artifact: código de sala; sem ele: convite por mensagem.
+  openNet(s, view = null) {
     const g = this.game;
+    const back = () => this.openNet(s);
+    const list = () => [settings.playerName + ' (você)', ...[...g.remotes.values()].map(r => r.av.name + (r.room === g.roomId ? '' : ' · em outro lugar'))].map(n => this.wbtn({ icon: '🧑', title: n, disabled: true }));
     const render = async () => {
+      if (g.workNpc !== s) return;
       const items = [];
-      const list = () => [settings.playerName + ' (você)', ...[...g.remotes.values()].map(r => r.av.name + (r.room === g.roomId ? '' : ' · em outro lugar'))].map(n => this.wbtn({ icon: '🧑', title: n, disabled: true }));
+      // ---- anfitrião por convite: gerar convite para mais um jogador ----
+      if (view === 'invite') {
+        const inv = await g.hosting.invite();
+        const ans = this.pasteBox('Cole aqui a resposta do amigo (começa com CW)');
+        items.push(h('p', { class: 'wnote' }, '1) Mande este convite para o amigo (WhatsApp, por exemplo). 2) Ele cola o convite no jogo dele e te devolve uma resposta. 3) Cole a resposta abaixo.'),
+          ...this.codeBox(inv.code, 'Convite do jogo'), h('p', { class: 'wsec' }, 'Resposta do amigo'), ans,
+          this.wbtn({ icon: '✅', title: 'Conectar', onClick: async e => { const b = e.currentTarget; b.disabled = true; try { await inv.accept(ans.value); this.toast('Conectando...'); await inv.connected(); this.toast('Amigo conectado!'); back(); } catch (err) { this.toast(err.message); b.disabled = false; } } }));
+        return this.workView(s, '➕ Convidar jogador', items, back);
+      }
+      // ---- convidado por convite ----
+      if (view === 'join') {
+        const inv = this.pasteBox('Cole aqui o convite do anfitrião (começa com CW)');
+        const fromLink = (location.hash.match(/CW[01][A-Za-z0-9_-]+/) || [])[0];
+        if (fromLink) inv.value = fromLink;
+        items.push(h('p', { class: 'wnote' }, 'Cole o convite que o anfitrião mandou. O jogo vai gerar uma resposta para você mandar de volta.'), inv,
+          this.wbtn({ icon: '➡️', title: 'Gerar resposta', onClick: async e => { const b = e.currentTarget; b.disabled = true; try {
+            const j = await g.joinWifiInvite(inv.value);
+            const box = h('div', { class: 'wlist' }, h('p', { class: 'wnote' }, 'Mande esta resposta para o anfitrião e espere ele colar. O jogo entra sozinho quando conectar.'), ...this.codeBox(j.answer, 'Resposta para o anfitrião'), h('p', { class: 'wnote' }, '⏳ Esperando o anfitrião...'));
+            this.workView(s, '🔗 Entrar com convite', [box], () => { j.cancel(); back(); });
+            await j.done; this.closeWork(); g.endWork(); this.enterGame();
+          } catch (err) { this.toast(err.message); b.disabled = false; } } }));
+        return this.workView(s, '🔗 Entrar com convite', items, back);
+      }
       if (g.hosting) {
-        items.push(h('div', { class: 'wcode' }, h('small', {}, 'Código da sala'), h('b', {}, g.hosting.code)),
-          h('p', { class: 'wnote' }, 'Nos outros celulares (na mesma rede Wi‑Fi), abra este jogo, fale com a Lia e toque em "Entrar com código". Quem estiver nesta sala vai junto de pássaro para as missões.'),
-          ...list(),
-          this.wbtn({ icon: '✖️', title: 'Fechar a sala', onClick: () => { g.stopWifi(); render(); } }));
+        if (g.hosting.local) items.push(h('p', { class: 'wnote' }, 'Você é o anfitrião. Para cada amigo, toque em "Convidar jogador" e troque os códigos por mensagem. Todos precisam estar no mesmo Wi‑Fi.'),
+          ...list(), this.wbtn({ icon: '➕', title: 'Convidar jogador', onClick: () => this.openNet(s, 'invite') }));
+        else items.push(h('div', { class: 'wcode' }, h('small', {}, 'Código da sala'), h('b', {}, g.hosting.code)),
+          h('p', { class: 'wnote' }, 'Nos outros celulares (na mesma rede Wi‑Fi), abra o jogo pelo link do artifact, fale com a Lia e toque em "Entrar com código".'), ...list());
+        items.push(this.wbtn({ icon: '✖️', title: 'Fechar a sala', onClick: () => { g.stopWifi(); render(); } }));
       } else if (g.mode === 'online') {
         items.push(h('p', { class: 'wnote' }, g.net.transport ? 'Conectado pelo Wi‑Fi. Quem estiver nesta sala vai junto de pássaro quando alguém sair para uma missão.' : `Conectado a ${location.host}.`), ...list(),
           this.wbtn({ icon: '🔌', title: 'Desconectar', lines: ['Continua jogando sozinho'], onClick: () => { g.net.close(); setTimeout(render, 300); } }));
       } else {
-        const room = await (await import('./wifi.js')).wifiRoom();
-        if (room) {
-          const code = h('input', { placeholder: 'CÓDIGO', maxlength: 4, class: 'whost wcodein', onkeydown: e => e.stopPropagation(), oninput: e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); } });
-          items.push(h('p', { class: 'wnote' }, 'Jogue com amigos na mesma rede Wi‑Fi, direto de celular para celular. Um cria a sala e os outros entram com o código.'),
-            this.wbtn({ icon: '📶', title: 'Criar sala no Wi‑Fi', lines: ['Você é o anfitrião: seu mundo vale para todos'], onClick: async e => { e.currentTarget.disabled = true; try { await g.hostWifi((await import('./wifi.js')).newCode()); render(); } catch (err) { this.toast(err.message); render(); } } }),
-            code,
-            this.wbtn({ icon: '🔗', title: 'Entrar com código', lines: ['Fica com o mundo do anfitrião'], onClick: async e => { const c = code.value.trim(); if (c.length !== 4) return this.toast('Digite o código de 4 letras.'); const b = e.currentTarget; b.disabled = true; this.toast('Conectando pelo Wi‑Fi...'); try { this.closeWork(); g.endWork(); await g.joinWifi(c); this.enterGame(); } catch (err) { this.toast(err.message); b.disabled = false; } } }));
-        } else items.push(h('p', { class: 'wnote' }, 'O Wi‑Fi direto funciona quando o jogo é aberto pelo link do artifact (com a conta conectada).'));
+        if (typeof RTCPeerConnection === 'undefined') items.push(h('p', { class: 'wnote' }, 'Este navegador não tem suporte para jogar pelo Wi‑Fi.'));
+        else {
+          items.push(h('p', { class: 'wnote' }, 'Jogue com amigos no mesmo Wi‑Fi, direto de celular para celular, sem internet de servidor. Funciona no HTML e no link.'),
+            h('p', { class: 'wsec' }, 'Por convite (código por mensagem)'),
+            this.wbtn({ icon: '📶', title: 'Criar sala', lines: ['Você é o anfitrião: seu mundo vale para todos'], onClick: () => { g.hostWifiLocal(); this.openNet(s, 'invite'); } }),
+            this.wbtn({ icon: '🔗', title: 'Entrar com convite', lines: ['Cole o código que o anfitrião mandou'], onClick: () => this.openNet(s, 'join') }));
+          const room = await (await import('./wifi.js')).wifiRoom();
+          if (room) {
+            const code = h('input', { placeholder: 'CÓDIGO', maxlength: 4, class: 'whost wcodein', onkeydown: e => e.stopPropagation(), oninput: e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); } });
+            items.push(h('p', { class: 'wsec' }, 'Pelo link do artifact (código de 4 letras)'),
+              this.wbtn({ icon: '🏠', title: 'Criar sala com código', onClick: async e => { e.currentTarget.disabled = true; try { await g.hostWifi((await import('./wifi.js')).newCode()); render(); } catch (err) { this.toast(err.message); render(); } } }),
+              code,
+              this.wbtn({ icon: '🔑', title: 'Entrar com código', onClick: async e => { const c = code.value.trim(); if (c.length !== 4) return this.toast('Digite o código de 4 letras.'); const b = e.currentTarget; b.disabled = true; this.toast('Conectando pelo Wi‑Fi...'); try { this.closeWork(); g.endWork(); await g.joinWifi(c); this.enterGame(); } catch (err) { this.toast(err.message); b.disabled = false; } } }));
+          }
+        }
         if (!STANDALONE) {
           const host = h('input', { value: location.host, placeholder: 'ip:porta', class: 'whost', onkeydown: e => e.stopPropagation() });
           items.push(h('p', { class: 'wsec' }, 'Servidor da LAN'), host,
@@ -1213,7 +1258,7 @@ export class UI {
       }
       if (g.workNpc === s) this.workView(s, '📶 Multijogador local', items, () => this.openWork(s));
     };
-    this._netRender = render;
+    this._netRender = view ? null : render;
     render();
   }
   closeWork(keepState) {

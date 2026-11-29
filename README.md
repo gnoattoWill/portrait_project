@@ -124,6 +124,7 @@ A câmera é fixa. Portas só abrem tocando nelas.
 - Fale com a **Lia** na praça → **Criar sala no Wi‑Fi** mostra um código de 4 letras; nos outros celulares, **Entrar com código**.
 - A conexão é direta entre os aparelhos (WebRTC, só rede local); o artifact (capacidade `room`) serve apenas para os aparelhos se encontrarem pelo código.
 - Os amigos precisam conseguir abrir o artifact (compartilhado com eles com permissão de Colaborador/Contributor).
+- **Sem o artifact (HTML ou link do GitHub):** Lia → **Criar sala** gera um *convite* (código CW…) para mandar por mensagem; o amigo usa **Entrar com convite**, cola e devolve a *resposta*; o anfitrião cola a resposta e os aparelhos se conectam direto. Um convite por amigo.
 
 ## Estrutura
 

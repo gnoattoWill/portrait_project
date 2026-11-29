@@ -153,3 +153,73 @@ export class WifiGuest {
   }
   close() { this.open = false; try { this.pc?.close(); this.unsig?.(); this.rm?.leave(); } catch {} }
 }
+
+// ---------- convite por código (sem o artifact): troca manual do convite ----------
+// O convite (SDP) é reduzido ao essencial e vira um texto curto para mandar por mensagem.
+function sdpPack(sdp, type) {
+  const L = sdp.split(/\r?\n/), g = k => (L.find(l => l.startsWith('a=' + k + ':')) || '').slice(k.length + 3);
+  return { t: type === 'offer' ? 'o' : 'a', u: g('ice-ufrag'), p: g('ice-pwd'), f: g('fingerprint').replace(/^sha-256 /, ''), s: g('setup'),
+    c: L.filter(l => l.startsWith('a=candidate:')).map(l => l.slice(12)).filter(c => / udp /i.test(c)).slice(0, 6) };
+}
+function sdpUnpack(o) {
+  return ['v=0', 'o=- ' + Date.now() + ' 2 IN IP4 127.0.0.1', 's=-', 't=0 0', 'a=group:BUNDLE 0', 'a=msid-semantic: WMS',
+    'm=application 9 UDP/DTLS/SCTP webrtc-datachannel', 'c=IN IP4 0.0.0.0', 'a=ice-ufrag:' + o.u, 'a=ice-pwd:' + o.p, 'a=ice-options:trickle',
+    'a=fingerprint:sha-256 ' + o.f, 'a=setup:' + o.s, 'a=mid:0', 'a=sctp-port:5000', 'a=max-message-size:262144',
+    ...o.c.map(c => 'a=candidate:' + c), 'a=end-of-candidates', ''].join('\r\n');
+}
+const b64 = u8 => btoa(String.fromCharCode(...u8)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+async function squeeze(str, dir) {
+  if (typeof CompressionStream === 'undefined') return null;
+  const st = new Blob([str]).stream().pipeThrough(dir === 'c' ? new CompressionStream('deflate-raw') : new DecompressionStream('deflate-raw'));
+  return new Uint8Array(await new Response(st).arrayBuffer());
+}
+export async function encodeInvite(desc) {
+  const json = JSON.stringify(sdpPack(desc.sdp, desc.type));
+  const z = await squeeze(json, 'c').catch(() => null);
+  return z ? 'CW1' + b64(z) : 'CW0' + b64(new TextEncoder().encode(json));
+}
+export async function decodeInvite(code) {
+  code = String(code || '').trim();
+  const m = code.match(/CW[01][A-Za-z0-9_-]+/); // aceita o código no meio de uma mensagem ou link
+  if (!m) throw new Error('Código inválido. Copie o código inteiro (começa com CW).');
+  const kind = m[0][2], body = unb64(m[0].slice(3));
+  const json = kind === '1' ? new TextDecoder().decode(await squeeze(body, 'd')) : new TextDecoder().decode(body);
+  const o = JSON.parse(json);
+  return { type: o.t === 'o' ? 'offer' : 'answer', sdp: sdpUnpack(o) };
+}
+
+// anfitrião sem artifact: cria um convite por jogador e aceita a resposta
+WifiHost.prototype.openLocal = function (profile) { this.profile = profile; this.code = 'local'; this.local = true; };
+WifiHost.prototype.invite = async function () {
+  const pc = new RTCPeerConnection(RTC_CFG), peer = 'g' + Math.random().toString(36).slice(2, 8);
+  const c = { peer, pc, name: 'Jogador', look: {}, st: null, send: null, ok: false };
+  this.clients.set(peer, c);
+  const ch = pc.createDataChannel('cw', { ordered: true });
+  c.send = wrapChannel(ch, m => this.onGuest(c, m));
+  ch.onclose = () => this.drop(peer);
+  await pc.setLocalDescription(await pc.createOffer());
+  await waitIce(pc);
+  const code = await encodeInvite(pc.localDescription);
+  return { code, peer, accept: async answer => { const d = await decodeInvite(answer); if (d.type !== 'answer') throw new Error('Esse é um convite, não uma resposta. Cole a resposta que o amigo gerou.'); await pc.setRemoteDescription(d); },
+    connected: () => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('Não conectou. Os dois aparelhos estão no mesmo Wi‑Fi?')), 20000); const iv = setInterval(() => { if (c.ok) { clearInterval(iv); clearTimeout(t); res(); } }, 200); }) };
+};
+// convidado sem artifact: recebe o convite, devolve a resposta e espera o mundo
+WifiGuest.prototype.joinInvite = async function (inviteCode, profile) {
+  const d = await decodeInvite(inviteCode);
+  if (d.type !== 'offer') throw new Error('Esse código é uma resposta. Cole o convite que o anfitrião mandou.');
+  const pc = this.pc = new RTCPeerConnection(RTC_CFG);
+  let resolveW; const welcome = new Promise(a => { resolveW = a; });
+  pc.ondatachannel = e => {
+    const ch = e.channel;
+    this.send = wrapChannel(ch, m => { if (m.type === 'welcome') { this.id = m.id; resolveW(m); } this.net.emit(m.type, m); });
+    const hello = () => this.send({ type: 'hello', ...profile });
+    if (ch.readyState === 'open') hello(); else ch.onopen = hello;
+    ch.onclose = () => { if (this.open) { this.open = false; this.net.online = false; this.net.transport = null; this.net.emit('disconnect', {}); } };
+  };
+  await pc.setRemoteDescription(d);
+  await pc.setLocalDescription(await pc.createAnswer());
+  await waitIce(pc);
+  const answer = await encodeInvite(pc.localDescription);
+  return { answer, welcome: welcome.then(m => { this.open = true; return m; }) };
+};

@@ -163,6 +163,30 @@ export class Game extends EventTarget {
     for (const p of m.players) this.addRemote(p);
     this.toast(`Conectado pelo Wi‑Fi (${m.players.length + 1} jogadores)`);
   }
+  // sem o artifact: anfitrião por convite (código mandado por mensagem)
+  hostWifiLocal() {
+    const h = new WifiHost(this.net, () => this.world);
+    h.openLocal({ name: settings.playerName, look: this.effectiveLook() });
+    this.net.transport = h; this.net.online = true; this.net.id = 'host';
+    this.hosting = h;
+    this.emit('players');
+    return h;
+  }
+  // convidado por convite: devolve o código de resposta; `done` termina quando chega o mundo
+  async joinWifiInvite(code) {
+    const gst = new WifiGuest(this.net);
+    const { answer, welcome } = await gst.joinInvite(code, { name: settings.playerName, look: this.effectiveLook() });
+    const done = welcome.then(async m => {
+      this.net.transport = gst; this.net.online = true; this.net.id = m.id;
+      this.attract = null; this.mode = 'online'; this.slot = null;
+      for (const r of this.remotes.values()) r.av.dispose();
+      this.remotes.clear();
+      await this.loadWorld(normalizeWorld(m.world), null);
+      for (const p of m.players) this.addRemote(p);
+      this.toast(`Conectado pelo Wi‑Fi (${m.players.length + 1} jogadores)`);
+    });
+    return { answer, done, cancel: () => gst.close() };
+  }
   stopWifi() { this.hosting = null; this.net.close(); }
 
   stopOnline() {
