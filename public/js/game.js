@@ -27,6 +27,7 @@ export class Game extends EventTarget {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 400);
+    Avatar.camPos = this.camera.position;
     this.hemi = new THREE.HemisphereLight(0xffffff, 0xb8a888, 2.1);
     this.scene.add(this.hemi);
     const sun = this.sun = new THREE.DirectionalLight(0xfff2dc, 1.2);
@@ -155,11 +156,18 @@ export class Game extends EventTarget {
     // arsenal (armas guardadas na cabana): começa com as armas corpo a corpo que você já tem
     if (!Array.isArray(this.stats.arsenal)) this.stats.arsenal = [];
     this.stats.arsenal = this.stats.arsenal.filter(id => ITEMS[id]?.wtype); // armas antigas foram removidas
-    for (const s of this.inv.slots) if (ITEMS[s.id]?.kind === 'weapon' && !ITEMS[s.id].ranged && !this.stats.arsenal.includes(s.id)) this.stats.arsenal.push(s.id);
+    if (!Array.isArray(this.stats.armors)) this.stats.armors = [];
+    // armas e armaduras ficam só no arsenal (saem do inventário)
+    for (const s of [...this.inv.slots]) {
+      const k = ITEMS[s.id]?.kind;
+      if (k === 'weapon') { if (ITEMS[s.id].wtype && !this.stats.arsenal.includes(s.id)) this.stats.arsenal.push(s.id); this.inv.slots.splice(this.inv.slots.indexOf(s), 1); }
+      if (k === 'armor') { if (!this.stats.armors.includes(s.id)) this.stats.armors.push(s.id); this.inv.slots.splice(this.inv.slots.indexOf(s), 1); }
+    }
     if (!this.stats.arsenal.includes('sword_shield')) this.stats.arsenal.unshift('sword_shield'); // arma inicial sempre disponível
     this.stats.missions ||= {};
     this.grantTestItems();
-    if (!this.inv.weapon || !ITEMS[this.inv.weapon]) { if (!this.inv.count('sword_shield')) this.inv.add('sword_shield', 1); this.inv.weapon = 'sword_shield'; }
+    if (!this.inv.weapon || !ITEMS[this.inv.weapon]?.wtype) this.inv.weapon = 'sword_shield';
+    if (this.inv.armor && !this.stats.armors.includes(this.inv.armor)) this.stats.armors.push(this.inv.armor);
     this.sortInv();
     this.player.setProfile(settings.playerName, this.effectiveLook());
     this.updateWeapon();
@@ -240,7 +248,7 @@ export class Game extends EventTarget {
       this._hpMax = settings.playerMaxHp; this.emit('hp');
     }
     if (k === 'staminaMax' || k === 'stBarUnit' || k === 'stTick' || k === 'numScale' || k === 'showHitChance' || k === '*') this.emit('stamina');
-    if (k === 'hpBarUnit' || k === 'numScale' || k === '*') this.emit('hp');
+    if (k === 'hpBarUnit' || k === 'hpBarHeight' || k === 'stBarHeight' || k === 'numScale' || k === '*') this.emit('hp');
   }
 
   resize() {
@@ -830,6 +838,7 @@ export class Game extends EventTarget {
       case 'invNext': return this.emit('invlist', { step: 1 });
       case 'invPrev': return this.emit('invlist', { step: -1 });
       case 'menu': return this.emit('openmenu');
+      case 'arsenal': return this.emit('arsenal');
     }
   }
 
@@ -923,7 +932,9 @@ export class Game extends EventTarget {
       else if (tl.type === 'ranged' || tl.type === 'boss') ink.line([[tl.x, tl.z], [tl.x + dx * 3, tl.z + dz * 3]], { ...T, width: 0.03, color: BLOOD, alpha: a * 0.8 });
       else ink.sector(tl.x, tl.z, tl.dir, 1.2, tl.reach + 0.3, { ...T, width: 0.04, color: BLOOD, alpha: a });
     }
-    if (settings.showAttackArc && p.attackT > 0) ink.sector(p.x, p.z, p.rot, settings.attackArc * Math.PI / 180, settings.attackRange + 0.3, { width: 0.025, outline: false, jitter: 0, color: BONE, alpha: 0.6 });
+    // contorno do golpe: a direção, a abertura e o alcance reais do último ataque (tipo de arma + movimento)
+    const sw = this.lastSwing;
+    if (settings.showAttackArc && p.attackT > 0 && sw) ink.sector(p.x, p.z, sw.rot, Math.min(sw.arc, Math.PI * 1.999), sw.range, { width: 0.025, outline: false, jitter: 0, color: BONE, alpha: 0.6 });
     ink.end();
   }
 
@@ -1081,7 +1092,7 @@ export class Game extends EventTarget {
   grantTestItems() {
     if (!settings.testAllItems || !this.inv) return;
     for (const id of WEAPON_IDS) if (!this.stats.arsenal.includes(id)) this.stats.arsenal.push(id);
-    for (const id of ARMOR_IDS) if (!this.inv.count(id)) this.inv.add(id, 1);
+    for (const id of ARMOR_IDS) if (!this.stats.armors.includes(id)) this.stats.armors.push(id);
     if (this.inv.count('potion') < 10) this.inv.add('potion', 10 - this.inv.count('potion'));
     this.sortInv(); this.emit('inventory');
   }
@@ -1097,10 +1108,16 @@ export class Game extends EventTarget {
   // troca a arma corpo a corpo (só no arsenal da cabana)
   equipFromArsenal(id) {
     if (!this.stats.arsenal.includes(id)) return;
-    for (const s of [...this.inv.slots]) if (ITEMS[s.id]?.kind === 'weapon' && !ITEMS[s.id].ranged) this.inv.remove(s.id, s.n);
-    this.inv.add(id, 1); this.inv.weapon = id; this.sortInv();
+    this.inv.weapon = id;
     sound.play('equip'); this.toast(`Agora você usa: ${ITEMS[id].name}`);
     this.dirty = true; this.updateWeapon(); this.emit('inventory');
+  }
+  // armadura: só pelo arsenal (null = sem armadura)
+  equipArmor(id) {
+    if (id && !this.stats.armors.includes(id)) return;
+    this.inv.armor = id; sound.play('equip');
+    this.toast(id ? `Vestiu ${ITEMS[id].name} (−${armorStats(id).def}% de dano)` : 'Sem armadura');
+    this.dirty = true; this.setLook(this.look); this.emit('inventory');
   }
   pay(n) {
     if (settings.infiniteMoney) { this.emit('inventory'); return true; } // teste: dinheiro infinito
@@ -1112,10 +1129,10 @@ export class Game extends EventTarget {
   craft(id) {
     const w = weaponStats(id), a = armorStats(id), price = w ? w.cost : a ? a.cost : 0;
     if (w && this.stats.arsenal.includes(id)) return this.toast('Você já tem essa arma no arsenal.');
-    if (a && this.inv.count(id)) return this.toast('Você já tem essa armadura.');
+    if (a && this.stats.armors.includes(id)) return this.toast('Você já tem essa armadura.');
     if (!this.pay(price)) return false;
     if (w) { this.addToArsenal(id); this.toast(`${ITEMS[id].name} forjada! Está no arsenal da sua cabana.`); }
-    else { this.inv.add(id, 1); this.toast(`${ITEMS[id].name} pronta! Use pelo inventário para vestir.`); }
+    else { this.stats.armors.push(id); this.toast(`${ITEMS[id].name} pronta! Vista pelo arsenal.`); }
     sound.play('equip'); this.emit('inventory'); return true;
   }
   async startMission(id) {
@@ -1205,7 +1222,8 @@ export class Game extends EventTarget {
     const weapon = this.inv.weapon ? ITEMS[this.inv.weapon] : null;
     const st = Math.max(0, this.stamina) / settings.staminaMax;
     const ws = weapon ? weaponStats(this.inv.weapon) : null;
-    return clamp(settings.baseHit / 100 * (0.3 + 0.7 * st) + (weapon?.acc || 0) + (ws ? ws.hit / 100 : 0), 0.05, 0.98);
+    const z = settings.hitAtZero / 100; // com stamina zerada a chance cai para essa fração da base
+    return clamp(settings.baseHit / 100 * (z + (1 - z) * st) + (weapon?.acc || 0) + (ws ? ws.hit / 100 : 0), settings.hitMin / 100, Math.max(settings.hitMin, settings.hitMax) / 100);
   }
 
   attack(dirRot) {
@@ -1218,6 +1236,8 @@ export class Game extends EventTarget {
     this.atkCd = ws ? ws.cooldown : settings.attackCooldown;
     let arc = (ws ? ws.arc : settings.attackArc) * Math.PI / 180, range = ws ? ws.range : settings.attackRange;
     if (weaponDef?.ranged) return this.shootArrow(rot, weaponDef);
+    const cost = ws ? ws.stamina : settings.staminaCost;
+    if (settings.staminaRequire && this.stamina < cost) { this.atkCd = 0.25; if (performance.now() - (this._noStT || 0) > 1200) { this._noStT = performance.now(); this.floatText(p.x, p.z, 'Sem stamina', 'miss', p.h); } return; }
     // combo: cada arma tem uma sequência de movimentos (como o soco alternado)
     const now = performance.now();
     this.combo = now - (this.lastAtk || 0) < settings.comboWindow * 1000 ? (this.combo || 0) + 1 : 0;
@@ -1228,6 +1248,7 @@ export class Game extends EventTarget {
     else if (style === 'spin') { arc = Math.PI * 2; range += 0.2; }
     else if (style === 'slam') { arc = Math.PI * 140 / 180; }
     p.attack(rot, arc, style);
+    this.lastSwing = { rot, arc, range };
     sound.play(style === 'punch' ? 'punch' : 'swing');
     if (style === 'spin' || style === 'slam') this.atkCd = (ws ? ws.cooldown : settings.attackCooldown) * 1.6;
     // avanço curto na direção do golpe
@@ -1235,8 +1256,8 @@ export class Game extends EventTarget {
     this.ctrl.vx += Math.sin(rot) * lunge;
     this.ctrl.vz += Math.cos(rot) * lunge;
     const chance = this.hitChance();
-    this.stamina = Math.max(0, this.stamina - (ws ? ws.stamina : settings.staminaCost));
-    this.staminaWait = settings.staminaDelay;
+    this.stamina = Math.max(0, this.stamina - cost);
+    this.staminaWait = settings.staminaDelay + (this.stamina <= 0 ? settings.exhaustDelay : 0);
     this.emit('stamina');
     const weapon = this.inv.weapon ? ITEMS[this.inv.weapon] : null;
     const dmg = ws ? ws.damage : settings.attackDamage + (weapon?.damage || 0);
@@ -1379,7 +1400,10 @@ export class Game extends EventTarget {
   combatFrame(dt) {
     this.atkCd -= dt; this.invulnT -= dt;
     this.staminaWait -= dt;
-    if (this.staminaWait <= 0 && this.stamina < settings.staminaMax) { this.stamina = Math.min(settings.staminaMax, this.stamina + settings.staminaRegen * dt); this.emit('stamina'); }
+    if (this.staminaWait <= 0 && this.stamina < settings.staminaMax) {
+      const moving = Math.hypot(this.ctrl.vx, this.ctrl.vz) > 0.5;
+      this.stamina = Math.min(settings.staminaMax, this.stamina + settings.staminaRegen * (moving ? settings.staminaRegenMove / 100 : 1) * dt); this.emit('stamina');
+    }
     this.player.group.visible = !(this.invulnT > 0 && Math.floor(this.invulnT * 12) % 2);
     const inp = this.input;
     if (this.talk) {

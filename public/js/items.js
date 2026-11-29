@@ -105,7 +105,9 @@ export function weaponStats(id) {
   const t = ITEMS[id]?.wtype;
   if (!t) return null;
   const g = k => settings['w_' + t + '_' + k];
-  return { type: t, ...WEAPON_TYPES[t], damage: g('dmg'), range: g('range'), arc: g('arc'), stamina: g('stam'), cooldown: g('cd'), block: g('block') || 0, cost: g('cost'), lunge: g('lunge'), knock: g('knock'), hit: g('hit') || 0, len: (g('size') || 100) / 100 * WEAPON_TYPES[t].len };
+  return { type: t, ...WEAPON_TYPES[t], damage: g('dmg'), range: g('range'), arc: g('arc'), stamina: g('stam'), cooldown: g('cd'), block: g('block') || 0, cost: g('cost'), lunge: g('lunge'), knock: g('knock'), hit: g('hit') || 0,
+    // a lâmina tem o tamanho do alcance: da mão (≈0,42 do corpo no golpe) até a ponta
+    len: Math.max(0.5, (g('range') - 0.42) / 0.62) * (g('size') || 100) / 100 };
 }
 export const WEAPON_IDS = Object.keys(ITEMS).filter(id => ITEMS[id].wtype);
 export const ARMOR_IDS = ['armor_leather', 'armor_iron'];

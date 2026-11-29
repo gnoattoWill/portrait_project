@@ -660,10 +660,6 @@ export class UI {
   // nome curto do gesto que faz uma ação, conforme o esquema de controle configurado
   gestFor(action) {
     const nm = k => settings['ghName_' + k] ?? k;
-    if (settings.controlMode !== 'full') {
-      const Z = { invUse: '←', invDrop: '→', invNext: '↓', invPrev: '↑', interact: nm('zoneTop'), lock: nm('zoneTop'), unlock: nm('zoneTop'), attack: nm('zoneBottom') };
-      return Z[action] || null;
-    }
     const N = { tap: nm('tap'), left: nm('left'), right: nm('right'), up: nm('up'), down: nm('down'), long: nm('long'), double: nm('double'), two: nm('two') };
     const SHORT = { left: '←', right: '→', up: '↑', down: '↓' };
     for (const g of ['tap', 'left', 'right', 'up', 'down', 'long', 'double', 'two']) if (settings['gest_' + g] === action) return (action.startsWith('inv') && SHORT[g]) || N[g];
@@ -679,7 +675,7 @@ export class UI {
   // dicas de gesto na tela: aparecem só quando a ação pode ser usada agora
   renderGestHint() {
     const el = $('#gesthint'), g = this.game;
-    document.body.classList.toggle('full-ctl', settings.controlMode === 'full');
+    document.body.classList.add('full-ctl');
     if (!el) return;
     if (!settings.gestureHints || !g.running || g.build?.active || g.dead) { el.hidden = true; return; }
     const tips = [];
@@ -689,8 +685,8 @@ export class UI {
     const msg = (k, vars = {}) => String(settings['ghTxt_' + k] ?? '').replace(/\{(nome|acao)\}/g, (_, v) => vars[v] ?? '');
     if (g.talk) add('interact', msg('talk'), 'attack');
     else {
-      if (f?.kind === 'lock') add(settings.controlMode === 'full' && this.gestFor('lock') ? 'lock' : 'interact', msg('lock', { nome: g.lockCand?.def.name || f.label.replace('Travar mira: ', '') }));
-      else if (f?.kind === 'unlock') { add('unlock', msg('unlock'), 'interact'); if (settings.controlMode === 'full') add('lock', msg('switch')); }
+      if (f?.kind === 'lock') add(this.gestFor('lock') ? 'lock' : 'interact', msg('lock', { nome: g.lockCand?.def.name || f.label.replace('Travar mira: ', '') }));
+      else if (f?.kind === 'unlock') { add('unlock', msg('unlock'), 'interact'); add('lock', msg('switch')); }
       else if (f) add('interact', msg('interact', { acao: f.label, nome: f.label }));
       if (g.lock || f?.kind === 'lock') add('attack', msg('attack'));
     }
@@ -762,6 +758,7 @@ export class UI {
   // pequenas e grandes, e um rastro amarelo que mostra o quanto acabou de perder
   renderBars() {
     const g = this.game;
+    $('#hpbar')?.style.setProperty('--bh', settings.hpBarHeight + 'px'); $('#stbar')?.style.setProperty('--bh', settings.stBarHeight + 'px');
     this.setBar($('#hpbar'), g.hp, settings.playerMaxHp, settings.hpBarUnit, 1, 'Vida', null, settings.numScale);
   }
   setBar(el, v, max, unitPx, tickEvery, name, chance, sc = 1) {
@@ -965,7 +962,7 @@ export class UI {
       const wrows = WEAPON_IDS.map(id => { const w = weaponStats(id), own = g.stats.arsenal.includes(id);
         return this.itemRow(id, `Dano ${fmtNum(w.damage * settings.numScale)} · alcance ${w.range} · abertura ${w.arc}° · stamina ${w.stamina}${w.block ? ` · bloqueio ${w.block}%` : ''}${w.twoHanded ? ' · duas mãos' : ''} · 🪙 ${w.cost}`,
           own ? 'No arsenal' : `Forjar (${w.cost})`, () => { if (g.craft(id)) render(); }, own); });
-      const arows = ARMOR_IDS.map(id => { const a = armorStats(id), own = g.inv.count(id) > 0;
+      const arows = ARMOR_IDS.map(id => { const a = armorStats(id), own = g.stats.armors.includes(id);
         return this.itemRow(id, `Reduz o dano em ${a.def}% · 🪙 ${a.cost}`, own ? 'Já tem' : `Forjar (${a.cost})`, () => { if (g.craft(id)) render(); }, own); });
       this.openModal(`⚒️ ${npc?.def.name || 'Ferreiro'}`, h('div', {},
         h('p', { class: 'muted' }, '“Armas novas vão para o arsenal da sua cabana. Troque de arma lá.”'), this.coinsLine(),
@@ -986,10 +983,13 @@ export class UI {
   }
   openArsenal() {
     const g = this.game;
-    const rows = g.stats.arsenal.filter(id => ITEMS[id]).map(id => { const w = weaponStats(id), cur = g.inv.weapon === id || g.inv.count(id) > 0;
+    const rows = g.stats.arsenal.filter(id => ITEMS[id]).map(id => { const w = weaponStats(id), cur = g.inv.weapon === id;
       return this.itemRow(id, w ? `Dano ${fmtNum(w.damage * settings.numScale)} · alcance ${w.range} · abertura ${w.arc}° · stamina ${w.stamina}${w.block ? ` · bloqueio ${w.block}%` : ''}` : ITEMS[id].desc,
         cur ? 'Em uso' : 'Usar', () => { g.equipFromArsenal(id); this.openArsenal(); }, cur); });
-    this.openModal('🗡️ Arsenal da cabana', h('div', {}, h('p', { class: 'muted' }, 'Escolha a arma que vai levar. Armas novas são feitas pelo ferreiro.'), rows),
+    const arm = g.stats.armors.filter(id => ITEMS[id]).map(id => { const cur = g.inv.armor === id;
+      return this.itemRow(id, `Reduz o dano em ${armorStats(id).def}%`, cur ? 'Tirar' : 'Vestir', () => { g.equipArmor(cur ? null : id); this.openArsenal(); }); });
+    this.openModal('🗡️ Arsenal', h('div', {}, h('p', { class: 'muted' }, 'Armas e armaduras são trocadas só aqui. Novas são feitas pelo ferreiro.'),
+      h('h3', {}, 'Armas'), rows, h('h3', {}, 'Armaduras'), arm.length ? arm : h('p', { class: 'muted' }, 'Nenhuma armadura ainda.')),
       [['Fechar', () => this.closeModal(), 'primary']]);
   }
   async missionDone({ m, reward, times }) {
@@ -1134,6 +1134,7 @@ export class UI {
       tile('🎨', 'Tileset', () => this.openTileset()),
       tile('⚙️', 'Configurações', () => this.openSettings()),
       tile('⭐', 'Usar este mundo como padrão', () => g.publishWorld()),
+      tile('🗡️', 'Arsenal', () => this.openArsenal()),
       g.roomId !== 'main' ? tile('⛵', 'Voltar ao hub', () => g.returnHub()) : null,
       tile(settings.godMode ? '🛡️' : '💔', settings.godMode ? 'Invencível: ligado' : 'Invencível: desligado', () => { setSetting('godMode', !settings.godMode); this.toast(settings.godMode ? 'Invencibilidade ligada' : 'Invencibilidade desligada'); }),
     );

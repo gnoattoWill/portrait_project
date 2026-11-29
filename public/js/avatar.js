@@ -74,6 +74,7 @@ function slashTexture() {
 }
 
 export class Avatar {
+  static camPos = null; // posição da câmera (para desenhar a arma na frente do chão)
   constructor(scene, { name = '', look = null, labels, sprite = null, sheets = null, hue = 0 } = {}) {
     this.scene = scene; this.hue = +hue || 0;
     this.group = new THREE.Group();
@@ -285,6 +286,18 @@ export class Avatar {
     });
   }
 
+  // Arma apontando para baixo atravessaria o chão (sumia). Puxamos a malha em direção à câmera
+  // pela linha de visão: na tela ela fica no mesmo lugar e tamanho, mas fica na frente do chão.
+  pullToCamera(mesh, extra = 0) {
+    const c = Avatar.camPos; if (!c) return;
+    const px = this.group.position.x + mesh.position.x, py = this.group.position.y + mesh.position.y, pz = this.group.position.z + mesh.position.z;
+    const vx = c.x - px, vy = c.y - py, vz = c.z - pz, d = Math.hypot(vx, vy, vz);
+    if (d < 1) return;
+    const dl = Math.min(1.8, d * 0.35) + extra, k = dl / d;
+    mesh.position.x += vx * k; mesh.position.y += vy * k; mesh.position.z += vz * k;
+    mesh.scale.multiplyScalar((d - dl) / d);
+  }
+
   setOffhand(kind) {
     if (this.offKind === kind) return;
     this.offKind = kind;
@@ -382,6 +395,7 @@ export class Avatar {
       this.weapon.rotation.set(0, camYaw, Math.atan2(-wdx, -wdz * 0.5) + (this.weaponRanged ? Math.PI / 2 : 0));
       const M = this.wMeta || {};
       this.weapon.scale.set(M.wid || 1, M.len || 1, 1);
+      if (!this.facingBack) this.pullToCamera(this.weapon, 0);
     }
     // mão de apoio: escudo ou segunda espada (escondidos ao morrer)
     const oh = this.offMesh;
@@ -402,6 +416,7 @@ export class Avatar {
           oh.position.set(back ? Math.sin(a2) * r2 : ox, back ? HAND_Y + bob : oy, (back ? Math.cos(a2) * r2 : 0.03) + (this.facingBack ? -0.06 : 0.01));
           oh.rotation.set(0, camYaw, Math.atan2(-Math.sin(a2), -Math.cos(a2) * 0.5));
           oh.scale.set(1, (this.wMeta?.len || 1), 1);
+          if (!this.facingBack) this.pullToCamera(oh, 0);
         }
       }
     }
@@ -434,6 +449,8 @@ export class Avatar {
         if (M.twoHanded) h2.position.set(gx - wdx * 0.12 * (M.len || 1), gy - 0.05, (this.facingBack ? Math.min(gz, 0) - 0.04 : gz + 0.03) - wdz * 0.12); // as duas mãos no cabo
         else if (oh?.visible) h2.position.copy(oh.position).setZ(oh.position.z + (this.offKind === 'shield' ? (this.facingBack ? 0.02 : -0.02) : 0.02));
         else h2.position.set(-0.3 * hs, 0.5 + bob - swingArm - Math.sin(this.walkT * 2.2) * 0.015, 0.03);
+        h1.scale.setScalar(1); if (!this.facingBack) this.pullToCamera(h1, 0.04);
+        if (M.twoHanded && !this.facingBack) { h2.scale.setScalar(1); this.pullToCamera(h2, 0.04); }
       } else {
         h1.scale.setScalar(1); h2.scale.setScalar(1);
         h1.position.set(0.3 * hs, 0.5 + bob + swingArm + Math.sin(this.walkT * 2.2) * 0.015, 0.03);

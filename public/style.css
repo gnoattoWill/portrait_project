@@ -350,8 +350,8 @@ body.building #invlist, body.building #hint { display: none !important; }
 
 /* barras de vida e stamina (estilo Dark Souls, com régua) */
 .sbar { display: flex; align-items: center; gap: 8px; pointer-events: none; margin: 3px 0; }
-.sbar .track { position: relative; width: var(--w, 120px); height: 12px; background: rgba(20,16,14,.72); border: 2px solid #1a1410; box-shadow: 0 0 0 1px rgba(232,214,170,.55), 0 2px 0 rgba(0,0,0,.25); overflow: hidden; transition: width .25s; }
-.sbar.st .track { height: 8px; }
+.sbar .track { position: relative; width: var(--w, 120px); height: var(--bh, 12px); background: rgba(20,16,14,.72); border: 2px solid #1a1410; box-shadow: 0 0 0 1px rgba(232,214,170,.55), 0 2px 0 rgba(0,0,0,.25); overflow: hidden; transition: width .25s; }
+.sbar.st .track { height: var(--bh, 8px); }
 .sbar .track i { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; }
 .sbar .lag { background: #e8c25a; transition: width .5s ease-in; }
 .sbar.hp .fill { background: linear-gradient(#e0574a, #a3231c 60%, #7a1712); transition: width .08s linear; }

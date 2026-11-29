@@ -43,7 +43,8 @@ export class Input {
   fire(name, e) { this.handlers[name]?.(e); }
 
   // modo "tela inteira": qualquer lugar é joystick; ações viram gestos (configuráveis)
-  get fullMode() { return settings.controlMode === 'full' && !this.buildMode; }
+  // só existe o controle de tela inteira; o modo construção ainda usa as áreas (baixo move, cima constrói)
+  get fullMode() { return !this.buildMode; }
   zoneOf(y) { if (this.fullMode) return 'full'; return y > innerHeight * (1 - settings.moveZone) ? 'move' : 'act'; }
 
   layout() {
@@ -53,10 +54,10 @@ export class Input {
     this.base.style.setProperty('--joy-op', settings.joystickOpacity);
     this.line.style.top = ((1 - settings.moveZone) * 100) + '%';
     document.documentElement.style.setProperty('--mz', (settings.moveZone * 100) + '%');
-    this.line.hidden = !settings.showZoneLine || settings.controlMode === 'full';
+    this.line.hidden = !this.buildMode;
   }
   layoutJoystick() { this.layout(); }
-  setBuildMode(on) { this.buildMode = on; }
+  setBuildMode(on) { this.buildMode = on; this.layout(); }
 
   down(e) {
     if (e.button === 2) return;
