@@ -252,10 +252,13 @@ export class UI {
     g.addEventListener('smith', e => this.openSmith(e.detail));
     g.addEventListener('missions', e => this.openMissions(e.detail));
     g.addEventListener('arsenal', () => this.openArsenal());
+    g.addEventListener('work', e => this.openWork(e.detail));
+    g.addEventListener('workend', () => this.closeWork());
+    g.addEventListener('talk', e => { if (!e.detail && this.game.workNpc) setTimeout(() => this.openWork(this.game.workNpc), 50); });
     // barra inferior: inventário, mapa e configurações
     for (const b of document.querySelectorAll('#tabbar button')) b.addEventListener('click', e => {
       e.stopPropagation();
-      ({ inv: () => this.openInventory(), map: () => this.openMap(), set: () => this.openSettings() })[b.dataset.tab]?.();
+      ({ inv: () => this.openInventory(), map: () => this.openMap(), menu: () => this.openMenu(), set: () => this.openSettings() })[b.dataset.tab]?.();
     });
     g.addEventListener('missiondone', e => this.missionDone(e.detail));
     g.addEventListener('inventory', () => this.renderCoins());
@@ -682,7 +685,7 @@ export class UI {
     const el = $('#gesthint'), g = this.game;
     document.body.classList.add('full-ctl');
     if (!el) return;
-    if (!settings.gestureHints || !g.running || g.build?.active || g.dead) { el.hidden = true; return; }
+    if (!settings.gestureHints || !g.running || g.build?.active || g.dead || g.workNpc) { el.hidden = true; return; }
     const tips = [];
     const add = (action, text, alt) => { if (!text) return; const k = this.gestFor(action) || (alt && this.gestFor(alt)); if (k) tips.push([k, text]); };
     const f = this._focus;
@@ -1006,6 +1009,24 @@ export class UI {
     if (await this.dialog(msg, { ok: '⛵ Voltar ao hub', cancel: 'Ficar na ilha' })) this.game.returnHub();
   }
 
+  // ---------- NPCs de trabalho: opções na tela ----------
+  openWork(s) {
+    const g = this.game; if (!s) return;
+    this.closeWork(true);
+    document.body.classList.add('working');
+    const R = { vendor: ['🛒', 'Loja', 'Vendedora', () => this.openShop(s)], smith: ['⚒️', 'Ferreiro', 'Ferreiro', () => this.openSmith(s)], quest: ['🗺️', 'Missões', 'Capitã', () => this.openMissions(s)] }[s.def.role];
+    const panel = h('div', { id: 'workpanel' },
+      h('div', { class: 'who' }, s.def.name, h('small', {}, R ? R[2] : '')),
+      R ? h('button', { class: 'primary', onclick: () => R[3]() }, h('span', {}, R[0]), R[1]) : null,
+      h('button', { onclick: () => { this.closeWork(true); g.startTalk(s); } }, h('span', {}, '💬'), 'Conversar'),
+      h('button', { onclick: () => g.endWork() }, h('span', {}, '👋'), 'Sair'));
+    document.body.append(panel);
+  }
+  closeWork(keepState) {
+    document.getElementById('workpanel')?.remove();
+    if (!keepState) document.body.classList.remove('working');
+  }
+
   // ---------- menu de inventário ----------
   openInventory() {
     const g = this.game;
@@ -1259,7 +1280,7 @@ export class UI {
   }
 }
 
-const HUD_ITEMS = ['roomname', 'hpbar', 'stbar', 'coins', 'fps', 'invlist', 'gesthint', 'hud-right', 'tabbar'];
+const HUD_ITEMS = ['roomname', 'hpbar', 'stbar', 'coins', 'fps', 'invlist', 'gesthint', 'tabbar'];
 function exportableSettings() { const o = {}; for (const [k, v] of Object.entries(settings)) if (k !== '_v') o[k] = v; return o; }
 function fmt(v, it) { return (Math.round(v * 1000) / 1000) + (it.unit ? ' ' + it.unit : ''); }
 

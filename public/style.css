@@ -378,7 +378,7 @@ body.building #invlist, body.building #hint { display: none !important; }
 body[data-ghpos=middle] #gesthint { top: 45%; }
 body[data-ghpos=bottom] #gesthint { top: auto; bottom: calc(var(--mz, 34%) + 10px); }
 body.full-ctl[data-ghpos=bottom] #gesthint { bottom: 14%; }
-#gesthint.hud-placed { transform: none; }
+#gesthint.hud-placed { transform: none; transform-origin: left top; }
 
 .sgroup + .sgroup { margin-top: 6px; border-top: 2px dashed rgba(36,50,58,.15); padding-top: 4px; }
 .sgroup h3 { margin: 8px 0 2px; font-size: 14px; color: var(--accent); text-transform: uppercase; letter-spacing: .5px; }
@@ -438,7 +438,7 @@ body:has(#bossbar:not([hidden])) #gesthint:not(.hud-placed) { top: 21%; }
 /* barra inferior plano-convexa: base reta, topo em arco, 3 compartimentos */
 #tabbar { position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); width: min(420px, calc(100vw - 24px)); height: calc(64px + env(safe-area-inset-bottom)); padding: 10px 14px env(safe-area-inset-bottom); display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: center;
   background: linear-gradient(#fbf7ee, #efe6d2); border: 2px solid #24323a; border-bottom: none; border-radius: 50% 50% 0 0 / 34px 34px 0 0; box-shadow: 0 -3px 12px rgba(36,50,58,.22); z-index: 6; pointer-events: auto; transform-origin: center bottom; }
-#tabbar.hud-placed { transform: none; }
+#tabbar.hud-placed { transform: none; transform-origin: left top; }
 #tabbar button { background: none; border: none; display: flex; flex-direction: column; align-items: center; gap: 1px; color: #24323a; font: 800 11px/1.1 inherit; height: 100%; padding: 4px 0 0; }
 #tabbar button span { font-size: 22px; line-height: 1; }
 #tabbar button + button { border-left: 2px solid rgba(36,50,58,.18); }
@@ -463,3 +463,14 @@ body.building #tabbar, body.talking #tabbar { display: none; }
 .msq { width: 11px; height: 11px; background: #e0a83a; border: 1.5px solid #24323a; display: inline-block; }
 .marrow { font-style: normal; font-size: 11px; }
 .mapinfo p { margin: 3px 0; font-size: 13px; }
+
+#hud-right { display: none !important; } /* o menu agora fica na barra inferior */
+/* interação com NPCs de trabalho: opções à direita, NPC à esquerda */
+#workpanel { position: fixed; right: max(12px, env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); width: min(220px, 48vw); display: flex; flex-direction: column; gap: 8px; z-index: 7; pointer-events: auto; animation: workin .22s ease-out; }
+#workpanel .who { background: rgba(20,16,14,.72); color: #fff7e6; border-radius: 12px; padding: 8px 12px; font-weight: 800; }
+#workpanel .who small { display: block; font-weight: 600; opacity: .8; font-size: 12px; }
+#workpanel button { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-radius: 12px; border: 2px solid #24323a; background: var(--panel); font: 800 15px/1.1 inherit; color: #24323a; box-shadow: var(--shadow); text-align: left; }
+#workpanel button.primary { background: var(--accent); color: #fff; border-color: #246a74; }
+#workpanel button span { font-size: 20px; }
+@keyframes workin { from { opacity: 0; transform: translate(20px, -50%); } }
+body.working #tabbar, body.working #gesthint, body.working #invlist, body.working #hint { display: none !important; }

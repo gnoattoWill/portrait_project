@@ -190,7 +190,7 @@ export class Game extends EventTarget {
     await this.view.setRoom(roomId);
     const r = this.view.room;
     this.npcs.setRoom(r);
-    this.setLock(null); if (this.talk) this.endTalk();
+    this.setLock(null); if (this.talk) this.endTalk(); this.endWork();
     this.projectiles?.clear();
     this.player.x = clamp(x, 0.3, r.w - 0.3); this.player.z = clamp(z, 0.3, r.h - 0.3);
     this.ctrl.vx = this.ctrl.vz = 0;
@@ -544,10 +544,12 @@ export class Game extends EventTarget {
     const inp = this.input;
 
     let move = inp.getMove();
+    if (this.workNpc && move.mag > 0.35) this.endWork(); // andar sai da conversa de trabalho
     if (this.talk || this.dead) move = { x: 0, y: 0, mag: 0 };
     if (this.lockTarget()) move.mag *= settings.lockStrafe / 100;
     this.ctrl.step(this.player, dt, move, this.camYaw, this.view);
     this.updateLock(move);
+    this.player.hideWeapon = !!(this.workNpc || this.talk);
     this.player.update(dt, this.camYaw, (x, z) => this.view.heightAt(x, z));
     this.checkPortals();
     this.updateFocus();
@@ -577,6 +579,16 @@ export class Game extends EventTarget {
     // foco: o jogador, ou o meio da conversa com um NPC (com zoom)
     let fx = this.player.x, fz = this.player.z, offset = settings.camOffset;
     const lt = this.lockTarget();
+    const wn = this.workNpc;
+    if (wn && !this.talk) {
+      // enquadra o NPC de trabalho à esquerda (settings.workNpcX % da largura) com ele inteiro na tela
+      const fov = THREE.MathUtils.degToRad(settings.camFov), tanF = Math.tan(fov / 2), asp = innerWidth / innerHeight;
+      const need = (wn.av.h + 0.5) / (2 * tanF * settings.workNpcHeight / 100); // distância para o NPC ocupar essa fração da altura
+      this.workZoom = need / Math.max(0.1, this.camDistanceFor(this.room) * this.zoom);
+      const shift = (0.5 - settings.workNpcX / 100) * 2 * need * tanF * asp;
+      fx = wn.av.x + shift; fz = wn.av.z; offset = 0;
+      this.workLookY = wn.av.h * 0.5 - 0.7; // olha para o meio do NPC
+    } else this.workLookY = 0;
     if (this.talk) { fx = (fx + this.talk.npc.av.x) / 2; fz = (fz + this.talk.npc.av.z) / 2; offset = 0.2; }
     else if (lt) { const k = settings.lockFrame / 100; fx += (lt.av.x - fx) * k; fz += (lt.av.z - fz) * k; } // enquadra jogador e alvo
     // mira travada: se o jogador ou o alvo chegam perto da borda, a câmera se afasta;
@@ -589,7 +601,7 @@ export class Game extends EventTarget {
       if (out(a) || out(b)) this.lockZoom = Math.min(settings.lockZoomMax / 100, (this.lockZoom || 1) + dt * 1.6);
       else if (calm(a) && calm(b)) this.lockZoom = Math.max(1, (this.lockZoom || 1) - dt * 0.8);
     } else this.lockZoom = 1;
-    const zt = this.talk ? settings.talkZoom / 100 : lt ? (this.lockZoom || 1) : 1;
+    const zt = this.talk ? settings.talkZoom / 100 : wn ? this.workZoom : lt ? (this.lockZoom || 1) : 1;
     this.talkZoomCur += (zt - this.talkZoomCur) * (1 - Math.exp(-5 * dt));
     this.camTarget.x += (fx - this.camTarget.x) * sm;
     this.camTarget.z += (fz - this.camTarget.z) * sm;
@@ -597,7 +609,8 @@ export class Game extends EventTarget {
     this.camFocus.z += ((offset * this.talkZoomCur) - this.camFocus.z) * sm;
     const dist = this.camDistanceFor(this.room) * this.zoom * this.talkZoomCur;
     const pitch = THREE.MathUtils.degToRad(this.talk ? settings.camPitch * 0.8 : settings.camPitch);
-    const ty = this.camTarget.y + 0.7;
+    this.workLookCur = (this.workLookCur || 0) + ((this.workLookY || 0) - (this.workLookCur || 0)) * sm;
+    const ty = this.camTarget.y + 0.7 + this.workLookCur;
     const lz = this.camTarget.z + this.camFocus.z; // desloca o olhar para o personagem ficar mais acima na tela
     this.camera.position.set(this.camTarget.x, ty + Math.sin(pitch) * dist, lz + Math.cos(pitch) * dist);
     // tremor da tela (golpes): deslocamento aleatório que decai
@@ -709,7 +722,7 @@ export class Game extends EventTarget {
       const d = Math.hypot(s.av.x - p.x, s.av.z - p.z) - 0.3;
       const ROLE = { vendor: ['Comprar com', 'shop'], smith: ['Ferreiro', 'smith'], quest: ['Missões com', 'missions'] }[s.def.role];
       if (d <= R) out.push({ kind: 'npc', ref: s, d, x: s.av.x, z: s.av.z, label: ROLE ? `${ROLE[0]} ${s.def.name}` : `Conversar com ${s.def.name}`,
-        act: ROLE ? () => { this.player.rot = Math.atan2(s.av.x - this.player.x, s.av.z - this.player.z); if (s.def.dialog[0]) s.av.say(s.def.dialog[0], 2500); sound.play('ui'); this.emit(ROLE[1], s); } : () => this.startTalk(s) });
+        act: ROLE ? () => this.startWork(s) : () => this.startTalk(s) });
     }
     for (const it of this.pickups.items) {
       if (it.room !== this.roomId) continue;
@@ -826,6 +839,7 @@ export class Game extends EventTarget {
 
   gestureAction(a) {
     if (a === 'none') return;
+    if (this.workNpc && !this.talk) return; // no menu do NPC de trabalho os gestos não atacam
     if (this.talk && (a === 'attack' || a === 'interact')) return this.advanceTalk();
     if (this.talk || this.dead) return;
     switch (a) {
@@ -1189,6 +1203,25 @@ export class Game extends EventTarget {
   }
 
   // ---------------- conversa ----------------
+  // NPC de trabalho (vendedora, ferreiro, missões): a câmera aproxima e deixa o NPC à esquerda
+  // com o sprite inteiro na tela; as opções aparecem à direita
+  startWork(s) {
+    this.setLock(null);
+    this.workNpc = s;
+    const p = this.player;
+    p.rot = Math.atan2(s.av.x - p.x, s.av.z - p.z);
+    s.av.rot = Math.atan2(p.x - s.av.x, p.z - s.av.z); s.wait = 999; s.target = null;
+    if (s.def.dialog[0]) s.av.say(s.def.dialog[0], 2500);
+    sound.play('ui');
+    this.emit('work', s);
+  }
+  endWork() {
+    if (!this.workNpc) return;
+    this.workNpc.wait = 1.5;
+    this.workNpc = null;
+    this.emit('workend');
+  }
+
   startTalk(s) {
     const lines = s.def.dialog.length ? s.def.dialog : ['...'];
     this.goal = null;

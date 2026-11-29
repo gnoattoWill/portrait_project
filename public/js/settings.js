@@ -320,6 +320,8 @@ export const SETTINGS_DEF = [
     { key: 'zoomMin', label: 'Zoom máximo (aproximar até %)', type: 'range', min: 20, max: 100, step: 5, def: 45 },
     { key: 'zoomMax', label: 'Zoom mínimo (afastar até %)', type: 'range', min: 100, max: 400, step: 10, def: 220 },
     { key: 'camZoom', label: 'Zoom atual', type: 'hidden', def: 1 },
+    { key: 'workNpcX', label: 'NPC de trabalho na tela: posição horizontal (% da largura)', type: 'range', min: 10, max: 50, step: 1, def: 28 },
+    { key: 'workNpcHeight', label: 'NPC de trabalho na tela: altura (% da tela)', type: 'range', min: 15, max: 80, step: 5, def: 40 },
     { key: 'talkZoom', label: 'Zoom ao conversar (%)', type: 'range', min: 20, max: 100, step: 5, def: 45 },
   ] },
   { cat: 'Som', group: 'Som', items: [

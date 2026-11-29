@@ -395,6 +395,8 @@ export class Avatar {
     const kg = striking ? 1 - Math.exp(-45 * dt) : 1 - Math.exp(-16 * dt);
     for (let i = 0; i < 3; i++) this.grip[i] += (gT[i] - this.grip[i]) * kg;
     const [gx, gy, gz] = this.grip;
+    // conversando com NPC: guarda a arma para não cobrir o NPC
+    if (this.weaponKey && this.weaponMat.map) this.weapon.visible = !this.hideWeapon && !this.fallen;
     if (this.weaponKey && !this.fallen) {
       const g = this.weaponRanged ? this.wGeoMid : this.wGeoHilt;
       if (this.weapon.geometry !== g) this.weapon.geometry = g;
