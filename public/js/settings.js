@@ -362,6 +362,9 @@ export const SETTINGS_DEF = [
     { key: 'stressClear', label: 'Remover tudo do teste', type: 'action', action: 'stressClear' },
     { key: 'benchmark', label: 'Medir FPS por 5 segundos', type: 'action', action: 'benchmark' },
   ] },
+  { cat: 'Versão', group: 'Versão', items: [
+    { key: 'changelog', label: 'Histórico de versões', type: 'changelog' },
+  ] },
   { cat: 'Jogo', group: 'Jogo', items: [
     { key: 'publishDefaults', label: 'Enviar configurações atuais como padrão do jogo (próximo build)', type: 'action', action: 'publishDefaults' },
     { key: 'gameTitle', label: 'Título do jogo', type: 'text', def: 'Mundo Cilíndrico' },
@@ -375,7 +378,7 @@ export const SETTINGS_CATS = [...new Set(SETTINGS_DEF.map(g => g.cat))];
 
 const KEY = 'cw.settings';
 const defaults = {};
-for (const g of SETTINGS_DEF) for (const it of g.items) if (it.type !== 'action' && it.type !== 'note') defaults[it.key] = it.def;
+for (const g of SETTINGS_DEF) for (const it of g.items) if (it.type !== 'action' && it.type !== 'note' && it.type !== 'changelog') defaults[it.key] = it.def;
 // padrões gravados no build (config/defaults.json → window.__GAME_DEFAULTS__): suas alterações viram o padrão do jogo
 {
   const bd = globalThis.__GAME_DEFAULTS__;

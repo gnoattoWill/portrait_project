@@ -1,0 +1,21 @@
+// Versão da build e histórico de mudanças (aparece em Configurações → Versão).
+// A cada build nova: aumentar VERSION e acrescentar uma entrada no topo do CHANGELOG.
+export const VERSION = '0.30';
+
+export const CHANGELOG = [
+  { v: '0.30', date: '2026-11-29', items: [
+    'Monstros soltam partes do corpo (pinça, pena, tentáculo, espinho) e os chefes soltam troféus raros.',
+    'O ferreiro passou a usar receitas com partes de monstros, além das moedas.',
+    'Tudo o que os monstros soltam vai direto para o inventário.',
+    'No fim da missão você escolhe até 3 tipos de item para levar para casa.',
+    'Um pássaro grande leva você até a ilha da missão e traz de volta, com uma tabela de itens, monstros derrotados e dinheiro ganho.',
+    'Nova página de versão nas configurações, com o histórico das builds.',
+  ] },
+  { v: 'antes da 0.30', date: '', items: [
+    'Mundo cilíndrico de praia com hub (vendedora, ferreiro e missões) e ilhas de missão com chefes.',
+    'Cinco tipos de arma (espada e escudo, espadas duplas, lança e escudo, cutelo e espadão), armaduras e arsenal.',
+    'Controle por tela inteira com gestos configuráveis, mira travada com zoom automático e barras de vida e stamina com régua.',
+    'Missões em pastas (fáceis, médias, difíceis e suprimentos) com checklist, inventário, mapa e barra inferior.',
+    'Som e música sintetizados, layout da HUD arrastável e configurações sem limites.',
+  ] },
+];

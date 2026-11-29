@@ -116,6 +116,10 @@ A câmera é fixa. Portas só abrem tocando nelas.
 - Em missão, tudo que você pega vai para o inventário; no fim você escolhe só alguns tipos para levar (padrão 3).
 - Um pássaro grande leva você até a ilha da missão e traz de volta, mostrando a tabela com itens, monstros derrotados e dinheiro ganho.
 
+### Versões
+- A versão da build fica em `public/js/version.js` (`VERSION`) junto com o histórico (`CHANGELOG`), mostrado em **Configurações → Versão**, na tela inicial e no título da página.
+- A cada build nova: aumentar o número (0.30 → 0.31 → ...) e acrescentar uma entrada curta no topo do histórico.
+
 ## Estrutura
 
 ```

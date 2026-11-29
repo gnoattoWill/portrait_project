@@ -10,6 +10,7 @@ import { LOOK_OPTIONS, DEFAULT_LOOK, lookSvg, normalizeLook, randomLook } from '
 import { ITEMS, WEAPON_IDS, ARMOR_IDS, weaponStats, armorStats, RECIPES } from './items.js';
 import { MISSIONS, MISSION_FOLDERS } from '/shared/world.js';
 import { BirdScene } from './cutscene.js';
+import { VERSION, CHANGELOG } from './version.js';
 import { sound } from './audio.js';
 
 const STANDALONE = !!window.__STANDALONE__;
@@ -135,9 +136,11 @@ export class UI {
 
   // ---------- tela inicial ----------
   applyTitle() {
-    document.title = settings.gameTitle || 'Mundo Cilíndrico';
+    document.title = (settings.gameTitle || 'Mundo Cilíndrico') + ' ' + VERSION;
     const h1 = $('#start h1'); if (h1) h1.textContent = settings.gameTitle || 'Mundo Cilíndrico';
     const sub = $('#start .sub'); if (sub) sub.textContent = settings.gameSubtitle || '';
+    let ver = $('#start .ver'); if (!ver && $('#start .title')) { ver = h('p', { class: 'ver' }); $('#start .title').append(ver); }
+    if (ver) ver.textContent = `build ${VERSION}`;
   }
 
   showStart() {
@@ -1326,6 +1329,9 @@ export class UI {
       return h('div', { class: 'field numfield' }, h('span', { class: 'nlabel' }, it.label),
         h('span', { class: 'nrow' }, bump(-1), inp, bump(1)));
     }
+    if (it.type === 'changelog') return h('div', { class: 'changelog' },
+      h('p', { class: 'ver' }, `Build atual: ${VERSION}`),
+      CHANGELOG.map(c => h('section', {}, h('h4', {}, c.v.startsWith('antes') ? c.v[0].toUpperCase() + c.v.slice(1) : `Build ${c.v}`, c.date ? h('small', {}, ' · ' + c.date.split('-').reverse().join('/')) : null), h('ul', {}, c.items.map(t => h('li', {}, t))))));
     if (it.type === 'note') return h('p', { class: 'muted', style: 'margin:4px 0;font-size:12px' }, it.label);
     if (it.type === 'action') return h('button', { class: 'btn', style: 'margin:3px 4px 3px 0', onclick: () => it.action === 'npcColors' ? this.openNpcColors() : it.action === 'hudEdit' ? this.hudEdit() : it.action === 'hudReset' ? (setSetting('hudLayout', ''), this.toast('Layout da HUD restaurado.')) : this.game.runAction(it.action) }, it.label);
     if (it.type === 'bool') return h('label', { class: 'field inline' }, it.label, h('input', { type: 'checkbox', checked: !!v, onchange: e => setSetting(it.key, e.target.checked) }));

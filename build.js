@@ -39,8 +39,11 @@ try {
     console.log('mundo padrão: config/world.json (' + Object.keys(w.world.rooms).length + ' cômodos)');
   }
 } catch { /* sem mundo personalizado: usa a praia original */ }
-const title = (() => { try { return JSON.parse(fs.readFileSync(path.join(root, 'config/defaults.json'), 'utf8')).settings?.gameTitle; } catch { return null; } })() || 'Mundo Cilíndrico';
+const VERSION = (fs.readFileSync(path.join(root, 'public/js/version.js'), 'utf8').match(/VERSION = '([^']+)'/) || [])[1] || '';
+console.log('build ' + VERSION);
+const title0 = (() => { try { return JSON.parse(fs.readFileSync(path.join(root, 'config/defaults.json'), 'utf8')).settings?.gameTitle; } catch { return null; } })() || 'Mundo Cilíndrico';
 
+const title = title0 + (VERSION ? ' ' + VERSION : '');
 const out = `<title>${title.replace(/</g, '')}</title>
 <meta name="theme-color" content="#9fd8f5">
 <style>
