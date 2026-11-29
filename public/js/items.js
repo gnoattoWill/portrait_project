@@ -13,6 +13,8 @@ export const ITEMS = {
   armor_iron: { name: 'Armadura de ferro', kind: 'armor', color: '#7a868e', desc: 'Reduz bastante o dano recebido.', svg: '' },
   potion: { name: 'Poção de cura', kind: 'food', heal: 4, potion: true, desc: 'Recupera vida.',
     svg: s('<path d="M19 6h10v8q11 5 11 17q0 12 -16 12q-16 0 -16 -12q0 -12 11 -17z" fill="#d8453a" stroke="#24323a" stroke-width="1.8" stroke-linejoin="round"/><rect x="17" y="3" width="14" height="5" rx="1.5" fill="#8a6a48" stroke="#24323a" stroke-width="1.6"/><path d="M14 28q10 -4 20 0" stroke="#ff9a8a" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle cx="20" cy="34" r="2" fill="#fff" opacity=".7"/>') },
+  herb: { name: 'Erva medicinal', kind: 'material', desc: 'A Marta transforma ervas em poções.',
+    svg: s('<path d="M24 44q-2 -14 -14 -22q10 0 14 10q2 -18 12 -26q-4 16 -8 38z" fill="#4e8a3a" stroke="#24323a" stroke-width="1.8" stroke-linejoin="round"/><circle cx="10" cy="20" r="4" fill="#d8453a" stroke="#24323a" stroke-width="1.6"/><circle cx="36" cy="7" r="4" fill="#d8453a" stroke="#24323a" stroke-width="1.6"/>') },
   coin: { name: 'Moeda', kind: 'money', desc: 'Dinheiro para a vendedora e o ferreiro.',
     svg: s('<circle cx="24" cy="24" r="17" fill="#e0a83a" stroke="#24323a" stroke-width="1.8"/><circle cx="24" cy="24" r="11.5" fill="none" stroke="#b8822a" stroke-width="2"/><path d="M24 16v16M20 20h7a3 3 0 0 1 0 6h-6" stroke="#8a5a1a" stroke-width="2.4" fill="none" stroke-linecap="round"/>') },
 };

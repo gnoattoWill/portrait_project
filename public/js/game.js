@@ -27,7 +27,7 @@ export class Game extends EventTarget {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 400);
-    Avatar.camPos = this.camera.position;
+    Avatar.camPos = this.camera.position; Avatar.camQuat = this.camera.quaternion;
     this.hemi = new THREE.HemisphereLight(0xffffff, 0xb8a888, 2.1);
     this.scene.add(this.hemi);
     const sun = this.sun = new THREE.DirectionalLight(0xfff2dc, 1.2);
@@ -887,6 +887,7 @@ export class Game extends EventTarget {
       case 'rock': return give('coin', 0.3, 'Só areia embaixo da pedra.');
       case 'bush': return this.toast('Só folhas.');
       case 'sign': sound.play('sign'); return this.emit('sign', o);
+      case 'herbplant': return this.pickHerb(o);
       case 'weaponrack': sound.play('equip'); return this.emit('arsenal');
       case 'bed': this.heal(settings.playerMaxHp); this.stamina = settings.staminaMax; this.emit('stamina'); return this.toast('Você descansou. Vida e stamina cheias.');
       case 'lamp': case 'chair': this.stamina = settings.staminaMax; this.emit('stamina'); return this.toast('Você descansou na sombra. Stamina cheia.');
@@ -1142,10 +1143,35 @@ export class Game extends EventTarget {
     for (const room of Object.values(this.world.rooms)) if (room.id === r.id || Object.values(room.npcs).some(n => n.mission === id))
       for (const k of [...this.npcs.dead.keys()]) if (k.startsWith(room.id + ':')) this.npcs.dead.delete(k);
     if (m.room === 'cave') for (const room of Object.values(this.world.rooms)) if (room.kind === 'cave') for (const k of [...this.npcs.dead.keys()]) if (k.startsWith(room.id + ':')) this.npcs.dead.delete(k);
-    this.mission = { id, t: performance.now() };
+    this.mission = { id, t: performance.now(), got: 0 };
+    // missão de coleta: as plantas da ilha voltam a crescer
+    if (m.type === 'gather') for (const o of Object.values(r.objects)) this.objHitCd.delete(o.id);
     await this.enterRoom(r.id, r.spawn.x, r.spawn.z);
     this.toast(`Missão: ${m.name}`);
   }
+  // ervas: vão direto para o inventário; na missão de coleta contam para o objetivo
+  pickHerb(o) {
+    const now = performance.now();
+    if ((this.objHitCd.get(o.id) || 0) > now) return this.toast('Essa erva já foi colhida. Ela volta a crescer.');
+    this.objHitCd.set(o.id, now + settings.herbRegrow * 1000);
+    this.view.shake(o.id);
+    this.inv.add('herb', 1); sound.play('pickup'); this.dirty = true; this.emit('inventory');
+    const m = this.mission && MISSIONS.find(x => x.id === this.mission.id);
+    if (m?.type === 'gather' && m.item === 'herb') {
+      this.mission.got = (this.mission.got || 0) + 1;
+      const need = settings.herbMissionCount;
+      this.floatText(this.player.x, this.player.z, `Ervas ${Math.min(this.mission.got, need)}/${need}`, 'heal', this.player.h);
+      if (this.mission.got >= need) setTimeout(() => this.completeMission(m.id), 500);
+    } else this.toast('+1 Erva medicinal');
+  }
+  // vendedora: transforma ervas em poção
+  brewPotion() {
+    const n = settings.herbsPerPotion;
+    if (this.inv.count('herb') < n) { this.toast(`Precisa de ${n} ervas.`); sound.play('block'); return false; }
+    this.inv.remove('herb', n); this.inv.add('potion', 1); this.sortInv();
+    sound.play('heal'); this.dirty = true; this.emit('inventory'); return true;
+  }
+
   completeMission(id) {
     const m = MISSIONS.find(m => m.id === id);
     if (!m) return;
@@ -1438,7 +1464,7 @@ export class Game extends EventTarget {
   }
 }
 
-const OBJ_ACTIONS = { fruittree: 'Pegar coco', tree: 'Sacudir', bush: 'Olhar', rock: 'Virar pedra', sign: 'Ler', bed: 'Descansar', lamp: 'Sentar na sombra', chair: 'Sentar', table: 'Olhar', plant: 'Olhar', fence: 'Olhar' };
+const OBJ_ACTIONS = { herbplant: 'Colher erva', weaponrack: 'Arsenal', fruittree: 'Pegar coco', tree: 'Sacudir', bush: 'Olhar', rock: 'Virar pedra', sign: 'Ler', bed: 'Descansar', lamp: 'Sentar na sombra', chair: 'Sentar', table: 'Olhar', plant: 'Olhar', fence: 'Olhar' };
 
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 // estrela de 12 pontas (balão de impacto de quadrinho)

@@ -952,7 +952,9 @@ export class UI {
     const g = this.game, P = settings.potionPrice;
     const render = () => this.openModal(`🛒 ${npc?.def.name || 'Vendedora'}`, h('div', {},
       h('p', { class: 'muted' }, '“Poções fresquinhas! Por enquanto é só isso que eu tenho.”'), this.coinsLine(),
-      this.itemRow('potion', `Recupera ${fmtNum(settings.potionHeal * settings.numScale)} de vida · 🪙 ${P} · você tem ${g.inv.count('potion')}`, `Comprar (${P})`, () => { if (g.buy('potion', P)) { this.toast('Comprou 1 poção.'); render(); } })),
+      this.itemRow('potion', `Recupera ${fmtNum(settings.potionHeal * settings.numScale)} de vida · 🪙 ${P} · você tem ${g.inv.count('potion')}`, `Comprar (${P})`, () => { if (g.buy('potion', P)) { this.toast('Comprou 1 poção.'); render(); } }),
+      h('h3', {}, 'Fazer poção com ervas'),
+      this.itemRow('herb', `${settings.herbsPerPotion} ervas medicinais = 1 poção · você tem ${g.inv.count('herb')} ervas`, 'Fazer poção', () => { if (g.brewPotion()) { this.toast('A Marta fez 1 poção com suas ervas.'); render(); } }, g.inv.count('herb') < settings.herbsPerPotion)),
       [['Fechar', () => this.closeModal(), 'primary']]);
     render();
   }
@@ -974,7 +976,7 @@ export class UI {
   openMissions(npc) {
     const g = this.game;
     const rows = MISSIONS.map(m => h('div', { class: 'shoprow mission' },
-      h('div', { class: 'si' }, h('b', {}, '🏝️ ' + m.name), h('small', {}, m.desc),
+      h('div', { class: 'si' }, h('b', {}, (m.type === 'gather' ? '🌿 ' : '🏝️ ') + m.name), h('small', {}, m.type === 'gather' ? `${m.desc} Objetivo: ${settings.herbMissionCount} ervas.` : m.desc),
         h('small', {}, `Recompensa: 🪙 ${Math.round(m.reward * settings.missionRewardMul / 100)} · concluída ${g.stats.missions?.[m.id] || 0}×`)),
       h('button', { class: 'btn primary', onclick: () => { this.closeModal(); g.startMission(m.id); } }, '⛵ Ir')));
     this.openModal(`🗺️ Missões — ${npc?.def.name || ''}`, h('div', {},
@@ -1103,14 +1105,14 @@ export class UI {
     if (it.type === 'range') {
       // número escrito (em vez de barra): digite o valor ou use − / +
       const dec = String(it.step).includes('.') ? String(it.step).split('.')[1].length : 0;
-      const clamp = x => Math.min(it.max, Math.max(it.min, Math.round(x / it.step) * it.step));
-      const put = x => { x = +clamp(x).toFixed(dec); inp.value = x; setSetting(it.key, x); };
-      const inp = h('input', { type: 'number', inputmode: 'decimal', min: it.min, max: it.max, step: it.step, value: v, class: 'num',
+      // sem limites de mínimo e máximo: qualquer número vale (os botões andam de “step” em “step”)
+      const put = x => { x = +(+x).toFixed(Math.max(dec, 4)); inp.value = x; setSetting(it.key, x); };
+      const inp = h('input', { type: 'number', inputmode: 'decimal', step: 'any', value: v, class: 'num',
         onchange: e => { const x = parseFloat(String(e.target.value).replace(',', '.')); if (Number.isFinite(x)) put(x); else e.target.value = settings[it.key]; },
         onkeydown: e => e.stopPropagation() });
-      const bump = d => h('button', { type: 'button', class: 'nbtn', 'aria-label': d < 0 ? 'Diminuir' : 'Aumentar', onclick: e => { e.preventDefault(); put((+settings[it.key] || 0) + d * it.step); } }, d < 0 ? '−' : '+');
+      const bump = d => h('button', { type: 'button', class: 'nbtn', 'aria-label': d < 0 ? 'Diminuir' : 'Aumentar', onclick: e => { e.preventDefault(); put(+((+settings[it.key] || 0) + d * it.step).toFixed(dec)); } }, d < 0 ? '−' : '+');
       return h('div', { class: 'field numfield' }, h('span', { class: 'nlabel' }, it.label),
-        h('span', { class: 'nrow' }, bump(-1), inp, bump(1), h('small', { class: 'muted' }, `${it.min}–${it.max}`)));
+        h('span', { class: 'nrow' }, bump(-1), inp, bump(1)));
     }
     if (it.type === 'note') return h('p', { class: 'muted', style: 'margin:4px 0;font-size:12px' }, it.label);
     if (it.type === 'action') return h('button', { class: 'btn', style: 'margin:3px 4px 3px 0', onclick: () => it.action === 'npcColors' ? this.openNpcColors() : it.action === 'hudEdit' ? this.hudEdit() : it.action === 'hudReset' ? (setSetting('hudLayout', ''), this.toast('Layout da HUD restaurado.')) : this.game.runAction(it.action) }, it.label);

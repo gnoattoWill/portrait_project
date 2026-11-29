@@ -5,7 +5,7 @@
 
 import { DEFAULT_TILESET, TILESET_VERSION, RETIRED_IDS, GROUND_REMAP, tilesetMap } from './tileset.js';
 
-export const WORLD_VERSION = 3;
+export const WORLD_VERSION = 4;
 
 export function makeId(prefix = '') {
   // crypto.randomUUID não existe em contextos http (LAN), então usamos Math.random
@@ -366,6 +366,7 @@ export function normalizeWorld(w) {
   delete out.rooms.testroom; // sala de testes removida
   if ((w.version || 1) < 2) ensureHub(out); // saves antigos ganham o hub e as ilhas de missão
   if ((w.version || 1) < 3) compactHub(out); // hub menor, só com os NPCs novos
+  if ((w.version || 1) < 4) ensureHub(out); // ilha das ervas
   out.rooms.main.outdoor = true;
   out.rooms.main.wall = null;
   return out;
@@ -376,6 +377,7 @@ export function normalizeWorld(w) {
 export const MISSIONS = [
   { id: 'crabs', name: 'Ilha dos Caranguejos', desc: 'Caranguejos e siris dominaram a ilha. Derrote o Caranguejo-rei.', room: 'isl_crabs', reward: 30 },
   { id: 'reef', name: 'Recife dos Polvos', desc: 'Polvos, ouriços e gaivotas protegem o recife. Derrote o Polvo Ancião.', room: 'isl_reef', reward: 45 },
+  { id: 'herbs', type: 'gather', item: 'herb', name: 'Bosque das Ervas', desc: 'Colete ervas medicinais no bosque. A Marta faz poções com elas.', room: 'isl_herbs', reward: 20 },
   { id: 'cave', name: 'Caverna do Polvo Gigante', desc: 'Desça até o fundo da caverna e derrote o Polvo Gigante.', room: 'cave', reward: 70 },
 ];
 
@@ -435,6 +437,18 @@ export function ensureHub(world) {
     foe(r, { name: 'Ouriço', sprite: 'urchin', x: 26.5, z: 25.5, behavior: 'idle', radius: 0, speed: 0, ai: 'ranged', hp: 2, damage: 1, aggro: 6, projSpeed: 5, fireRate: 2.6, drop: 'shell', dropChance: 0.5, respawn: 0 });
     foe(r, { name: 'Gaivota', sprite: 'bat', x: 20.5, z: 18.5, radius: 5, speed: 2.4, ai: 'melee', hp: 2, damage: 1, windup: 0.3, drop: 'shell', dropChance: 0.5, respawn: 0 });
     foe(r, { name: 'Polvo Ancião', sprite: 'octopus', x: 20, z: 9.5, behavior: 'idle', radius: 3, speed: 1.2, ai: 'boss', boss: true, mission: 'reef', hp: 32, damage: 2, aggro: 9, reach: 2, windup: 0.8, projSpeed: 6, projDamage: 1, fireRate: 2, drop: 'fruit', dropChance: 1, respawn: 0, hue: -60 });
+  }
+  if (!world.rooms.isl_herbs) {
+    const r = makeIsland(world, 'isl_herbs', 'Bosque das Ervas', 34, 34, 37);
+    // ervas espalhadas pela grama (só dão para colher na missão; renascem a cada missão)
+    const rnd = mulberry32(5);
+    for (let i = 0, n = 0; i < 200 && n < 14; i++) {
+      const x = 6 + Math.floor(rnd() * 22), z = 6 + Math.floor(rnd() * 20);
+      const o = { id: makeId('o'), t: 'herbplant', x, z };
+      if (ts.has('herbplant') && canPlace(r, o, ts)) { r.objects[o.id] = o; n++; }
+    }
+    foe(r, { name: 'Gaivota', sprite: 'bat', x: 10.5, z: 10.5, radius: 5, speed: 2.2, ai: 'melee', hp: 2, damage: 1, windup: 0.35, respawn: 0 });
+    foe(r, { name: 'Caranguejo', sprite: 'slime', x: 24.5, z: 14.5, radius: 3, speed: 1.4, ai: 'melee', hp: 3, damage: 1, respawn: 0 });
   }
   // chefe da caverna vira missão
   for (const r of Object.values(world.rooms)) for (const n of Object.values(r.npcs)) if (n.name === 'Polvo Gigante' && n.boss && !n.mission) n.mission = 'cave';

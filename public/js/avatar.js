@@ -61,6 +61,7 @@ function eyesSvg(svg, mode = 'blink') {
 }
 
 const SPR_W = 0.95, SPR_H = 1.42;
+const _qz = new THREE.Quaternion(), _zAxis = new THREE.Vector3(0, 0, 1);
 const HAND_Y = 0.66; // altura da mão que segura a arma
 const unitGeo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
 const shadowGeo = new THREE.PlaneGeometry(0.75, 0.5).rotateX(-Math.PI / 2);
@@ -75,6 +76,7 @@ function slashTexture() {
 
 export class Avatar {
   static camPos = null; // posição da câmera (para desenhar a arma na frente do chão)
+  static camQuat = null; // orientação da câmera (arma sempre de frente para ela)
   constructor(scene, { name = '', look = null, labels, sprite = null, sheets = null, hue = 0 } = {}) {
     this.scene = scene; this.hue = +hue || 0;
     this.group = new THREE.Group();
@@ -298,6 +300,15 @@ export class Avatar {
     mesh.scale.multiplyScalar((d - dl) / d);
   }
 
+  // a arma fica de frente para a câmera (inclusive na inclinação): assim o tamanho na tela
+  // é o mesmo apontando para cima, para baixo ou para os lados
+  faceCamera(mesh, angle, camYaw) {
+    const q = Avatar.camQuat;
+    if (!q) { mesh.rotation.set(0, camYaw, angle); return; }
+    _qz.setFromAxisAngle(_zAxis, angle);
+    mesh.quaternion.copy(q).multiply(_qz);
+  }
+
   setOffhand(kind) {
     if (this.offKind === kind) return;
     this.offKind = kind;
@@ -392,7 +403,7 @@ export class Avatar {
       // "para cima" do sprite gira até (wdx, -wdz) na tela (afastar-se = subir).
       // Tamanho sempre igual; a mão fica alta o bastante para a lâmina não entrar no chão.
       // O arco fica de lado (corda virada para o personagem, curva para onde mira).
-      this.weapon.rotation.set(0, camYaw, Math.atan2(-wdx, -wdz * 0.5) + (this.weaponRanged ? Math.PI / 2 : 0));
+      this.faceCamera(this.weapon, Math.atan2(-wdx, -wdz * 0.5) + (this.weaponRanged ? Math.PI / 2 : 0), camYaw);
       const M = this.wMeta || {};
       this.weapon.scale.set(M.wid || 1, M.len || 1, 1);
       if (!this.facingBack) this.pullToCamera(this.weapon, 0);
@@ -414,7 +425,7 @@ export class Avatar {
           const a2 = back ? this.wAng : Math.atan2(wdx, wdz) + 0.35 * hs;
           const r2 = back ? reach : 0;
           oh.position.set(back ? Math.sin(a2) * r2 : ox, back ? HAND_Y + bob : oy, (back ? Math.cos(a2) * r2 : 0.03) + (this.facingBack ? -0.06 : 0.01));
-          oh.rotation.set(0, camYaw, Math.atan2(-Math.sin(a2), -Math.cos(a2) * 0.5));
+          this.faceCamera(oh, Math.atan2(-Math.sin(a2), -Math.cos(a2) * 0.5), camYaw);
           oh.scale.set(1, (this.wMeta?.len || 1), 1);
           if (!this.facingBack) this.pullToCamera(oh, 0);
         }

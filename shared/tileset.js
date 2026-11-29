@@ -7,7 +7,7 @@
 //  objetos: w,h (tamanho em unidades do mundo), solid, flat (deitado no chão),
 //           fw,fd (pegada em tiles: largura x profundidade)
 
-export const TILESET_VERSION = 11;
+export const TILESET_VERSION = 12;
 
 const L = '#24323a'; // traço
 const O = `stroke="${L}" stroke-width="1.8" stroke-linejoin="round"`;
@@ -69,6 +69,8 @@ export const DEFAULT_TILESET = [
     svg: S('0 0 64 58', `<path d="M10 56l14 -40M50 56l-20 -26M18 40l32 0" stroke="#7a5a3a" stroke-width="3"/><path d="M22 18l14 -14l16 30l-10 6z" fill="#3f8fa0" ${O}/><path d="M28 14l14 18" stroke="#e8e2d4" stroke-width="3"/>`) },
   { id: 'weaponrack', name: 'Arsenal (trocar de arma)', cat: 'object', w: 1.3, h: 1.4, solid: true,
     svg: S('0 0 84 90', `<rect x="6" y="8" width="72" height="8" rx="2" fill="#8a6a48" ${O}/><rect x="6" y="58" width="72" height="8" rx="2" fill="#8a6a48" ${O}/><rect x="8" y="8" width="6" height="80" fill="#6e5238" ${O}/><rect x="70" y="8" width="6" height="80" fill="#6e5238" ${O}/><path d="M26 4v50" stroke="#c8ccd0" stroke-width="5" stroke-linecap="round"/><path d="M26 4v50" stroke="${L}" stroke-width="1.4"/><rect x="20" y="50" width="12" height="4" fill="#6e5238" ${O}/><path d="M44 2v60" stroke="#8a6a48" stroke-width="3"/><path d="M44 2l-4 9h8z" fill="#9aa4ac" ${O}/><path d="M60 6v46" stroke="#9aa4ac" stroke-width="7"/><path d="M60 6v46" stroke="${L}" stroke-width="1.4"/><rect x="53" y="50" width="14" height="4" fill="#3f8fa0" ${O}/>`) },
+  { id: 'herbplant', name: 'Erva medicinal', cat: 'object', w: 0.7, h: 0.6, solid: false,
+    svg: S('0 0 48 40', `<path d="M24 38q-2 -12 -12 -18q8 0 12 8q2 -14 10 -20q-4 12 -6 30z" fill="#4e8a3a" ${O}/><path d="M24 38q4 -10 14 -12q-6 6 -10 12z" fill="#6aa84f" ${O}/><circle cx="12" cy="18" r="3.4" fill="#d8453a" ${O}/><circle cx="34" cy="8" r="3.4" fill="#d8453a" ${O}/><circle cx="38" cy="24" r="3" fill="#f2ede2" ${O}/>`) },
   { id: 'anvil', name: 'Bigorna', cat: 'object', w: 1.1, h: 0.8, solid: true,
     svg: S('0 0 72 52', `<path d="M4 8h48q14 0 18 8h-22l-4 10h-18l-6 -10h-16z" fill="#5e6a74" ${O}/><path d="M24 26h16l6 18h-28z" fill="#4a545c" ${O}/><rect x="12" y="44" width="40" height="7" rx="2" fill="#3a4248" ${O}/>`) },
   { id: 'stall', name: 'Barraca', cat: 'object', w: 1.8, h: 1.6, solid: true, fw: 2, fd: 1,

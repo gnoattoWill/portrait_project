@@ -3,10 +3,11 @@ import assert from 'node:assert';
 import { createDefaultWorld, applyOp, portalRoomOps, normalizeWorld, makeId } from '../shared/world.js';
 
 const w = createDefaultWorld(42);
-assert.ok(w.rooms.main && Object.keys(w.rooms).length === 8 && !w.rooms.testroom, 'mundo padrão: cabana, quiosque, 3 níveis de caverna e 2 ilhas');
+assert.ok(w.rooms.main && Object.keys(w.rooms).length === 9 && !w.rooms.testroom, 'mundo padrão: cabana, quiosque, 3 níveis de caverna e 3 ilhas');
 assert.ok(!Object.values(w.rooms.main.npcs).some(n => n.hostile), 'hub sem hostis');
 assert.deepEqual(['vendor', 'smith', 'quest'].map(r => Object.values(w.rooms.main.npcs).some(n => n.role === r)), [true, true, true], 'NPCs do hub');
 assert.ok(Object.values(Object.values(w.rooms).find(r => r.name === 'Cabana').objects).some(o => o.t === 'weaponrack'), 'arsenal na cabana');
+assert.ok(Object.values(w.rooms.isl_herbs.objects).filter(o => o.t === 'herbplant').length >= 8, 'ervas no bosque');
 for (const m of ['crabs', 'reef', 'cave']) assert.ok(Object.values(w.rooms).some(r => Object.values(r.npcs).some(n => n.mission === m && n.boss)), 'chefe da missão ' + m);
 // save antigo (versão 1) ganha o hub
 const old = JSON.parse(JSON.stringify(w)); old.version = 1; delete old.rooms.isl_crabs; delete old.rooms.isl_reef;
