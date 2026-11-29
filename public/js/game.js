@@ -196,6 +196,7 @@ export class Game extends EventTarget {
     this.ctrl.vx = this.ctrl.vz = 0;
     this.portalArmed = false;
     this.camTarget.set(this.player.x, 0, this.player.z);
+    this.snapCamera();
     this.view.setGrid(this.build.active && settings.showGrid);
     this.applyLook();
     this.updateRemoteVisibility();
@@ -355,9 +356,13 @@ export class Game extends EventTarget {
       if (!r) return;
       const first = !r.st;
       r.st = m.st;
+      const prevRoom = r.room;
       if (first || m.st.room !== r.room || Math.hypot(m.st.x - r.av.x, m.st.z - r.av.z) > 5) { r.av.x = m.st.x; r.av.z = m.st.z; }
       r.room = m.st.room;
-      r.av.setVisible(r.room === this.roomId);
+      // outros jogadores chegam e vão embora de pássaro
+      if (m.st.room === this.roomId && prevRoom !== this.roomId) { r.av.setVisible(false); this.emit('remotebird', { r, mode: 'drop' }); }
+      else if (prevRoom === this.roomId && m.st.room !== this.roomId && !first) this.emit('remotebird', { r, mode: 'pickup' });
+      else if (!r.bird) r.av.setVisible(r.room === this.roomId);
     });
     n.on('profile', m => { const r = this.remotes.get(m.id); if (r) r.av.setProfile(m.name, m.look); this.emit('players'); });
     n.on('op', m => this.doOps(m.ops, { local: false }).then(() => { this.dirty = false; }));
@@ -368,6 +373,7 @@ export class Game extends EventTarget {
       this.emit('world');
     });
     n.on('chat', m => this.emit('chat', m));
+    n.on('party', m => { if (m.room === this.roomId && !this.mission && !this.cutscene && this.running) this.emit('party', m); });
     n.on('saved', () => this.emit('saved', 0));
     n.on('disconnect', () => {
       this.toast('Desconectado do servidor. Continuando offline.');
@@ -415,7 +421,7 @@ export class Game extends EventTarget {
   bindPointer() {
     const c = this.canvas, inp = this.input;
     let painting = false, lastCell = null;
-    const ok = () => this.running && this.player;
+    const ok = () => this.running && this.player && !this.cutscene;
     // zona de baixo: toque rápido = ataque
     inp.on('attackTap', e => { if (!ok()) return; if (this.talk) return this.advanceTalk(); this.attackTap(); });
     // zona de cima: interagir / travar mira
@@ -545,11 +551,11 @@ export class Game extends EventTarget {
 
     let move = inp.getMove();
     if (this.workNpc && move.mag > 0.35) this.endWork(); // andar sai da conversa de trabalho
-    if (this.talk || this.dead) move = { x: 0, y: 0, mag: 0 };
+    if (this.talk || this.dead || this.cutscene) move = { x: 0, y: 0, mag: 0 };
     if (this.lockTarget()) move.mag *= settings.lockStrafe / 100;
     this.ctrl.step(this.player, dt, move, this.camYaw, this.view);
     this.updateLock(move);
-    this.player.hideWeapon = !!(this.workNpc || this.talk);
+    this.player.hideWeapon = !!(this.workNpc || this.talk || this.cutscene);
     this.player.update(dt, this.camYaw, (x, z) => this.view.heightAt(x, z));
     this.checkPortals();
     this.updateFocus();
@@ -720,7 +726,7 @@ export class Game extends EventTarget {
     for (const s of this.npcs.list.values()) {
       if (s.deadUntil || s.def.hostile || (s.def.attackable && !s.def.dialog.length)) continue;
       const d = Math.hypot(s.av.x - p.x, s.av.z - p.z) - 0.3;
-      const ROLE = { vendor: ['Comprar com', 'shop'], smith: ['Ferreiro', 'smith'], quest: ['Missões com', 'missions'] }[s.def.role];
+      const ROLE = { vendor: ['Comprar com', 'shop'], smith: ['Ferreiro', 'smith'], quest: ['Missões com', 'missions'], net: ['Multijogador com', 'net'] }[s.def.role];
       if (d <= R) out.push({ kind: 'npc', ref: s, d, x: s.av.x, z: s.av.z, label: ROLE ? `${ROLE[0]} ${s.def.name}` : `Conversar com ${s.def.name}`,
         act: ROLE ? () => this.startWork(s) : () => this.startTalk(s) });
     }
@@ -1180,7 +1186,7 @@ export class Game extends EventTarget {
     if (!this.pay(price)) return false;
     if (this.needsParts()) for (const [p, n] of Object.entries(RECIPES[id] || {})) this.inv.remove(p, n);
     if (w) { this.addToArsenal(id); this.toast(`${ITEMS[id].name} forjada! Está no arsenal da sua cabana.`); }
-    else { this.stats.armors.push(id); this.toast(`${ITEMS[id].name} pronta! Vista pelo arsenal.`); }
+    else { this.stats.armors.push(id); this.toast(`${ITEMS[id].name} pronta! Vista pelo arsenal.`); this.emit('tutorial', 'armor'); }
     sound.play('equip'); this.emit('inventory'); return true;
   }
   async startMission(id) {
@@ -1238,6 +1244,22 @@ export class Game extends EventTarget {
   }
 
   // ---------------- conversa ----------------
+  // antes de uma cena (pássaro): para tudo, solta a mira e põe a câmera no lugar certo na hora
+  prepareCutscene() {
+    this.cutscene = true;
+    this.endWork(); if (this.talk) this.endTalk(); this.setLock(null);
+    this.ctrl.vx = this.ctrl.vz = 0;
+    this.input.enabled = false; this.input.endJoy?.();
+    this.snapCamera();
+  }
+  snapCamera() {
+    const p = this.player;
+    this.talkZoomCur = 1; this.lockZoom = 1; this.workLookCur = 0; this.workLookY = 0;
+    this.camTarget.set(p.x, p.y, p.z);
+    this.camFocus.z = settings.camOffset;
+  }
+  endCutscene() { this.cutscene = false; this.carried = false; this.input.enabled = true; }
+
   // NPC de trabalho (vendedora, ferreiro, missões): a câmera aproxima e deixa o NPC à esquerda
   // com o sprite inteiro na tela; as opções aparecem à direita
   startWork(s) {
@@ -1249,6 +1271,7 @@ export class Game extends EventTarget {
     if (s.def.dialog[0]) s.av.say(s.def.dialog[0], 2500);
     sound.play('ui');
     this.emit('work', s);
+    this.emit('tutorial', 'npcs');
   }
   endWork() {
     if (!this.workNpc) return;
@@ -1266,6 +1289,7 @@ export class Game extends EventTarget {
     p.rot = Math.atan2(s.av.x - p.x, s.av.z - p.z);
     s.wait = 999; s.target = null;
     this.emit('talk', { name: s.def.name, text: lines[0], last: lines.length === 1 });
+    this.emit('tutorial', 'npcs');
   }
 
   advanceTalk() {
@@ -1377,7 +1401,7 @@ export class Game extends EventTarget {
   }
 
   damagePlayer(dmg, fx, fz, by = '') {
-    if (this.invulnT > 0 || this.dead || dmg <= 0) return;
+    if (this.invulnT > 0 || this.dead || dmg <= 0 || this.cutscene) return;
     if (by) this.lastHitBy = by;
     if (settings.godMode) { this.floatText(this.player.x, this.player.z, 'invencível', 'miss', 1.4); this.invulnT = 0.3; return; }
     // escudo: chance de bloquear (gasta stamina); opcionalmente só golpes vindos da frente

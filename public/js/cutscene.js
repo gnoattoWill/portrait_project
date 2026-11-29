@@ -28,7 +28,19 @@ export class BirdScene {
     this.carry = el.querySelector('.carry'); this.caption = el.querySelector('.caption'); this.card = el.querySelector('.card');
     el.addEventListener('pointerdown', e => { if (e.target.closest('.card')) return; this.fast = true; for (const a of this.anims) a.finish(); });
     document.body.append(el);
-    game.input.enabled = false;
+    game.prepareCutscene();
+  }
+  // tamanho do pássaro e do personagem carregado iguais ao sprite do personagem na tela,
+  // e o pássaro posicionado para o desenho carregado cair exatamente sobre o sprite
+  layout() {
+    const g = this.g, p = g.player;
+    const feet = g.screenOf(p.x, 0, p.z), head = g.screenOf(p.x, p.h, p.z);
+    const ph = Math.max(30, Math.abs(feet.y - head.y));
+    const bw = Math.max(120, Math.min(innerWidth * 0.8, ph * 2.6));
+    this.bird.style.width = bw + 'px';
+    const cw = ph * (64 / 96);
+    Object.assign(this.carry.style, { width: cw + 'px', left: (bw * 0.52 - cw / 2) + 'px', top: (bw * 0.5) + 'px' });
+    return { x: feet.x - bw * 0.52, y: head.y - bw * 0.5, bw };
   }
   // anima um elemento (uma etapa da cena)
   run(node, frames, ms, easing = 'ease-in-out') {
@@ -40,12 +52,13 @@ export class BirdScene {
   setPlayerImg(src) { this.carry.querySelector('img').src = src; }
   // 1) desce até o personagem, agarra e sobe
   async pickup() {
-    const s = this.playerScreen(), bw = this.bird.offsetWidth || 200;
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); // câmera já no lugar
+    const t = this.layout(), bw = t.bw;
     this.carry.style.opacity = '0';
-    await this.run(this.bird, [{ transform: `translate(${-bw - 40}px, -220px) rotate(12deg)` }, { transform: `translate(${s.x - bw / 2}px, ${s.y - bw * 0.62}px) rotate(0deg)` }], 950, 'ease-out');
+    await this.run(this.bird, [{ transform: `translate(${-bw - 40}px, ${t.y - 260}px)` }, { transform: `translate(${t.x}px, ${t.y}px)` }], 950, 'ease-out');
     this.g.carried = true; this.carry.style.opacity = '1';
-    this.g.sound?.play?.('swing');
-    await this.run(this.bird, [{ transform: `translate(${s.x - bw / 2}px, ${s.y - bw * 0.62}px)` }, { transform: `translate(${innerWidth + 60}px, -260px) rotate(-14deg)` }], 850, 'ease-in');
+    await this.run(this.bird, [{ transform: `translate(${t.x}px, ${t.y}px)` }, { transform: `translate(${t.x}px, ${t.y - 18}px)` }], 160, 'ease-out'); // tranco ao agarrar
+    await this.run(this.bird, [{ transform: `translate(${t.x}px, ${t.y - 18}px)` }, { transform: `translate(${innerWidth + 60}px, ${-bw}px)` }], 850, 'ease-in');
   }
   // 2) voando sobre as nuvens (céu cobre o jogo); fica até `until` terminar (mínimo de tempo)
   async travel(text, until = null, minMs = 1700) {
@@ -73,10 +86,37 @@ export class BirdScene {
     this.el.classList.remove('flying');
     this.run(this.bird, [{ transform: `translate(${innerWidth / 2 - bw / 2}px, ${innerHeight * 0.36}px)` }, { transform: `translate(${innerWidth + 80}px, -240px)` }], 500, 'ease-in');
     await this.run(this.sky, [{ opacity: 1 }, { opacity: 0 }], 500);
-    const s = this.playerScreen();
-    await this.run(this.bird, [{ transform: `translate(${-bw - 40}px, -220px) rotate(12deg)` }, { transform: `translate(${s.x - bw / 2}px, ${s.y - bw * 0.62}px)` }], 950, 'ease-out');
+    this.g.snapCamera();
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const t = this.layout(), b2 = t.bw;
+    this.carry.style.opacity = '1';
+    await this.run(this.bird, [{ transform: `translate(${-b2 - 40}px, ${t.y - 260}px)` }, { transform: `translate(${t.x}px, ${t.y}px)` }], 950, 'ease-out');
     this.g.carried = false; this.carry.style.opacity = '0';
-    await this.run(this.bird, [{ transform: `translate(${s.x - bw / 2}px, ${s.y - bw * 0.62}px)` }, { transform: `translate(${innerWidth + 60}px, -260px) rotate(-14deg)` }], 800, 'ease-in');
+    await this.run(this.bird, [{ transform: `translate(${t.x}px, ${t.y}px)` }, { transform: `translate(${innerWidth + 60}px, ${-b2}px)` }], 800, 'ease-in');
   }
-  close() { this.el.remove(); this.g.carried = false; this.g.input.enabled = true; }
+  close() { this.el.remove(); this.g.endCutscene(); }
+}
+
+// pássaro trazendo/levando OUTRO jogador (não bloqueia o jogo): mode 'drop' ou 'pickup'
+export async function birdVisit(game, r, mode, lookSrc) {
+  const av = r.av; if (r.bird) return; r.bird = true;
+  const el = document.createElement('div');
+  el.className = 'birdvisit';
+  el.innerHTML = `<div class="bird"><div class="carry"><img alt="" src="${lookSrc}"></div>${BIRD_SVG}</div>`;
+  document.body.append(el);
+  const bird = el.querySelector('.bird'), carry = el.querySelector('.carry');
+  const feet = game.screenOf(av.x, 0, av.z), head = game.screenOf(av.x, av.h, av.z);
+  const ph = Math.max(24, Math.abs(feet.y - head.y)), bw = Math.max(90, Math.min(innerWidth * 0.7, ph * 2.6)), cw = ph * (64 / 96);
+  bird.style.width = bw + 'px';
+  Object.assign(carry.style, { width: cw + 'px', left: (bw * 0.52 - cw / 2) + 'px', top: (bw * 0.5) + 'px', opacity: mode === 'drop' ? '1' : '0' });
+  const x = feet.x - bw * 0.52, y = head.y - bw * 0.5, k = 100 / Math.max(10, settings.birdSpeed || 100);
+  const go = (a, b, ms, e) => bird.animate([{ transform: a }, { transform: b }], { duration: ms * k, easing: e, fill: 'forwards' }).finished;
+  try {
+    await go(`translate(${-bw - 40}px, ${y - 260}px)`, `translate(${x}px, ${y}px)`, 950, 'ease-out');
+    if (mode === 'drop') { carry.style.opacity = '0'; av.setVisible(true); }
+    else { carry.style.opacity = '1'; av.setVisible(false); }
+    await go(`translate(${x}px, ${y}px)`, `translate(${innerWidth + 60}px, ${-bw}px)`, 800, 'ease-in');
+  } catch {}
+  el.remove(); r.bird = false;
+  av.setVisible(r.room === game.roomId);
 }

@@ -1,8 +1,15 @@
 // Versão da build e histórico de mudanças (aparece em Configurações → Versão).
 // A cada build nova: aumentar VERSION e acrescentar uma entrada no topo do CHANGELOG.
-export const VERSION = '0.30';
+export const VERSION = '0.31';
 
 export const CHANGELOG = [
+  { v: '0.31', date: '2026-11-29', items: [
+    'Cena do pássaro corrigida: o personagem para de andar ao escolher a missão e ao terminar, a câmera volta ao lugar e o desenho carregado fica do tamanho e na posição do personagem.',
+    'Menus dos NPCs de trabalho (missões, loja, ferreiro) agora aparecem à direita, no formato dos botões, sem cobrir o NPC.',
+    'Nova NPC Lia (rede local): conecta ao servidor do multijogador, mostra quem está jogando e desconecta.',
+    'No multijogador, os outros jogadores chegam e vão embora de pássaro, e quem está na mesma sala vai junto para a missão.',
+    'Tutoriais com prints na primeira vez que você vê algo novo (movimento, ataque, monstros, armas, armaduras, NPCs); dá para rever no Menu → Tutoriais.',
+  ] },
   { v: '0.30', date: '2026-11-29', items: [
     'Monstros soltam partes do corpo (pinça, pena, tentáculo, espinho) e os chefes soltam troféus raros.',
     'O ferreiro passou a usar receitas com partes de monstros, além das moedas.',

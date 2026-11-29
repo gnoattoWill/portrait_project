@@ -180,6 +180,9 @@ server.on('upgrade', (req, sock) => {
       case 'chat':
         broadcast({ type: 'chat', id, name: client.name, text: String(m.text || '').slice(0, 200) });
         break;
+      case 'party': // missão em grupo: quem estiver na mesma sala vai junto (de pássaro)
+        broadcast({ type: 'party', id, name: client.name, mission: String(m.mission || '').slice(0, 24), room: String(m.room || '').slice(0, 40) }, id);
+        break;
       case 'save':
         saveNow(); ws.send({ type: 'saved' });
         break;

@@ -5,7 +5,7 @@
 
 import { DEFAULT_TILESET, TILESET_VERSION, RETIRED_IDS, GROUND_REMAP, tilesetMap } from './tileset.js';
 
-export const WORLD_VERSION = 4;
+export const WORLD_VERSION = 5;
 
 export function makeId(prefix = '') {
   // crypto.randomUUID não existe em contextos http (LAN), então usamos Math.random
@@ -62,7 +62,7 @@ export function sanitizeNpc(n) {
     respawn: num(n.respawn, 20, 0, 3600),
     hue: num(n.hue, 0, -180, 180),
     chargeDist: num(n.chargeDist, 0, 0, 30),
-    role: ['vendor', 'smith', 'quest'].includes(n.role) ? n.role : '',
+    role: ['vendor', 'smith', 'quest', 'net'].includes(n.role) ? n.role : '',
     mission: typeof n.mission === 'string' ? n.mission.slice(0, 24) : '',
     dialog: Array.isArray(n.dialog) ? n.dialog.map(l => String(l).slice(0, 200)).filter(Boolean).slice(0, 30) : [],
   };
@@ -366,7 +366,7 @@ export function normalizeWorld(w) {
   delete out.rooms.testroom; // sala de testes removida
   if ((w.version || 1) < 2) ensureHub(out); // saves antigos ganham o hub e as ilhas de missão
   if ((w.version || 1) < 3) compactHub(out); // hub menor, só com os NPCs novos
-  if ((w.version || 1) < 4) ensureHub(out); // ilha das ervas
+  if ((w.version || 1) < 5) ensureHub(out); // ilha das ervas e NPC da rede
   out.rooms.main.outdoor = true;
   out.rooms.main.wall = null;
   return out;
@@ -423,6 +423,7 @@ export function ensureHub(world) {
   const has = role => Object.values(main.npcs).some(n => n.role === role);
   if (!has('vendor')) { add(main, { name: 'Marta', role: 'vendor', x: 21.5, z: 30.5, look: { skin: '#e0b48e', hair: 'long', hairColor: '#5a3a28', shirt: 'tee', shirtColor: '#e0a83a', pantsColor: '#24323a', hat: 'straw' }, dialog: ['Poções fresquinhas!'] }); put(main, 'stall', 20, 28); }
   if (!has('smith')) { add(main, { name: 'Bruno', role: 'smith', x: 34.5, z: 30.5, look: { skin: '#8a5a3c', hair: 'short', hairColor: '#1e1a18', shirt: 'tank', shirtColor: '#5e6a74', pantsColor: '#3a2a20', hat: 'none' }, dialog: ['Forjo armas e armaduras.'] }); put(main, 'anvil', 35, 29); }
+  if (!has('net')) add(main, { name: 'Lia', role: 'net', x: 13.5, z: 23.5, look: { skin: '#e8c4a0', hair: 'short', hairColor: '#3a5a8a', shirt: 'tee', shirtColor: '#7e4a80', pantsColor: '#24323a', hat: 'none' }, dialog: ['Os pássaros trazem seus amigos da rede local até aqui!'] });
   if (!has('quest')) add(main, { name: 'Capitã Iara', role: 'quest', x: 27.5, z: 36.5, look: { skin: '#c99872', hair: 'tied', hairColor: '#2a1e18', shirt: 'open', shirtColor: '#3f8fa0', pantsColor: '#24323a', hat: 'cap', hatColor: '#24323a' }, dialog: ['Precisa de um barco? Tenho missões.'] });
   // 3) arsenal na cabana
   const home = Object.values(world.rooms).find(r => r.name === 'Cabana');
@@ -506,7 +507,7 @@ export function compactHub(world, W = 34, H = 34) {
   // NPCs: só os do hub
   const role = r => Object.values(old.npcs).find(n => n.role === r);
   const keep = (r, x, z) => { const n = role(r); if (n) main.npcs[n.id] = { ...n, x, z, behavior: 'idle' }; };
-  keep('vendor', 11.5, 19.5); keep('smith', 22.5, 19.5); keep('quest', 16.5, 25.5);
+  keep('vendor', 11.5, 19.5); keep('smith', 22.5, 19.5); keep('quest', 16.5, 25.5); keep('net', 13.5, 23.5);
   const put = (t, x, z) => { const o = { id: makeId('o'), t, x, z }; if (ts.has(t) && canPlace(main, o, ts)) main.objects[o.id] = o; };
   put('stall', 10, 16); put('anvil', 22, 17); put('lamp', 10, 23); put('lamp', 23, 23);
   // coqueiros na areia

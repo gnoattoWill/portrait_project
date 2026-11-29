@@ -248,7 +248,7 @@ export class NpcManager {
     switch (A.state) {
       case 'idle': case 'return':
         if (seen && homeD < leash) {
-          A.state = 'alert'; A.t = settings.aiReaction; g.floatText(av.x, av.z, '!', 'alert', av.h); sound.play('alert'); s.combatT = 3;
+          A.state = 'alert'; A.t = settings.aiReaction; g.floatText(av.x, av.z, '!', 'alert', av.h); sound.play('alert'); s.combatT = 3; g.emit('tutorial', 'mobs'); g.emit('tutorial', 'attack');
           // avisa os companheiros por perto
           if (settings.aiGroupAlert > 0) for (const o of this.list.values()) if (o !== s && o.def.hostile && !o.deadUntil && (o.ai.state === 'idle' || o.ai.state === 'return') && Math.hypot(o.av.x - av.x, o.av.z - av.z) < settings.aiGroupAlert) { o.ai.state = 'alert'; o.ai.t = settings.aiReaction + 0.2; o.combatT = 3; }
           return { tx: null, speed: 0 };

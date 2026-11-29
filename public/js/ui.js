@@ -9,8 +9,9 @@ import { makeId, clone, normalizeWorld, sanitizeEntry, NPC_BEHAVIORS, ROOM_KINDS
 import { LOOK_OPTIONS, DEFAULT_LOOK, lookSvg, normalizeLook, randomLook } from './character.js';
 import { ITEMS, WEAPON_IDS, ARMOR_IDS, weaponStats, armorStats, RECIPES } from './items.js';
 import { MISSIONS, MISSION_FOLDERS } from '/shared/world.js';
-import { BirdScene } from './cutscene.js';
+import { BirdScene, birdVisit } from './cutscene.js';
 import { VERSION, CHANGELOG } from './version.js';
+import { Tutorials, TUTORIALS, resetTutorials } from './tutorial.js';
 import { sound } from './audio.js';
 
 const STANDALONE = !!window.__STANDALONE__;
@@ -209,6 +210,7 @@ export class UI {
   }
 
   enterGame() {
+    setTimeout(() => this.game.emit('tutorial', 'move'), 1200);
     setTimeout(() => this.renderInv(), 0);
     $('#start').classList.add('hidden');
     $('#hud').classList.remove('hidden');
@@ -257,6 +259,10 @@ export class UI {
     g.addEventListener('missions', e => this.openMissions(e.detail));
     g.addEventListener('arsenal', () => this.openArsenal());
     g.addEventListener('work', e => this.openWork(e.detail));
+    g.addEventListener('remotebird', e => { const { r, mode } = e.detail; if (settings.birdCutscene) birdVisit(g, r, mode, svgToDataUrl(lookSvg(r.av.look || {}))); else r.av.setVisible(r.room === g.roomId); });
+    g.addEventListener('party', e => { this.toast(`${e.detail.name} chamou você para a missão!`); this.closeModal(); this.closeWork(); g.endWork(); this.goMission(e.detail.mission, true); });
+    this.tut = new Tutorials(this);
+    g.addEventListener('tutorial', e => this.tut.trigger(e.detail, settings.tutorials));
     g.addEventListener('workend', () => this.closeWork());
     g.addEventListener('talk', e => { if (!e.detail && this.game.workNpc) setTimeout(() => this.openWork(this.game.workNpc), 50); });
     // barra inferior: inventário, mapa e configurações
@@ -969,6 +975,14 @@ export class UI {
   }
   openShop(npc) {
     const g = this.game, P = settings.potionPrice;
+    if (npc?.def && g.workNpc === npc) {
+      const render = () => this.workView(npc, '🛒 Loja', [
+        h('p', { class: 'wcoins' }, `🪙 ${settings.infiniteMoney ? '∞' : g.inv.count('coin')}`),
+        this.wbtn({ img: svgToDataUrl(ITEMS.potion.svg), title: `Comprar poção (🪙 ${P})`, lines: [`Recupera ${fmtNum(settings.potionHeal * settings.numScale)} · você tem ${g.inv.count('potion')}`], onClick: () => { if (g.buy('potion', P)) { this.toast('Comprou 1 poção.'); render(); } } }),
+        this.wbtn({ img: svgToDataUrl(ITEMS.herb.svg), title: 'Fazer poção com ervas', lines: [`${settings.herbsPerPotion} ervas = 1 poção · você tem ${g.inv.count('herb')}`], disabled: g.inv.count('herb') < settings.herbsPerPotion, onClick: () => { if (g.brewPotion()) { this.toast('A Marta fez 1 poção com suas ervas.'); render(); } } }),
+      ], () => this.openWork(npc));
+      return render();
+    }
     const render = () => this.openModal(`🛒 ${npc?.def.name || 'Vendedora'}`, h('div', {},
       h('p', { class: 'muted' }, '“Poções fresquinhas! Por enquanto é só isso que eu tenho.”'), this.coinsLine(),
       this.itemRow('potion', `Recupera ${fmtNum(settings.potionHeal * settings.numScale)} de vida · 🪙 ${P} · você tem ${g.inv.count('potion')}`, `Comprar (${P})`, () => { if (g.buy('potion', P)) { this.toast('Comprou 1 poção.'); render(); } }),
@@ -979,6 +993,19 @@ export class UI {
   }
   openSmith(npc) {
     const g = this.game;
+    if (npc?.def && g.workNpc === npc) {
+      const row = (id, stats, own) => this.wbtn({ img: svgToDataUrl(ITEMS[id].svg), title: ITEMS[id].name,
+        lines: [stats, this.recipeLine(id)], check: own ? true : null,
+        disabled: own || g.missingParts(id).length > 0, onClick: () => { if (g.craft(id)) render(); } });
+      const render = () => this.workView(npc, '⚒️ Ferreiro', [
+        h('p', { class: 'wcoins' }, `🪙 ${settings.infiniteMoney ? '∞' : g.inv.count('coin')}`),
+        h('p', { class: 'wsec' }, 'Armas'),
+        ...WEAPON_IDS.map(id => { const w = weaponStats(id); return row(id, `🪙 ${w.cost} · dano ${fmtNum(w.damage * settings.numScale)} · alcance ${w.range}`, g.stats.arsenal.includes(id)); }),
+        h('p', { class: 'wsec' }, 'Armaduras'),
+        ...ARMOR_IDS.map(id => { const a = armorStats(id); return row(id, `🪙 ${a.cost} · −${a.def}% de dano`, g.stats.armors.includes(id)); }),
+      ], () => this.openWork(npc));
+      return render();
+    }
     const render = () => {
       const wrows = WEAPON_IDS.map(id => { const w = weaponStats(id), own = g.stats.arsenal.includes(id);
         const miss = g.missingParts(id);
@@ -996,6 +1023,17 @@ export class UI {
   // missões: primeiro a pasta (dificuldade / suprimentos), depois a missão; checklist de concluídas
   openMissions(npc, folder = null) {
     const g = this.game, done = id => (g.stats.missions?.[id] || 0) > 0;
+    if (npc?.def && g.workNpc === npc) {
+      if (!folder) return this.workView(npc, '🗺️ Missões', MISSION_FOLDERS.map(f => {
+        const ms = MISSIONS.filter(m => m.folder === f.id), n = ms.filter(m => done(m.id)).length, all = ms.length > 0 && n === ms.length;
+        return this.wbtn({ icon: f.icon, title: f.name.replace('Missões ', '').replace(/^de /, ''), lines: [ms.length ? `${n} de ${ms.length} concluídas` : 'Em breve'], check: all, onClick: () => this.openMissions(npc, f.id) });
+      }), () => this.openWork(npc));
+      const f = MISSION_FOLDERS.find(x => x.id === folder);
+      return this.workView(npc, `${f.icon} ${f.name}`, MISSIONS.filter(m => m.folder === folder).map(m => this.wbtn({
+        icon: m.type === 'gather' ? '🌿' : '🏝️', title: m.name,
+        lines: [m.type === 'gather' ? `Colete ${settings.herbMissionCount} ervas` : m.desc, `🪙 ${Math.round(m.reward * settings.missionRewardMul / 100)} · ${done(m.id) ? 'toque para repetir' : 'toque para ir'}`],
+        check: done(m.id), onClick: () => { this.closeWork(); this.goMission(m.id); } })), () => this.openMissions(npc));
+    }
     const title = `🗺️ Missões${npc?.def ? ' — ' + npc.def.name : ''}`;
     if (!folder) {
       const rows = MISSION_FOLDERS.map(f => {
@@ -1020,6 +1058,7 @@ export class UI {
   }
   openArsenal() {
     const g = this.game;
+    g.emit('tutorial', 'weapons'); if (g.stats.armors.length) g.emit('tutorial', 'armor');
     const rows = g.stats.arsenal.filter(id => ITEMS[id]).map(id => { const w = weaponStats(id), cur = g.inv.weapon === id;
       return this.itemRow(id, w ? `Dano ${fmtNum(w.damage * settings.numScale)} · alcance ${w.range} · abertura ${w.arc}° · stamina ${w.stamina}${w.block ? ` · bloqueio ${w.block}%` : ''}` : ITEMS[id].desc,
         cur ? 'Em uso' : 'Usar', () => { g.equipFromArsenal(id); this.openArsenal(); }, cur); });
@@ -1030,9 +1069,12 @@ export class UI {
       [['Fechar', () => this.closeModal(), 'primary']]);
   }
   // ---------- ida e volta das missões (com o pássaro) ----------
-  async goMission(id) {
+  async goMission(id, fromParty = false) {
     const g = this.game, m = MISSIONS.find(x => x.id === id);
+    // no multijogador, quem está na mesma sala vai junto
+    if (!fromParty && g.mode === 'online') g.net.send({ type: 'party', mission: id, room: g.roomId });
     if (!settings.birdCutscene) return g.startMission(id);
+    g.prepareCutscene(); // escolheu a missão: para de andar na hora
     const cs = new BirdScene(g);
     cs.setPlayerImg(svgToDataUrl(lookSvg(g.effectiveLook())));
     try {
@@ -1044,7 +1086,7 @@ export class UI {
   // volta para casa (com tabela opcional da missão)
   async flyHome(summary) {
     const g = this.game;
-    if (!settings.birdCutscene) { if (summary) await this.dialogNode(summary); return g.returnHub(); }
+    if (!settings.birdCutscene) { if (summary) await this.dialogNode(summary); await g.returnHub(); return g.endCutscene(); }
     const cs = new BirdScene(g);
     cs.setPlayerImg(svgToDataUrl(lookSvg(g.effectiveLook())));
     try {
@@ -1067,6 +1109,7 @@ export class UI {
   // fim da missão: escolhe o que levar → pássaro → tabela → volta para a ilha
   async missionDone({ m, reward, loot, kills, coins }) {
     const g = this.game;
+    g.prepareCutscene(); // missão acabou: o personagem para onde está até o pássaro chegar
     const stacks = Object.entries(loot).filter(([id, n]) => ITEMS[id] && n > 0);
     let keep = stacks.map(([id]) => id);
     if (stacks.length > settings.missionKeep) keep = await this.chooseLoot(m, stacks);
@@ -1113,7 +1156,7 @@ export class UI {
     const g = this.game; if (!s) return;
     this.closeWork(true);
     document.body.classList.add('working');
-    const R = { vendor: ['🛒', 'Loja', 'Vendedora', () => this.openShop(s)], smith: ['⚒️', 'Ferreiro', 'Ferreiro', () => this.openSmith(s)], quest: ['🗺️', 'Missões', 'Capitã', () => this.openMissions(s)] }[s.def.role];
+    const R = { vendor: ['🛒', 'Loja', 'Vendedora', () => this.openShop(s)], smith: ['⚒️', 'Ferreiro', 'Ferreiro', () => this.openSmith(s)], quest: ['🗺️', 'Missões', 'Capitã', () => this.openMissions(s)], net: ['🌐', 'Multijogador local', 'Rede local', () => this.openNet(s)] }[s.def.role];
     const panel = h('div', { id: 'workpanel' },
       h('div', { class: 'who' }, s.def.name, h('small', {}, R ? R[2] : '')),
       R ? h('button', { class: 'primary', onclick: () => R[3]() }, h('span', {}, R[0]), R[1]) : null,
@@ -1121,9 +1164,54 @@ export class UI {
       h('button', { onclick: () => g.endWork() }, h('span', {}, '👋'), 'Sair'));
     document.body.append(panel);
   }
+  // tela do painel da direita (mesmo formato dos botões de interação): título, lista que rola e "voltar"
+  workView(s, title, items, onBack) {
+    this.closeWork(true);
+    document.body.classList.add('working');
+    const panel = h('div', { id: 'workpanel', class: 'sub' },
+      h('div', { class: 'who' }, title, h('small', {}, s.def.name)),
+      h('div', { class: 'wlist' }, items),
+      h('button', { onclick: onBack }, h('span', {}, '←'), 'Voltar'));
+    document.body.append(panel);
+  }
+  // botão de lista: ícone (emoji ou imagem), título, linhas pequenas, check opcional
+  wbtn({ icon, img, title, lines = [], check = null, disabled = false, onClick }) {
+    return h('button', { class: 'wb' + (check ? ' done' : ''), disabled, onclick: onClick },
+      img ? h('img', { src: img, alt: '' }) : h('span', {}, icon || ''),
+      h('div', { class: 'wt' }, h('b', {}, title), lines.filter(Boolean).map(l => typeof l === 'string' ? h('small', {}, l) : l)),
+      check != null ? h('i', { class: 'check' + (check ? ' on' : '') }, check ? '✓' : '') : null);
+  }
+  // NPC da rede: conectar ao servidor da LAN, ver quem está jogando, desconectar
+  openNet(s) {
+    const g = this.game;
+    const render = () => {
+      const items = [];
+      if (STANDALONE) items.push(h('p', { class: 'wnote' }, 'Para jogar com amigos na mesma rede: rode "npm start" no computador e abra o endereço mostrado no terminal nos outros aparelhos. Nesta versão (arquivo único) a rede local não está disponível.'));
+      else if (g.mode === 'online') {
+        items.push(h('p', { class: 'wnote' }, `Conectado a ${location.host}. Quem estiver nesta sala vai junto de pássaro quando você sair para uma missão.`));
+        const players = [settings.playerName + ' (você)', ...[...g.remotes.values()].map(r => r.av.name + (r.room === g.roomId ? '' : ' · em outro lugar'))];
+        items.push(...players.map(n => this.wbtn({ icon: '🧑', title: n, disabled: true })));
+        items.push(this.wbtn({ icon: '🔌', title: 'Desconectar', lines: ['Continua jogando sozinho'], onClick: () => { g.net.close(); setTimeout(render, 300); } }));
+      } else {
+        const host = h('input', { value: location.host, placeholder: 'ip:porta', class: 'whost', onkeydown: e => e.stopPropagation() });
+        items.push(h('p', { class: 'wnote' }, 'Conecte ao servidor da rede local. Os outros jogadores chegam de pássaro.'), host,
+          this.wbtn({ icon: '🌐', title: 'Conectar', onClick: async e => { const b = e.currentTarget; b.disabled = true; try { this.closeWork(); g.endWork(); await g.startOnline(host.value.trim()); this.enterGame(); } catch (err) { this.toast(err.message); b.disabled = false; } } }));
+      }
+      this.workView(s, '🌐 Multijogador local', items, () => this.openWork(s));
+    };
+    render();
+  }
   closeWork(keepState) {
     document.getElementById('workpanel')?.remove();
     if (!keepState) document.body.classList.remove('working');
+  }
+
+  // ---------- tutoriais (rever) ----------
+  openTutorials() {
+    this.openModal('📖 Tutoriais', h('div', {},
+      h('p', { class: 'muted' }, 'Toque para ver de novo.'),
+      h('div', { class: 'mgrid' }, TUTORIALS.map(t => h('button', { class: 'mtile', onclick: () => this.tut.show(t.id) }, h('span', {}, t.icon), t.title)))),
+      [['↺ Mostrar de novo durante o jogo', () => { resetTutorials(); this.toast('Os tutoriais vão aparecer de novo.'); }], ['Fechar', () => this.closeModal(), 'primary']]);
   }
 
   // ---------- menu de inventário ----------
@@ -1189,7 +1277,7 @@ export class UI {
       const R = Math.max(3, cell * (boss ? 0.7 : 0.45));
       c.fillStyle = col; c.strokeStyle = '#fff'; c.lineWidth = 1.5;
       c.beginPath(); c.arc(s.av.x * cell, s.av.z * cell, R, 0, Math.PI * 2); c.fill(); c.stroke();
-      if (d.role || boss) { c.fillStyle = '#fff'; c.font = `bold ${Math.max(8, R * 1.3)}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(boss ? '★' : { vendor: '$', smith: 'F', quest: '!' }[d.role], s.av.x * cell, s.av.z * cell + 0.5); }
+      if (d.role || boss) { c.fillStyle = '#fff'; c.font = `bold ${Math.max(8, R * 1.3)}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(boss ? '★' : { vendor: '$', smith: 'F', quest: '!', net: 'R' }[d.role], s.av.x * cell, s.av.z * cell + 0.5); }
     }
     // você: seta na direção em que olha
     const p = g.player, a = p.rot;
@@ -1199,7 +1287,7 @@ export class UI {
     c.beginPath(); c.moveTo(0, -S); c.lineTo(S * 0.7, S * 0.7); c.lineTo(0, S * 0.35); c.lineTo(-S * 0.7, S * 0.7); c.closePath(); c.fill(); c.stroke(); c.restore();
     // lista: NPCs agrupados por tipo
     const groups = {};
-    for (const s of npcs) { const k = s.def.boss ? '★ Chefe' : s.def.hostile ? '⚔️ Inimigos' : s.def.role ? { vendor: '🛒 Vendedora', smith: '⚒️ Ferreiro', quest: '🗺️ Missões' }[s.def.role] : '🙂 Moradores'; (groups[k] ||= []).push(s.def.name); }
+    for (const s of npcs) { const k = s.def.boss ? '★ Chefe' : s.def.hostile ? '⚔️ Inimigos' : s.def.role ? { vendor: '🛒 Vendedora', smith: '⚒️ Ferreiro', quest: '🗺️ Missões', net: '🌐 Rede local' }[s.def.role] : '🙂 Moradores'; (groups[k] ||= []).push(s.def.name); }
     const count = arr => Object.entries(arr.reduce((m, n) => (m[n] = (m[n] || 0) + 1, m), {})).map(([n, k]) => k > 1 ? `${n} ×${k}` : n).join(', ');
     const dot = col => h('i', { class: 'mdot', style: `background:${col}` });
     this.openModal(`🗺️ ${r.name}`, h('div', { class: 'mapwrap' },
@@ -1355,6 +1443,7 @@ export class UI {
       tile('⚙️', 'Configurações', () => this.openSettings()),
       tile('⭐', 'Usar este mundo como padrão', () => g.publishWorld()),
       tile('🗡️', 'Arsenal', () => this.openArsenal()),
+      tile('📖', 'Tutoriais', () => this.openTutorials()),
       g.roomId !== 'main' ? tile('⛵', 'Voltar ao hub', () => this.goHome()) : null,
       tile(settings.godMode ? '🛡️' : '💔', settings.godMode ? 'Invencível: ligado' : 'Invencível: desligado', () => { setSetting('godMode', !settings.godMode); this.toast(settings.godMode ? 'Invencibilidade ligada' : 'Invencibilidade desligada'); }),
     );

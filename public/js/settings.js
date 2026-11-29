@@ -367,6 +367,7 @@ export const SETTINGS_DEF = [
   ] },
   { cat: 'Jogo', group: 'Jogo', items: [
     { key: 'publishDefaults', label: 'Enviar configurações atuais como padrão do jogo (próximo build)', type: 'action', action: 'publishDefaults' },
+    { key: 'tutorials', label: 'Mostrar tutoriais na primeira vez', type: 'bool', def: true },
     { key: 'gameTitle', label: 'Título do jogo', type: 'text', def: 'Mundo Cilíndrico' },
     { key: 'gameSubtitle', label: 'Subtítulo da tela inicial', type: 'text', def: 'uma praia num mundo que se curva' },
     { key: 'useAnim', label: 'Animação ao usar itens', type: 'bool', def: true },
