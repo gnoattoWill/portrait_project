@@ -10,14 +10,14 @@ import { saveGame } from './storage.js';
 import { NpcManager, Pickups, Projectiles } from './npc.js';
 import { InkLayer } from './ink.js';
 import { pushDefaults } from './defaults-sync.js';
-import { Inventory, ITEMS, weaponSvg } from './items.js';
+import { Inventory, ITEMS, weaponSvg, weaponStats, armorStats } from './items.js';
 import { sound } from './audio.js';
 import { scheduleWorldPush, pushWorld } from './world-sync.js';
 // mundo padrão embutido no build (o save do dono, lido do banco do artifact)
 const BUILT_WORLD = globalThis.__DEFAULT_WORLD__ || null;
 const builtWorld = () => BUILT_WORLD?.world ? normalizeWorld(clone(BUILT_WORLD.world)) : null;
 import { loadLook, saveLook, normalizeLook } from './character.js';
-import { applyOp, createDefaultWorld, normalizeWorld, makeId, canPlace, portalPoint, footprint, portalRoomOps, clone, objCenter } from '/shared/world.js';
+import { MISSIONS, missionStart, applyOp, createDefaultWorld, normalizeWorld, makeId, canPlace, portalPoint, footprint, portalRoomOps, clone, objCenter } from '/shared/world.js';
 
 export class Game extends EventTarget {
   constructor(canvas) {
@@ -145,13 +145,18 @@ export class Game extends EventTarget {
     await this.view.setWorld(world);
     if (!this.player) this.player = new Avatar(this.scene, { name: settings.playerName, look: this.effectiveLook(), labels: this.labels });
     this.pickups.clear();
-    this.inv = new Inventory(playerState?.inv || { slots: [{ id: 'sword_wood', n: 1 }, { id: 'bow', n: 1 }, { id: 'arrow', n: 15 }, { id: 'fruit', n: 2 }], weapon: 'sword_wood' });
+    this.inv = new Inventory(playerState?.inv || { slots: [{ id: 'sword_shield', n: 1 }, { id: 'bow', n: 1 }, { id: 'arrow', n: 15 }, { id: 'fruit', n: 2 }, { id: 'coin', n: 20 }], weapon: 'sword_shield' });
     // vida salva é guardada junto com o máximo da época: se o máximo mudou, mantém a proporção
     // (antes um save com vida 2 ficava 2 de 18 depois de aumentar a vida máxima)
     const ps = playerState, M = settings.playerMaxHp;
     this.hp = ps?.hp == null || !ps.hpMax ? M : Math.min(M, Math.max(0.5, ps.hp / ps.hpMax * M));
     this._hpMax = M;
     this.stats = playerState?.stats || {};
+    // arsenal (armas guardadas na cabana): começa com as armas corpo a corpo que você já tem
+    if (!Array.isArray(this.stats.arsenal)) this.stats.arsenal = [];
+    for (const s of this.inv.slots) if (ITEMS[s.id]?.kind === 'weapon' && !ITEMS[s.id].ranged && !this.stats.arsenal.includes(s.id)) this.stats.arsenal.push(s.id);
+    if (!this.stats.arsenal.includes('sword_shield')) this.stats.arsenal.unshift('sword_shield'); // arma inicial sempre disponível
+    this.stats.missions ||= {};
     this.player.setProfile(settings.playerName, this.effectiveLook());
     this.updateWeapon();
     this.stamina = settings.staminaMax;
@@ -609,6 +614,7 @@ export class Game extends EventTarget {
   effectiveLook() {
     const l = { ...this.look };
     if (this.inv?.hat && ITEMS[this.inv.hat]?.hat) l.hat = ITEMS[this.inv.hat].hat;
+    if (this.inv?.armor && ITEMS[this.inv.armor]) l.shirtColor = ITEMS[this.inv.armor].color; // armadura muda a roupa
     return l;
   }
 
@@ -678,7 +684,9 @@ export class Game extends EventTarget {
     for (const s of this.npcs.list.values()) {
       if (s.deadUntil || s.def.hostile || (s.def.attackable && !s.def.dialog.length)) continue;
       const d = Math.hypot(s.av.x - p.x, s.av.z - p.z) - 0.3;
-      if (d <= R) out.push({ kind: 'npc', ref: s, d, x: s.av.x, z: s.av.z, label: `Conversar com ${s.def.name}`, act: () => this.startTalk(s) });
+      const ROLE = { vendor: ['Comprar com', 'shop'], smith: ['Ferreiro', 'smith'], quest: ['Missões com', 'missions'] }[s.def.role];
+      if (d <= R) out.push({ kind: 'npc', ref: s, d, x: s.av.x, z: s.av.z, label: ROLE ? `${ROLE[0]} ${s.def.name}` : `Conversar com ${s.def.name}`,
+        act: ROLE ? () => { this.player.rot = Math.atan2(s.av.x - this.player.x, s.av.z - this.player.z); if (s.def.dialog[0]) s.av.say(s.def.dialog[0], 2500); sound.play('ui'); this.emit(ROLE[1], s); } : () => this.startTalk(s) });
     }
     for (const it of this.pickups.items) {
       if (it.room !== this.roomId) continue;
@@ -855,6 +863,7 @@ export class Game extends EventTarget {
       case 'rock': return give('shell', 0.3, 'Só areia embaixo da pedra.');
       case 'bush': return this.toast('Só folhas.');
       case 'sign': sound.play('sign'); return this.emit('sign', o);
+      case 'weaponrack': sound.play('equip'); return this.emit('arsenal');
       case 'bed': this.heal(settings.playerMaxHp); this.stamina = settings.staminaMax; this.emit('stamina'); return this.toast('Você descansou. Vida e stamina cheias.');
       case 'lamp': case 'chair': this.stamina = settings.staminaMax; this.emit('stamina'); return this.toast('Você descansou na sombra. Stamina cheia.');
       case 'table': return this.toast('Uma mesa simples de madeira.');
@@ -1048,7 +1057,63 @@ export class Game extends EventTarget {
 
   updateWeapon() {
     if (this.player) this.player.weaponRanged = !!ITEMS[this.inv.weapon]?.ranged;
-    this.player?.setWeapon(this.inv.weapon ? weaponSvg(this.inv.weapon) : null);
+    const ws = this.inv.weapon ? weaponStats(this.inv.weapon) : null;
+    this.player?.setWeapon(this.inv.weapon ? weaponSvg(this.inv.weapon) : null, ws ? { len: ws.len, wid: ws.wid, offhand: ws.offhand, twoHanded: ws.twoHanded } : {});
+  }
+
+  // ---------------- arsenal, loja, ferreiro e missões ----------------
+  addToArsenal(id) {
+    if (!this.stats.arsenal.includes(id)) this.stats.arsenal.push(id);
+    this.dirty = true;
+  }
+  // troca a arma corpo a corpo (só no arsenal da cabana)
+  equipFromArsenal(id) {
+    if (!this.stats.arsenal.includes(id)) return;
+    for (const s of [...this.inv.slots]) if (ITEMS[s.id]?.kind === 'weapon' && !ITEMS[s.id].ranged) this.inv.remove(s.id, s.n);
+    this.inv.add(id, 1); this.inv.weapon = id;
+    sound.play('equip'); this.toast(`Agora você usa: ${ITEMS[id].name}`);
+    this.dirty = true; this.updateWeapon(); this.emit('inventory');
+  }
+  pay(n) {
+    if (this.inv.count('coin') < n) { this.toast('Moedas insuficientes.'); sound.play('block'); return false; }
+    if (n > 0) this.inv.remove('coin', n);
+    this.dirty = true; this.emit('inventory'); return true;
+  }
+  buy(id, price) { if (!this.pay(price)) return false; this.inv.add(id, 1); sound.play('pickup'); this.emit('inventory'); return true; }
+  craft(id) {
+    const w = weaponStats(id), a = armorStats(id), price = w ? w.cost : a ? a.cost : 0;
+    if (w && this.stats.arsenal.includes(id)) return this.toast('Você já tem essa arma no arsenal.');
+    if (a && this.inv.count(id)) return this.toast('Você já tem essa armadura.');
+    if (!this.pay(price)) return false;
+    if (w) { this.addToArsenal(id); this.toast(`${ITEMS[id].name} forjada! Está no arsenal da sua cabana.`); }
+    else { this.inv.add(id, 1); this.toast(`${ITEMS[id].name} pronta! Use pelo inventário para vestir.`); }
+    sound.play('equip'); this.emit('inventory'); return true;
+  }
+  async startMission(id) {
+    const m = MISSIONS.find(m => m.id === id), r = m && missionStart(this.world, m);
+    if (!r) return this.toast('Essa ilha não existe neste mundo.');
+    // a ilha volta completa: todos os inimigos e o chefe renascem
+    for (const room of Object.values(this.world.rooms)) if (room.id === r.id || Object.values(room.npcs).some(n => n.mission === id))
+      for (const k of [...this.npcs.dead.keys()]) if (k.startsWith(room.id + ':')) this.npcs.dead.delete(k);
+    if (m.room === 'cave') for (const room of Object.values(this.world.rooms)) if (room.kind === 'cave') for (const k of [...this.npcs.dead.keys()]) if (k.startsWith(room.id + ':')) this.npcs.dead.delete(k);
+    this.mission = { id, t: performance.now() };
+    await this.enterRoom(r.id, r.spawn.x, r.spawn.z);
+    this.toast(`Missão: ${m.name}`);
+  }
+  completeMission(id) {
+    const m = MISSIONS.find(m => m.id === id);
+    if (!m) return;
+    const reward = Math.round(m.reward * settings.missionRewardMul / 100);
+    this.stats.missions[id] = (this.stats.missions[id] || 0) + 1;
+    if (reward > 0) this.inv.add('coin', reward);
+    this.mission = null; this.dirty = true;
+    sound.play('heal'); this.emit('inventory');
+    this.emit('missiondone', { m, reward, times: this.stats.missions[id] });
+  }
+  async returnHub() {
+    const r = this.world.rooms.main;
+    this.mission = null;
+    await this.enterRoom('main', r.spawn.x, r.spawn.z);
   }
 
   // ---------------- conversa ----------------
@@ -1115,11 +1180,13 @@ export class Game extends EventTarget {
 
   attack(dirRot) {
     if (this.atkCd > 0 || this.dead) return;
-    this.atkCd = settings.attackCooldown;
     const p = this.player;
     const rot = dirRot ?? p.rot;
-    let arc = settings.attackArc * Math.PI / 180, range = settings.attackRange;
     const weaponDef = this.inv.weapon ? ITEMS[this.inv.weapon] : null;
+    // tipo de arma (aba Armas): alcance, abertura, stamina, intervalo e dano próprios
+    const ws = weaponDef ? weaponStats(this.inv.weapon) : null;
+    this.atkCd = ws ? ws.cooldown : settings.attackCooldown;
+    let arc = (ws ? ws.arc : settings.attackArc) * Math.PI / 180, range = ws ? ws.range : settings.attackRange;
     if (weaponDef?.ranged) return this.shootArrow(rot, weaponDef);
     // combo: cada arma tem uma sequência de movimentos (como o soco alternado)
     const now = performance.now();
@@ -1127,21 +1194,21 @@ export class Game extends EventTarget {
     this.lastAtk = now;
     const seq = weaponDef?.motions || ['punch'];
     const style = seq[this.combo % seq.length];
-    if (style === 'thrust') { arc = Math.PI * 40 / 180; range += 0.5; }
+    if (style === 'thrust') { arc = Math.min(arc, Math.PI * 40 / 180); if (!ws) range += 0.5; }
     else if (style === 'spin') { arc = Math.PI * 2; range += 0.2; }
     else if (style === 'slam') { arc = Math.PI * 140 / 180; }
     p.attack(rot, arc, style);
     sound.play(style === 'punch' ? 'punch' : 'swing');
-    if (style === 'spin' || style === 'slam') this.atkCd = settings.attackCooldown * 1.6;
+    if (style === 'spin' || style === 'slam') this.atkCd = (ws ? ws.cooldown : settings.attackCooldown) * 1.6;
     // avanço curto na direção do golpe
     this.ctrl.vx += Math.sin(rot) * settings.lunge;
     this.ctrl.vz += Math.cos(rot) * settings.lunge;
     const chance = this.hitChance();
-    this.stamina = Math.max(0, this.stamina - settings.staminaCost);
+    this.stamina = Math.max(0, this.stamina - (ws ? ws.stamina : settings.staminaCost));
     this.staminaWait = settings.staminaDelay;
     this.emit('stamina');
     const weapon = this.inv.weapon ? ITEMS[this.inv.weapon] : null;
-    const dmg = settings.attackDamage + (weapon?.damage || 0);
+    const dmg = ws ? ws.damage : settings.attackDamage + (weapon?.damage || 0);
     const bonus = style === 'spin' || style === 'slam' ? 1 : 0; // finalizador do combo bate mais forte
     const hits = dmg > 0 ? this.npcs.hit(p.x, p.z, rot, range, arc / 2, dmg + bonus, chance) : 0;
     if (!hits) this.hitObjects(rot);
@@ -1165,6 +1232,22 @@ export class Game extends EventTarget {
     if (this.invulnT > 0 || this.dead || dmg <= 0) return;
     if (by) this.lastHitBy = by;
     if (settings.godMode) { this.floatText(this.player.x, this.player.z, 'invencível', 'miss', 1.4); this.invulnT = 0.3; return; }
+    // escudo: chance de bloquear (gasta stamina); opcionalmente só golpes vindos da frente
+    const ws = this.inv.weapon ? weaponStats(this.inv.weapon) : null;
+    if (ws?.block > 0 && this.stamina >= settings.blockStamina && this.player.attackT <= 0) {
+      const toHit = Math.atan2(fx - this.player.x, fz - this.player.z), da = Math.abs(Math.atan2(Math.sin(toHit - this.player.rot), Math.cos(toHit - this.player.rot)));
+      if ((!settings.blockFront || da < Math.PI * 0.6) && Math.random() * 100 < ws.block) {
+        this.stamina -= settings.blockStamina; this.staminaWait = settings.staminaDelay; this.emit('stamina');
+        this.invulnT = 0.25; this.floatText(this.player.x, this.player.z, 'Defendeu!', 'miss', this.player.h);
+        sound.play('block'); this.hitFeedback(0.6, false);
+        const dx = this.player.x - fx, dz = this.player.z - fz, d = Math.hypot(dx, dz) || 1;
+        this.ctrl.vx = dx / d * settings.knockback * 0.4; this.ctrl.vz = dz / d * settings.knockback * 0.4;
+        return;
+      }
+    }
+    // armadura reduz o dano
+    const ar = this.inv.armor ? armorStats(this.inv.armor) : null;
+    if (ar) dmg = Math.max(0.5, Math.round(dmg * (1 - ar.def / 100) * 2) / 2);
     this.hp = Math.max(0, this.hp - dmg);
     this.invulnT = settings.invulnTime;
     if (settings.playerDmgNumbers) this.floatText(this.player.x, this.player.z, '-' + shownNum(dmg), 'hurt', this.player.h);
@@ -1229,11 +1312,16 @@ export class Game extends EventTarget {
     if (it.kind === 'food') {
       if (this.hp >= settings.playerMaxHp) return this.toast('Sua vida já está cheia.');
       const before = this.hp;
-      this.inv.remove(id); this.heal(it.heal); sound.play('eat'); sound.play('heal');
+      this.inv.remove(id); this.heal(it.potion ? settings.potionHeal : it.heal); sound.play('eat'); sound.play('heal');
       this.floatText(this.player.x, this.player.z, `+${shownNum(this.hp - before)}`, 'heal', 1.5);
     } else if (it.kind === 'weapon') {
       this.inv.weapon = this.inv.weapon === id ? null : id; sound.play('equip');
       this.toast(this.inv.weapon ? `Equipou ${it.name}` : `Guardou ${it.name}`);
+    } else if (it.kind === 'armor') {
+      this.inv.armor = this.inv.armor === id ? null : id; sound.play('equip');
+      this.toast(this.inv.armor ? `Vestiu ${it.name} (−${armorStats(id).def}% de dano)` : `Tirou ${it.name}`);
+      this.setLook(this.look);
+    } else if (it.kind === 'money') { this.toast(`Você tem ${this.inv.count('coin')} moedas.`);
     } else if (it.kind === 'hat') {
       this.inv.hat = this.inv.hat === id ? null : id; sound.play('equip');
       this.setLook(this.look);

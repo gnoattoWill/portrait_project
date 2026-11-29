@@ -131,7 +131,11 @@ export class NpcManager {
     if (!s.def.dummy && !s.def.temp) {
       if (s.def.drop && ITEMS[s.def.drop] && Math.random() < s.def.dropChance * settings.enemyDropMul / 100) g.pickups.drop(s.def.drop, s.av.x, s.av.z, s.def.drop === 'arrow' ? 3 : 1);
       if (Math.random() < 0.2 * settings.enemyDropMul / 100) g.pickups.drop('fruit', s.av.x, s.av.z);
+      // moedas: inimigos soltam em média coinDrop (chefes, o triplo)
+      if (s.def.hostile && settings.coinDrop > 0) { const n = Math.round(settings.coinDrop * (s.def.boss ? 3 : 1) * (0.5 + Math.random())); if (n > 0) g.pickups.drop('coin', s.av.x, s.av.z, n); }
     }
+    // chefe de missão derrotado: missão concluída (pode repetir quantas vezes quiser)
+    if (s.def.mission) setTimeout(() => g.completeMission(s.def.mission), 900);
     s.av.setCorpse(true);
     s.kx = s.kz = 0; s.tele = null;
     if (s.def.temp) s.removeAt = performance.now() + 3000;
@@ -397,8 +401,10 @@ export class Pickups {
   take(it) {
     const g = this.game, i = this.items.indexOf(it);
     if (i < 0) return;
-    g.inv.add(it.id, it.n || 1); sound.play('pickup');
-    g.toast(`+${it.n || 1} ${ITEMS[it.id].name}`);
+    sound.play('pickup');
+    // armas corpo a corpo vão para o arsenal da cabana
+    if (ITEMS[it.id].kind === 'weapon' && !ITEMS[it.id].ranged) { g.addToArsenal(it.id); g.toast(`${ITEMS[it.id].name} foi para o arsenal da sua cabana.`); }
+    else { g.inv.add(it.id, it.n || 1); g.toast(`+${it.n || 1} ${ITEMS[it.id].name}`); }
     g.dirty = true;
     g.scene.remove(it.mesh);
     this.items.splice(i, 1);

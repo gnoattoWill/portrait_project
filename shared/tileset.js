@@ -7,7 +7,7 @@
 //  objetos: w,h (tamanho em unidades do mundo), solid, flat (deitado no chão),
 //           fw,fd (pegada em tiles: largura x profundidade)
 
-export const TILESET_VERSION = 10;
+export const TILESET_VERSION = 11;
 
 const L = '#24323a'; // traço
 const O = `stroke="${L}" stroke-width="1.8" stroke-linejoin="round"`;
@@ -67,6 +67,12 @@ export const DEFAULT_TILESET = [
     svg: S('0 0 90 96', `<path d="M44 30l3 66" stroke="${L}" stroke-width="3"/><path d="M4 34q41 -40 82 0z" fill="#e8e2d4" ${O}/><path d="M4 34q10 -14 20 -20l-4 20zM45 34l0 -28q-10 2 -21 8l-4 20zM45 34l0 -28q10 2 21 8l4 20zM86 34q-10 -14 -20 -20l4 20z" fill="#d0614a"/><path d="M4 34q41 -40 82 0z" fill="none" ${O}/>`) },
   { id: 'chair', name: 'Cadeira de praia', cat: 'object', w: 1.0, h: 0.9, solid: true,
     svg: S('0 0 64 58', `<path d="M10 56l14 -40M50 56l-20 -26M18 40l32 0" stroke="#7a5a3a" stroke-width="3"/><path d="M22 18l14 -14l16 30l-10 6z" fill="#3f8fa0" ${O}/><path d="M28 14l14 18" stroke="#e8e2d4" stroke-width="3"/>`) },
+  { id: 'weaponrack', name: 'Arsenal (trocar de arma)', cat: 'object', w: 1.3, h: 1.4, solid: true,
+    svg: S('0 0 84 90', `<rect x="6" y="8" width="72" height="8" rx="2" fill="#8a6a48" ${O}/><rect x="6" y="58" width="72" height="8" rx="2" fill="#8a6a48" ${O}/><rect x="8" y="8" width="6" height="80" fill="#6e5238" ${O}/><rect x="70" y="8" width="6" height="80" fill="#6e5238" ${O}/><path d="M26 4v50" stroke="#c8ccd0" stroke-width="5" stroke-linecap="round"/><path d="M26 4v50" stroke="${L}" stroke-width="1.4"/><rect x="20" y="50" width="12" height="4" fill="#6e5238" ${O}/><path d="M44 2v60" stroke="#8a6a48" stroke-width="3"/><path d="M44 2l-4 9h8z" fill="#9aa4ac" ${O}/><path d="M60 6v46" stroke="#9aa4ac" stroke-width="7"/><path d="M60 6v46" stroke="${L}" stroke-width="1.4"/><rect x="53" y="50" width="14" height="4" fill="#3f8fa0" ${O}/>`) },
+  { id: 'anvil', name: 'Bigorna', cat: 'object', w: 1.1, h: 0.8, solid: true,
+    svg: S('0 0 72 52', `<path d="M4 8h48q14 0 18 8h-22l-4 10h-18l-6 -10h-16z" fill="#5e6a74" ${O}/><path d="M24 26h16l6 18h-28z" fill="#4a545c" ${O}/><rect x="12" y="44" width="40" height="7" rx="2" fill="#3a4248" ${O}/>`) },
+  { id: 'stall', name: 'Barraca', cat: 'object', w: 1.8, h: 1.6, solid: true, fw: 2, fd: 1,
+    svg: S('0 0 116 100', `<path d="M6 30l12 -24h80l12 24z" fill="#d0614a" ${O}/><path d="M30 6l-6 24M54 6v24M78 6l6 24" stroke="#f2ede2" stroke-width="6"/><rect x="12" y="30" width="6" height="68" fill="#8a6a48" ${O}/><rect x="98" y="30" width="6" height="68" fill="#8a6a48" ${O}/><rect x="8" y="64" width="100" height="16" rx="2" fill="#b8956c" ${O}/><circle cx="34" cy="58" r="6" fill="#d0614a" ${O}/><path d="M56 50h10v14h-10z" fill="#3f8fa0" ${O}/><circle cx="84" cy="58" r="6" fill="#e0a83a" ${O}/>`) },
   { id: 'table', name: 'Mesa', cat: 'object', w: 1.3, h: 0.9, solid: true,
     svg: S('0 0 84 58', `<rect x="2" y="12" width="80" height="10" rx="2" fill="#b8956c" ${O}/><rect x="10" y="22" width="6" height="36" fill="#8a6a48" ${O}/><rect x="68" y="22" width="6" height="36" fill="#8a6a48" ${O}/><path d="M36 12v-8h10v8z" fill="#e8e2d4" ${O}/>`) },
   { id: 'bed', name: 'Cama', cat: 'object', w: 1.8, h: 1.0, solid: true, fw: 2, fd: 1,

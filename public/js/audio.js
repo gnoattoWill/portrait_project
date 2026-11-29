@@ -124,7 +124,7 @@ export class Sound {
       case 'door': this.hiss(t, 0.45, { vol: 0.15, freq: 400, sweep: 3, q: 0.8, attack: 0.1 }); break;
       case 'ui': this.tone(NOTE(76), t, 0.06, { type: 'triangle', vol: 0.08 }); break;
       case 'sign': this.tone(NOTE(69), t, 0.1, { type: 'triangle', vol: 0.1 }); this.tone(NOTE(74), t + 0.08, 0.14, { type: 'triangle', vol: 0.1 }); break;
-      case 'block': this.tone(900, t, 0.1, { type: 'square', vol: 0.06, filter: 3000 }); break;
+      case 'block': this.tone(1400, t, 0.12, { type: 'triangle', vol: 0.12, slide: 0.8 }); this.tone(2100, t, 0.09, { type: 'triangle', vol: 0.06 }); this.hiss(t, 0.06, { vol: 0.2, freq: 3500, q: 2 }); break;
     }
   }
 

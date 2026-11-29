@@ -5,7 +5,7 @@
 
 import { DEFAULT_TILESET, TILESET_VERSION, RETIRED_IDS, GROUND_REMAP, tilesetMap } from './tileset.js';
 
-export const WORLD_VERSION = 1;
+export const WORLD_VERSION = 2;
 
 export function makeId(prefix = '') {
   // crypto.randomUUID não existe em contextos http (LAN), então usamos Math.random
@@ -62,6 +62,8 @@ export function sanitizeNpc(n) {
     respawn: num(n.respawn, 20, 0, 3600),
     hue: num(n.hue, 0, -180, 180),
     chargeDist: num(n.chargeDist, 0, 0, 30),
+    role: ['vendor', 'smith', 'quest'].includes(n.role) ? n.role : '',
+    mission: typeof n.mission === 'string' ? n.mission.slice(0, 24) : '',
     dialog: Array.isArray(n.dialog) ? n.dialog.map(l => String(l).slice(0, 200)).filter(Boolean).slice(0, 30) : [],
   };
   if (n.look && typeof n.look === 'object') out.look = { ...n.look };
@@ -362,9 +364,85 @@ export function normalizeWorld(w) {
     }
   }
   delete out.rooms.testroom; // sala de testes removida
+  if ((w.version || 1) < 2) ensureHub(out); // saves antigos ganham o hub e as ilhas de missão
   out.rooms.main.outdoor = true;
   out.rooms.main.wall = null;
   return out;
+}
+
+// ---------- Hub e missões ----------
+// Missões: ir a outra ilha (ou à caverna) e derrotar o chefe. Repetíveis.
+export const MISSIONS = [
+  { id: 'crabs', name: 'Ilha dos Caranguejos', desc: 'Caranguejos e siris dominaram a ilha. Derrote o Caranguejo-rei.', room: 'isl_crabs', reward: 30 },
+  { id: 'reef', name: 'Recife dos Polvos', desc: 'Polvos, ouriços e gaivotas protegem o recife. Derrote o Polvo Ancião.', room: 'isl_reef', reward: 45 },
+  { id: 'cave', name: 'Caverna do Polvo Gigante', desc: 'Desça até o fundo da caverna e derrote o Polvo Gigante.', room: 'cave', reward: 70 },
+];
+
+// ilha simples: mar em volta, areia, um pouco de grama e coqueiros
+function makeIsland(world, id, name, W, H, seed) {
+  const r = createRoom({ id, name, w: W, h: H, floor: 'sand', outdoor: true });
+  const rnd = mulberry32(seed), ts = tilesetMap(world.tileset);
+  for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
+    const d = Math.min(x, z, W - 1 - x, H - 1 - z) + Math.sin(x * 0.5 + z * 0.3) * 1.1;
+    r.ground[z * W + x] = d < 2.5 ? 'deepwater' : d < 4 ? 'water' : d < 8 ? 'sand' : 'grass';
+  }
+  for (let i = 0; i < 60; i++) {
+    const x = 4 + Math.floor(rnd() * (W - 8)), z = 4 + Math.floor(rnd() * (H - 8));
+    if (Math.abs(x - W / 2) < 4 && z > H - 12) continue; // chegada livre
+    const t = rnd() < 0.5 ? 'tree' : rnd() < 0.5 ? 'rock' : 'bush';
+    const o = { id: makeId('o'), t, x, z };
+    if (canPlace(r, o, ts)) r.objects[o.id] = o;
+  }
+  r.spawn = { x: W / 2, z: H - 6.5 };
+  world.rooms[id] = r;
+  return r;
+}
+
+// transforma a ilha principal em hub: sem inimigos, com vendedor, ferreiro e missões;
+// cria as ilhas das missões e põe o arsenal na cabana
+export function ensureHub(world) {
+  const main = world.rooms.main;
+  if (!main) return;
+  const ts = tilesetMap(world.tileset);
+  const add = (room, n) => { const s = sanitizeNpc({ id: makeId('n'), behavior: 'idle', ...n }); room.npcs[s.id] = s; return s; };
+  const put = (room, t, x, z) => { if (!ts.has(t)) return; const o = { id: makeId('o'), t, x, z }; if (canPlace(room, o, ts)) room.objects[o.id] = o; };
+  // 1) sem hostis na ilha principal
+  for (const n of Object.values(main.npcs)) if (n.hostile) delete main.npcs[n.id];
+  // 2) NPCs do hub
+  const has = role => Object.values(main.npcs).some(n => n.role === role);
+  if (!has('vendor')) { add(main, { name: 'Marta', role: 'vendor', x: 21.5, z: 30.5, look: { skin: '#e0b48e', hair: 'long', hairColor: '#5a3a28', shirt: 'tee', shirtColor: '#e0a83a', pantsColor: '#24323a', hat: 'straw' }, dialog: ['Poções fresquinhas!'] }); put(main, 'stall', 20, 28); }
+  if (!has('smith')) { add(main, { name: 'Bruno', role: 'smith', x: 34.5, z: 30.5, look: { skin: '#8a5a3c', hair: 'short', hairColor: '#1e1a18', shirt: 'tank', shirtColor: '#5e6a74', pantsColor: '#3a2a20', hat: 'none' }, dialog: ['Forjo armas e armaduras.'] }); put(main, 'anvil', 35, 29); }
+  if (!has('quest')) add(main, { name: 'Capitã Iara', role: 'quest', x: 27.5, z: 36.5, look: { skin: '#c99872', hair: 'tied', hairColor: '#2a1e18', shirt: 'open', shirtColor: '#3f8fa0', pantsColor: '#24323a', hat: 'cap', hatColor: '#24323a' }, dialog: ['Precisa de um barco? Tenho missões.'] });
+  // 3) arsenal na cabana
+  const home = Object.values(world.rooms).find(r => r.name === 'Cabana');
+  if (home && !Object.values(home.objects).some(o => o.t === 'weaponrack')) { for (const [x, z] of [[7, 1], [5, 0], [2, 4], [7, 4]]) { const before = Object.keys(home.objects).length; put(home, 'weaponrack', x, z); if (Object.keys(home.objects).length > before) break; } }
+  // 4) ilhas das missões
+  const foe = (room, n) => add(room, { behavior: 'wander', hostile: true, attackable: true, ...n });
+  if (!world.rooms.isl_crabs) {
+    const r = makeIsland(world, 'isl_crabs', 'Ilha dos Caranguejos', 36, 36, 11);
+    foe(r, { name: 'Caranguejo', sprite: 'slime', x: 10.5, z: 12.5, radius: 3, speed: 1.5, ai: 'melee', hp: 3, damage: 1, drop: 'shell', dropChance: 0.5, respawn: 0 });
+    foe(r, { name: 'Caranguejo', sprite: 'slime', x: 25.5, z: 14.5, radius: 3, speed: 1.5, ai: 'melee', hp: 3, damage: 1, drop: 'arrow', dropChance: 0.5, respawn: 0 });
+    foe(r, { name: 'Siri-corredor', sprite: 'slime', x: 8.5, z: 22.5, radius: 3, speed: 1.8, ai: 'charger', hp: 3, damage: 1, windup: 0.6, drop: 'shell', dropChance: 0.5, respawn: 0 });
+    foe(r, { name: 'Siri-corredor', sprite: 'slime', x: 27.5, z: 23.5, radius: 3, speed: 1.8, ai: 'charger', hp: 3, damage: 1, windup: 0.6, drop: 'arrow', dropChance: 0.5, respawn: 0 });
+    foe(r, { name: 'Caranguejo-rei', sprite: 'slime_blue', x: 18, z: 9.5, behavior: 'idle', radius: 3, speed: 1.4, ai: 'boss', boss: true, mission: 'crabs', hp: 25, damage: 2, aggro: 8, reach: 1.8, windup: 0.7, projSpeed: 6, projDamage: 1, fireRate: 2.4, drop: 'fruit', dropChance: 1, respawn: 0 });
+  }
+  if (!world.rooms.isl_reef) {
+    const r = makeIsland(world, 'isl_reef', 'Recife dos Polvos', 40, 38, 23);
+    foe(r, { name: 'Polvo', sprite: 'octopus', x: 9.5, z: 14.5, radius: 2, speed: 1.2, ai: 'ranged', hp: 4, damage: 1, aggro: 8, projSpeed: 6, projDamage: 1, fireRate: 2, drop: 'arrow', dropChance: 0.6, respawn: 0 });
+    foe(r, { name: 'Polvo', sprite: 'octopus', x: 30.5, z: 15.5, radius: 2, speed: 1.2, ai: 'ranged', hp: 4, damage: 1, aggro: 8, projSpeed: 6, projDamage: 1, fireRate: 2, drop: 'fruit', dropChance: 0.5, respawn: 0 });
+    foe(r, { name: 'Ouriço', sprite: 'urchin', x: 14.5, z: 24.5, behavior: 'idle', radius: 0, speed: 0, ai: 'ranged', hp: 2, damage: 1, aggro: 6, projSpeed: 5, fireRate: 2.6, drop: 'shell', dropChance: 0.5, respawn: 0 });
+    foe(r, { name: 'Ouriço', sprite: 'urchin', x: 26.5, z: 25.5, behavior: 'idle', radius: 0, speed: 0, ai: 'ranged', hp: 2, damage: 1, aggro: 6, projSpeed: 5, fireRate: 2.6, drop: 'shell', dropChance: 0.5, respawn: 0 });
+    foe(r, { name: 'Gaivota', sprite: 'bat', x: 20.5, z: 18.5, radius: 5, speed: 2.4, ai: 'melee', hp: 2, damage: 1, windup: 0.3, drop: 'shell', dropChance: 0.5, respawn: 0 });
+    foe(r, { name: 'Polvo Ancião', sprite: 'octopus', x: 20, z: 9.5, behavior: 'idle', radius: 3, speed: 1.2, ai: 'boss', boss: true, mission: 'reef', hp: 32, damage: 2, aggro: 9, reach: 2, windup: 0.8, projSpeed: 6, projDamage: 1, fireRate: 2, drop: 'fruit', dropChance: 1, respawn: 0, hue: -60 });
+  }
+  // chefe da caverna vira missão
+  for (const r of Object.values(world.rooms)) for (const n of Object.values(r.npcs)) if (n.name === 'Polvo Gigante' && n.boss && !n.mission) n.mission = 'cave';
+}
+
+// sala onde a missão começa (ilha ou entrada da caverna)
+export function missionStart(world, m) {
+  if (m.room === 'cave') return Object.values(world.rooms).find(r => r.kind === 'cave' && r.name === 'Caverna') || Object.values(world.rooms).find(r => Object.values(r.npcs).some(n => n.mission === 'cave'));
+  return world.rooms[m.room];
 }
 
 // ---------- Mundo padrão: ilha de praia ----------
@@ -447,7 +525,7 @@ export function createDefaultWorld(seed = 1234, W = 56, H = 56) {
 
   const npc = (room, n) => { const s = sanitizeNpc({ id: makeId('n'), ...n }); room.npcs[s.id] = s; };
   npc(main, { name: 'Nina', x: 24.5, z: 27.5, behavior: 'idle', look: { skin: '#c99872', hair: 'tied', hairColor: '#2a1e18', shirt: 'tank', shirtColor: '#d0614a', pantsColor: '#24323a', hat: 'cap', hatColor: '#d0614a' },
-    dialog: ['Oi. Sou a salva-vidas daqui.', 'Arraste na parte de baixo da tela para andar. Um toque rápido lá embaixo ataca.', 'Toque em qualquer parte de cima para interagir com o que está perto ou travar a mira.', 'Cuidado com os caranguejos nas pontas da praia. Eles beliscam.'] });
+    dialog: ['Oi. Sou a salva-vidas daqui.', 'Arraste na parte de baixo da tela para andar. Um toque rápido lá embaixo ataca.', 'Toque em qualquer parte de cima para interagir com o que está perto ou travar a mira.', 'A Marta vende poções, o Bruno forja armas e a Capitã Iara leva você para as missões.', 'Troque de arma no arsenal da sua cabana.'] });
   npc(main, { name: 'Téo', x: 30.5, z: 33.5, behavior: 'wander', radius: 4, look: { skin: '#8a5a3c', hair: 'long', hairColor: '#d6b26a', shirt: 'open', shirtColor: '#3f8fa0', pantsColor: '#d0614a', hat: 'none' },
     dialog: ['O mar tá bom hoje.', 'Os coqueiros com cocos às vezes deixam cair um. Vai lá olhar.'] });
   npc(main, { name: 'Boneco de treino', sprite: 'dummy', x: 32.5, z: 27.5, behavior: 'idle', speed: 0, dummy: true, attackable: true, hostile: false, hp: 30, damage: 0, drop: '', respawn: 3, dialog: [] });
@@ -462,6 +540,7 @@ export function createDefaultWorld(seed = 1234, W = 56, H = 56) {
   foe({ name: 'Polvo', sprite: 'octopus', x: 10.5, z: 28.5, radius: 2, speed: 1.2, ai: 'ranged', hp: 4, damage: 1, aggro: 8, projSpeed: 6, projDamage: 1, fireRate: 2, drop: 'fruit', dropChance: 0.6, respawn: 35 });
   foe({ name: 'Ouriço', sprite: 'urchin', x: 20.5, z: 46.5, behavior: 'idle', radius: 0, speed: 0, ai: 'ranged', hp: 2, damage: 1, aggro: 6, projSpeed: 5, fireRate: 2.6, drop: 'shell', dropChance: 0.5, respawn: 30 });
   foe({ name: 'Gaivota', sprite: 'bat', x: 12.5, z: 8.5, radius: 5, speed: 2.4, ai: 'melee', hp: 2, damage: 1, windup: 0.3, drop: 'shell', dropChance: 0.5, respawn: 30 });
+  ensureHub(world);
   const shopRoom = Object.values(world.rooms).find(r => r.name === 'Quiosque');
   if (shopRoom) npc(shopRoom, { name: 'Dona Rosa', x: 5.5, z: 2.5, behavior: 'idle', look: { skin: '#e0b48e', hair: 'tied', hairColor: '#8a8a88', shirt: 'tee', shirtColor: '#f2ede2', pantsColor: '#3f8fa0', hat: 'straw' },
     dialog: ['Bem-vinda ao quiosque.', 'Água de coco geladinha... quando o gerador funcionar.', 'Volte mais tarde.'] });

@@ -5,6 +5,7 @@ import { svgCanvas, canvasTexture, drawEntry, entryAspect, hueCanvas } from './t
 import { lookSvg, normalizeLook, handSvg } from './character.js';
 import { shadowTexture } from './renderer.js';
 import { settings } from './settings.js';
+import { SHIELD_SVG } from './items.js';
 
 const texCache = new Map();
 function avatarTextures(look, hue = 0) {
@@ -271,7 +272,10 @@ export class Avatar {
     this.punchSide = !this.punchSide; // sem arma: alterna as mãos
   }
 
-  setWeapon(svg) {
+  // meta: { len, wid } tamanho da arma; offhand: 'shield' | 'sword' (2ª espada); twoHanded: as duas mãos no cabo
+  setWeapon(svg, meta = {}) {
+    this.wMeta = svg ? meta : {};
+    this.setOffhand(svg ? meta.offhand : null);
     if (!svg) { this.weapon.visible = false; this.weaponKey = null; return; }
     if (this.weaponKey === svg) return;
     this.weaponKey = svg;
@@ -279,6 +283,23 @@ export class Avatar {
       if (this.weaponKey !== svg) return;
       this.weaponMat.map = canvasTexture(c); this.weaponMat.needsUpdate = true; this.weapon.visible = true;
     });
+  }
+
+  setOffhand(kind) {
+    if (this.offKind === kind) return;
+    this.offKind = kind;
+    if (!this.offMesh) {
+      this.shieldMat = curved(new THREE.MeshBasicMaterial({ alphaTest: 0.5, side: THREE.DoubleSide }));
+      this.shieldGeo = new THREE.PlaneGeometry(0.46, 0.46);
+      this.offMesh = new THREE.Mesh(this.shieldGeo, this.shieldMat);
+      this.offMesh.frustumCulled = false; this.offMesh.visible = false;
+      this.group.add(this.offMesh);
+    }
+    this.offMesh.visible = false;
+    if (kind === 'shield') {
+      this.offMesh.geometry = this.shieldGeo; this.offMesh.material = this.shieldMat;
+      if (!this.shieldMat.map) svgCanvas(SHIELD_SVG, 96, 96).then(c => { this.shieldMat.map = canvasTexture(c); this.shieldMat.needsUpdate = true; });
+    } else if (kind === 'sword') { this.offMesh.geometry = this.wGeoHilt; this.offMesh.material = this.weaponMat; }
   }
 
   applyTex(force) {
@@ -359,7 +380,30 @@ export class Avatar {
       // Tamanho sempre igual; a mão fica alta o bastante para a lâmina não entrar no chão.
       // O arco fica de lado (corda virada para o personagem, curva para onde mira).
       this.weapon.rotation.set(0, camYaw, Math.atan2(-wdx, -wdz * 0.5) + (this.weaponRanged ? Math.PI / 2 : 0));
-      this.weapon.scale.set(1, 1, 1);
+      const M = this.wMeta || {};
+      this.weapon.scale.set(M.wid || 1, M.len || 1, 1);
+    }
+    // mão de apoio: escudo ou segunda espada (escondidos ao morrer)
+    const oh = this.offMesh;
+    if (oh) {
+      oh.visible = !!this.offKind && !!this.weaponKey && !this.fallen && !this.corpse && this.weapon.visible;
+      if (oh.visible) {
+        const ox = -0.3 * hs, oy = HAND_Y - 0.12 + bob - swingArm0 * 0.5;
+        if (this.offKind === 'shield') {
+          // escudo no braço: na frente do corpo de frente, atrás de costas
+          oh.position.set(ox * 1.05, oy - 0.04, this.facingBack ? -0.07 : 0.08);
+          oh.rotation.set(0, camYaw, 0);
+          oh.scale.setScalar(1);
+        } else {
+          // espada dupla: a outra mão aponta para o mesmo lado; no golpe de volta é ela que corta
+          const back = this.attackT > 0 && this.style === 'swingBack';
+          const a2 = back ? this.wAng : Math.atan2(wdx, wdz) + 0.35 * hs;
+          const r2 = back ? reach : 0;
+          oh.position.set(back ? Math.sin(a2) * r2 : ox, back ? HAND_Y + bob : oy, (back ? Math.cos(a2) * r2 : 0.03) + (this.facingBack ? -0.06 : 0.01));
+          oh.rotation.set(0, camYaw, Math.atan2(-Math.sin(a2), -Math.cos(a2) * 0.5));
+          oh.scale.set(1, (this.wMeta?.len || 1), 1);
+        }
+      }
     }
     if (this.kind === 'person' && this.tex?.face) {
       // rosto olha para onde a arma (ou o corpo) aponta
@@ -386,7 +430,10 @@ export class Avatar {
       } else if (this.weaponKey) {
         h1.scale.setScalar(1); h2.scale.setScalar(1);
         h1.position.set(gx, gy, this.facingBack ? Math.min(gz, 0) - 0.04 : gz + 0.03); // a mão segura a arma onde ela está
-        h2.position.set(-0.3 * hs, 0.5 + bob - swingArm - Math.sin(this.walkT * 2.2) * 0.015, 0.03);
+        const M = this.wMeta || {};
+        if (M.twoHanded) h2.position.set(gx - wdx * 0.12 * (M.len || 1), gy - 0.05, (this.facingBack ? Math.min(gz, 0) - 0.04 : gz + 0.03) - wdz * 0.12); // as duas mãos no cabo
+        else if (oh?.visible) h2.position.copy(oh.position).setZ(oh.position.z + (this.offKind === 'shield' ? (this.facingBack ? 0.02 : -0.02) : 0.02));
+        else h2.position.set(-0.3 * hs, 0.5 + bob - swingArm - Math.sin(this.walkT * 2.2) * 0.015, 0.03);
       } else {
         h1.scale.setScalar(1); h2.scale.setScalar(1);
         h1.position.set(0.3 * hs, 0.5 + bob + swingArm + Math.sin(this.walkT * 2.2) * 0.015, 0.03);

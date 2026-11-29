@@ -105,6 +105,12 @@ A câmera é fixa. Portas só abrem tocando nelas.
 - No build, esse documento é gravado em `config/world.json` e embutido: **Novo mundo** começa igual ao seu save (o servidor LAN também usa esse arquivo).
 - Exportar um save agora inclui as configurações; ao importar, o jogo pergunta se quer aplicá-las.
 
+### Hub, armas e missões
+- A ilha principal é um hub sem inimigos: **Marta** vende poções, **Bruno** (ferreiro) forja armas e armaduras e a **Capitã Iara** abre o menu de missões.
+- Missões levam a outras ilhas (ou à caverna) para derrotar um chefe; dá moedas e pode ser repetida.
+- Tipos de arma: espada e escudo, espadas duplas, lança e escudo, cutelo e espadão. Os números de cada tipo ficam em **Configurações → Armas**; preços e recompensas em **Economia**.
+- Troque de arma no **arsenal** da sua cabana.
+
 ## Estrutura
 
 ```
