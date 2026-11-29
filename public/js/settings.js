@@ -214,6 +214,7 @@ export const SETTINGS_DEF = [
     { key: 'showRoomName', label: 'Mostrar nome do lugar', type: 'bool', def: true },
     { key: 'showBars', label: 'Mostrar barras de vida e stamina', type: 'bool', def: true },
     { key: 'showCoins', label: 'Mostrar moedas', type: 'bool', def: true },
+    { key: 'showTabbar', label: 'Mostrar barra inferior (inventário, mapa, configurações)', type: 'bool', def: true },
     { key: 'hudLayout', label: 'Layout salvo', type: 'hidden', def: '' },
   ] },
   { cat: 'Tela (HUD)', group: 'Tamanho de cada elemento', items: [
@@ -221,6 +222,7 @@ export const SETTINGS_DEF = [
     { key: 'hudSize_hpbar', label: 'Barra de vida (%)', type: 'range', min: 30, max: 250, step: 5, def: 100 },
     { key: 'hudSize_stbar', label: 'Barra de stamina (%)', type: 'range', min: 30, max: 250, step: 5, def: 100 },
     { key: 'hudSize_coins', label: 'Moedas (%)', type: 'range', min: 30, max: 250, step: 5, def: 100 },
+    { key: 'hudSize_tabbar', label: 'Barra inferior (%)', type: 'range', min: 30, max: 250, step: 5, def: 100 },
     { key: 'hudSize_fps', label: 'FPS (%)', type: 'range', min: 30, max: 250, step: 5, def: 100 },
     { key: 'hudSize_invlist', label: 'Inventário (%)', type: 'range', min: 30, max: 250, step: 5, def: 100 },
     { key: 'hudSize_gesthint', label: 'Dicas de gesto (%)', type: 'range', min: 30, max: 250, step: 5, def: 100 },

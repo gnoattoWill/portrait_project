@@ -434,3 +434,32 @@ body.hud-edit #hud::before { content: ""; position: fixed; inset: 0; background:
 .shoprow .btn[disabled] { opacity: .55; }
 #coins:not(.hud-placed) { position: fixed; right: max(12px, env(safe-area-inset-right)); top: calc(max(10px, env(safe-area-inset-top)) + 104px); transform-origin: right top; }
 body:has(#bossbar:not([hidden])) #gesthint:not(.hud-placed) { top: 21%; }
+
+/* barra inferior plano-convexa: base reta, topo em arco, 3 compartimentos */
+#tabbar { position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); width: min(420px, calc(100vw - 24px)); height: calc(64px + env(safe-area-inset-bottom)); padding: 10px 14px env(safe-area-inset-bottom); display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: center;
+  background: linear-gradient(#fbf7ee, #efe6d2); border: 2px solid #24323a; border-bottom: none; border-radius: 50% 50% 0 0 / 34px 34px 0 0; box-shadow: 0 -3px 12px rgba(36,50,58,.22); z-index: 6; pointer-events: auto; transform-origin: center bottom; }
+#tabbar.hud-placed { transform: none; }
+#tabbar button { background: none; border: none; display: flex; flex-direction: column; align-items: center; gap: 1px; color: #24323a; font: 800 11px/1.1 inherit; height: 100%; padding: 4px 0 0; }
+#tabbar button span { font-size: 22px; line-height: 1; }
+#tabbar button + button { border-left: 2px solid rgba(36,50,58,.18); }
+#tabbar button:active { background: rgba(224,168,58,.18); }
+#tabbar.off { display: none; }
+body.building #tabbar, body.talking #tabbar { display: none; }
+/* menu de inventário */
+.invgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-bottom: 6px; }
+.invcard { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 3px; padding: 10px 8px; border: 2px solid var(--border); border-radius: 12px; background: var(--bg); }
+.invcard.on { border-color: #e0a83a; box-shadow: 0 0 0 2px #e0a83a; }
+.invcard img { width: 52px; height: 52px; object-fit: contain; }
+.invcard .cnt { position: absolute; top: 6px; right: 8px; font-size: 13px; }
+.invcard small { color: var(--muted); font-size: 11.5px; line-height: 1.3; }
+.invcard .btn { margin-top: 4px; }
+/* mapa */
+.mapwrap { display: flex; flex-direction: column; gap: 8px; }
+.mapbox { display: flex; justify-content: center; }
+.mapcv { border: 2px solid #24323a; border-radius: 8px; image-rendering: pixelated; max-width: 100%; }
+.maplegend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; font-weight: 700; }
+.maplegend span { display: inline-flex; align-items: center; gap: 4px; }
+.mdot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; border: 1.5px solid #fff; box-shadow: 0 0 0 1px #24323a; }
+.msq { width: 11px; height: 11px; background: #e0a83a; border: 1.5px solid #24323a; display: inline-block; }
+.marrow { font-style: normal; font-size: 11px; }
+.mapinfo p { margin: 3px 0; font-size: 13px; }

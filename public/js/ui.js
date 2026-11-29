@@ -252,6 +252,11 @@ export class UI {
     g.addEventListener('smith', e => this.openSmith(e.detail));
     g.addEventListener('missions', e => this.openMissions(e.detail));
     g.addEventListener('arsenal', () => this.openArsenal());
+    // barra inferior: inventário, mapa e configurações
+    for (const b of document.querySelectorAll('#tabbar button')) b.addEventListener('click', e => {
+      e.stopPropagation();
+      ({ inv: () => this.openInventory(), map: () => this.openMap(), set: () => this.openSettings() })[b.dataset.tab]?.();
+    });
     g.addEventListener('missiondone', e => this.missionDone(e.detail));
     g.addEventListener('inventory', () => this.renderCoins());
     g.addEventListener('room', () => this.renderCoins());
@@ -1001,6 +1006,94 @@ export class UI {
     if (await this.dialog(msg, { ok: '⛵ Voltar ao hub', cancel: 'Ficar na ilha' })) this.game.returnHub();
   }
 
+  // ---------- menu de inventário ----------
+  openInventory() {
+    const g = this.game;
+    const eqW = g.inv.weapon && ITEMS[g.inv.weapon], eqA = g.inv.armor && ITEMS[g.inv.armor];
+    const card = (id, n, extra) => { const it = ITEMS[id];
+      return h('div', { class: 'invcard' + (extra?.on ? ' on' : '') }, h('img', { src: svgToDataUrl(it.svg), alt: '' }),
+        n > 1 ? h('b', { class: 'cnt' }, '×' + n) : null, h('strong', {}, it.name), h('small', {}, extra?.desc || it.desc || ''),
+        extra?.btn ? h('button', { class: 'btn primary', onclick: extra.btn[1] }, extra.btn[0]) : null); };
+    const items = g.inv.slots.filter(s => ITEMS[s.id]).map(s => {
+      const it = ITEMS[s.id];
+      const btn = it.kind === 'food' ? [it.potion ? 'Beber' : 'Comer', () => { g.useItem(s.id); this.openInventory(); }] : null;
+      return card(s.id, s.n, { btn, desc: it.potion ? `Recupera ${fmtNum(settings.potionHeal * settings.numScale)} de vida.` : it.kind === 'money' && settings.infiniteMoney ? 'Dinheiro infinito (teste).' : it.desc });
+    });
+    this.openModal('🎒 Inventário', h('div', {},
+      h('h3', {}, 'Equipado'),
+      h('div', { class: 'invgrid' },
+        eqW ? card(g.inv.weapon, 1, { on: true, desc: 'Arma em uso' }) : h('p', { class: 'muted' }, 'Sem arma.'),
+        eqA ? card(g.inv.armor, 1, { on: true, desc: `Armadura em uso (−${armorStats(g.inv.armor).def}% de dano)` }) : h('p', { class: 'muted' }, 'Sem armadura.')),
+      h('p', { class: 'muted' }, 'Armas e armaduras são trocadas no arsenal.'),
+      h('h3', {}, 'Itens'),
+      items.length ? h('div', { class: 'invgrid' }, items) : h('p', { class: 'muted' }, 'Nenhum item.')),
+      [['🗡️ Arsenal', () => this.openArsenal()], ['Fechar', () => this.closeModal(), 'primary']]);
+  }
+
+  // ---------- mapa da área atual ----------
+  openMap() {
+    const g = this.game, r = g.room;
+    if (!r) return;
+    const ts = g.view.ts;
+    const maxW = Math.min(innerWidth - 60, 640), cell = Math.max(3, Math.floor(Math.min(maxW / r.w, (innerHeight * 0.55) / r.h)));
+    const cv = h('canvas', { class: 'mapcv', width: r.w * cell, height: r.h * cell });
+    const c = cv.getContext('2d');
+    const GROUND = { deepwater: '#1f6f8b', water: '#46a3ba', sand: '#e3cf9a', grass: '#7aa85a', path: '#a88560', wood: '#b8956c', rock: '#6e6a64' };
+    const hash = id => '#' + [...id].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) & 0xffffff, 7).toString(16).padStart(6, '8');
+    for (let z = 0; z < r.h; z++) for (let x = 0; x < r.w; x++) { const t = r.ground[z * r.w + x]; c.fillStyle = GROUND[t] || ts.get(t)?.side || hash(t); c.fillRect(x * cell, z * cell, cell, cell); }
+    if (!r.outdoor) { c.strokeStyle = '#24323a'; c.lineWidth = 2; c.strokeRect(1, 1, r.w * cell - 2, r.h * cell - 2); }
+    const legend = [];
+    // objetos: árvores verdes, pedras cinza, portas em laranja com destino, resto marrom
+    for (const o of Object.values(r.objects)) {
+      const e = ts.get(o.t); if (!e || e.cat === 'ground') continue;
+      const fw = e.fw || 1, fd = e.fd || 1, X = o.x * cell, Z = o.z * cell;
+      if (e.cat === 'portal') {
+        c.fillStyle = '#e0a83a'; c.strokeStyle = '#24323a'; c.lineWidth = 1.5;
+        c.fillRect(X, Z, fw * cell, fd * cell); c.strokeRect(X, Z, fw * cell, fd * cell);
+        const dest = o.link ? g.world.rooms[o.link.room]?.name : null;
+        if (dest) legend.push(['🚪', dest]);
+        continue;
+      }
+      const col = { tree: '#3e7a3a', fruittree: '#3e7a3a', bush: '#5a9a48', rock: '#8a8680', herbplant: '#d8453a', sign: '#c89a62', weaponrack: '#5e6a74', anvil: '#4a545c', stall: '#d0614a' }[o.t] || '#8a6a48';
+      c.fillStyle = col;
+      if (o.t === 'tree' || o.t === 'fruittree' || o.t === 'bush') { c.beginPath(); c.arc(X + cell / 2, Z + cell / 2, cell * 0.45, 0, Math.PI * 2); c.fill(); }
+      else c.fillRect(X + cell * 0.15, Z + cell * 0.15, fw * cell * 0.7 + (fw - 1) * cell * 0.3, fd * cell * 0.7 + (fd - 1) * cell * 0.3);
+      if (o.t === 'sign' || o.t === 'weaponrack' || o.t === 'stall' || o.t === 'anvil') legend.push([{ sign: '🪧', weaponrack: '🗡️', stall: '🛒', anvil: '⚒️' }[o.t], e.name]);
+    }
+    // itens no chão
+    for (const it of g.pickups.items) if (it.room === g.roomId) { c.fillStyle = '#ffd84a'; c.beginPath(); c.arc(it.x * cell, it.z * cell, Math.max(2, cell * 0.25), 0, Math.PI * 2); c.fill(); }
+    // NPCs
+    const npcs = [...g.npcs.list.values()].filter(s => !s.deadUntil);
+    for (const s of npcs) {
+      const d = s.def, boss = d.boss, col = boss ? '#7a1712' : d.hostile ? '#d8453a' : d.role ? '#e0a83a' : '#3f8fa0';
+      const R = Math.max(3, cell * (boss ? 0.7 : 0.45));
+      c.fillStyle = col; c.strokeStyle = '#fff'; c.lineWidth = 1.5;
+      c.beginPath(); c.arc(s.av.x * cell, s.av.z * cell, R, 0, Math.PI * 2); c.fill(); c.stroke();
+      if (d.role || boss) { c.fillStyle = '#fff'; c.font = `bold ${Math.max(8, R * 1.3)}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(boss ? '★' : { vendor: '$', smith: 'F', quest: '!' }[d.role], s.av.x * cell, s.av.z * cell + 0.5); }
+    }
+    // você: seta na direção em que olha
+    const p = g.player, a = p.rot;
+    c.save(); c.translate(p.x * cell, p.z * cell); c.rotate(-a + Math.PI);
+    const S = Math.max(5, cell * 0.8);
+    c.fillStyle = '#ffffff'; c.strokeStyle = '#24323a'; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(0, -S); c.lineTo(S * 0.7, S * 0.7); c.lineTo(0, S * 0.35); c.lineTo(-S * 0.7, S * 0.7); c.closePath(); c.fill(); c.stroke(); c.restore();
+    // lista: NPCs agrupados por tipo
+    const groups = {};
+    for (const s of npcs) { const k = s.def.boss ? '★ Chefe' : s.def.hostile ? '⚔️ Inimigos' : s.def.role ? { vendor: '🛒 Vendedora', smith: '⚒️ Ferreiro', quest: '🗺️ Missões' }[s.def.role] : '🙂 Moradores'; (groups[k] ||= []).push(s.def.name); }
+    const count = arr => Object.entries(arr.reduce((m, n) => (m[n] = (m[n] || 0) + 1, m), {})).map(([n, k]) => k > 1 ? `${n} ×${k}` : n).join(', ');
+    const dot = col => h('i', { class: 'mdot', style: `background:${col}` });
+    this.openModal(`🗺️ ${r.name}`, h('div', { class: 'mapwrap' },
+      h('div', { class: 'mapbox' }, cv),
+      h('div', { class: 'maplegend' },
+        h('span', {}, h('i', { class: 'marrow' }, '▲'), 'Você'), h('span', {}, dot('#d8453a'), 'Inimigo'), h('span', {}, dot('#7a1712'), 'Chefe'),
+        h('span', {}, dot('#e0a83a'), 'Vendedora / ferreiro / missões'), h('span', {}, dot('#3f8fa0'), 'Morador'), h('span', {}, dot('#ffd84a'), 'Item no chão'), h('span', {}, h('i', { class: 'msq' }), 'Porta')),
+      h('div', { class: 'mapinfo' },
+        Object.entries(groups).map(([k, v]) => h('p', {}, h('b', {}, k + ': '), count(v))),
+        legend.length ? h('p', {}, h('b', {}, 'Lugares: '), [...new Set(legend.map(([i, n]) => i + ' ' + n))].join(' · ')) : null,
+        g.mission ? h('p', {}, h('b', {}, 'Missão: '), (MISSIONS.find(m => m.id === g.mission.id)?.name || '') + (g.mission.got != null && MISSIONS.find(m => m.id === g.mission.id)?.type === 'gather' ? ` — ervas ${g.mission.got}/${settings.herbMissionCount}` : '')) : null)),
+      [['Fechar', () => this.closeModal(), 'primary']]);
+  }
+
   // ---------- layout da HUD ----------
   hudLayout() { try { return JSON.parse(settings.hudLayout || '{}') || {}; } catch { return {}; } }
   hudPos(id) { return this.hudLayout()[id]; }
@@ -1009,12 +1102,14 @@ export class UI {
     root.style.setProperty('--hud-scale', settings.hudScale / 100);
     root.style.setProperty('--hud-op', settings.hudOpacity / 100);
     $('#roomname')?.classList.toggle('off', !settings.showRoomName);
+    $('#tabbar')?.classList.toggle('off', !settings.showTabbar);
     for (const id of ['hpbar', 'stbar']) $('#' + id)?.classList.toggle('off', !settings.showBars);
     for (const id of HUD_ITEMS) {
       const el = document.getElementById(id); if (!el) continue;
       const p = L[id];
       // tamanho: geral × individual (× tamanho do inventário)
-      el.style.scale = String((settings.hudScale / 100) * ((settings['hudSize_' + id] ?? 100) / 100) * (id === 'invlist' ? settings.invScale / 100 : 1));
+      // a barra inferior usa só o tamanho dela (o geral a faria passar da largura da tela)
+      el.style.scale = String((id === 'tabbar' ? 1 : settings.hudScale / 100) * ((settings['hudSize_' + id] ?? 100) / 100) * (id === 'invlist' ? settings.invScale / 100 : 1));
       el.classList.toggle('hud-placed', !!p);
       if (p) {
         // guarda a posição como fração da tela, mantendo o elemento inteiro visível
@@ -1164,7 +1259,7 @@ export class UI {
   }
 }
 
-const HUD_ITEMS = ['roomname', 'hpbar', 'stbar', 'coins', 'fps', 'invlist', 'gesthint', 'hud-right'];
+const HUD_ITEMS = ['roomname', 'hpbar', 'stbar', 'coins', 'fps', 'invlist', 'gesthint', 'hud-right', 'tabbar'];
 function exportableSettings() { const o = {}; for (const [k, v] of Object.entries(settings)) if (k !== '_v') o[k] = v; return o; }
 function fmt(v, it) { return (Math.round(v * 1000) / 1000) + (it.unit ? ' ' + it.unit : ''); }
 
