@@ -158,8 +158,12 @@ export const SETTINGS_DEF = [
     { key: 'herbMissionCount', label: 'Ervas para concluir a missão de coleta', type: 'range', min: 1, max: 30, step: 1, def: 5 },
     { key: 'herbsPerPotion', label: 'Ervas para fazer uma poção', type: 'range', min: 1, max: 20, step: 1, def: 2 },
     { key: 'herbRegrow', label: 'Tempo para a erva crescer de novo (s)', type: 'range', min: 5, max: 900, step: 5, def: 120 },
+    { key: 'partDropChance', label: 'Chance de um monstro soltar uma parte (%)', type: 'range', min: 0, max: 100, step: 5, def: 70 },
+    { key: 'smithNeedsParts', label: 'Ferreiro exige partes de monstros', type: 'bool', def: true },
+    { key: 'missionKeep', label: 'Itens que dá para levar para casa no fim da missão', type: 'range', min: 1, max: 10, step: 1, def: 3 },
+    { key: 'birdCutscene', label: 'Cena do pássaro ao ir e voltar das missões', type: 'bool', def: true },
+    { key: 'birdSpeed', label: 'Velocidade da cena do pássaro (%)', type: 'range', min: 25, max: 300, step: 25, def: 100 },
     { key: 'missionRewardMul', label: 'Recompensa das missões (%)', type: 'range', min: 0, max: 500, step: 10, def: 100 },
-    { key: 'missionBack', label: 'Ao concluir a missão', type: 'select', def: 'ask', options: [['ask', 'Perguntar se quer voltar ao hub'], ['auto', 'Voltar ao hub sozinho'], ['stay', 'Ficar na ilha']] },
   ] },
   { cat: 'Inimigos', group: 'Inimigos', items: [
     { key: 'npcColorsBtn', label: '🎨 Cores dos NPCs desta sala', type: 'action', action: 'npcColors' },
@@ -344,6 +348,7 @@ export const SETTINGS_DEF = [
   { cat: 'Testes', group: 'Depuração', items: [
     { key: 'godMode', label: 'Invencibilidade (para testes)', type: 'bool', def: false },
     { key: 'testAllItems', label: 'Começar com todos os itens (para testes)', type: 'bool', def: true },
+    { key: 'freeCraft', label: 'Ferreiro sem precisar de partes (para testes)', type: 'bool', def: false },
     { key: 'infiniteMoney', label: 'Dinheiro infinito (para testes)', type: 'bool', def: false },
     { key: 'collision', label: 'Colisão', type: 'bool', def: true },
     { key: 'showFps', label: 'Mostrar FPS', type: 'bool', def: true },

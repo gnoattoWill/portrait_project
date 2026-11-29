@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Avatar, resolve } from './avatar.js';
 import { curved } from './curve.js';
 import { svgCanvas, canvasTexture } from './textures.js';
-import { ITEMS } from './items.js';
+import { ITEMS, PART_BY_SPRITE, BOSS_PART } from './items.js';
 import { settings, shownNum } from './settings.js';
 import { sanitizeNpc, makeId } from '/shared/world.js';
 import { sound } from './audio.js';
@@ -128,12 +128,19 @@ export class NpcManager {
     s.deadUntil = respawn;
     // sem containers: o que o inimigo carregava cai no chão ao lado do corpo
     s.loot = null;
+    // o que o monstro solta vai direto para o inventário (em missão, conta como saque)
     if (!s.def.dummy && !s.def.temp) {
-      if (s.def.drop && ITEMS[s.def.drop] && Math.random() < s.def.dropChance * settings.enemyDropMul / 100) g.pickups.drop(s.def.drop, s.av.x, s.av.z, s.def.drop === 'arrow' ? 3 : 1);
-      if (Math.random() < 0.12 * settings.enemyDropMul / 100) g.pickups.drop('potion', s.av.x, s.av.z);
+      const x = s.av.x, z = s.av.z, D = settings.enemyDropMul / 100;
+      if (s.def.drop && ITEMS[s.def.drop] && Math.random() < s.def.dropChance * D) g.gainItem(s.def.drop, 1, x, z);
+      // partes do corpo (para o ferreiro); chefes sempre soltam a parte rara
+      const part = PART_BY_SPRITE[s.def.sprite];
+      if (s.def.hostile && part && Math.random() * 100 < settings.partDropChance) g.gainItem(part, s.def.boss ? 2 : 1, x, z);
+      if (s.def.boss && BOSS_PART[s.def.sprite]) g.gainItem(BOSS_PART[s.def.sprite], 1, x, z);
+      if (Math.random() < 0.12 * D) g.gainItem('potion', 1, x, z);
       // moedas: inimigos soltam em média coinDrop (chefes, o triplo)
-      if (s.def.hostile && settings.coinDrop > 0) { const n = Math.round(settings.coinDrop * (s.def.boss ? 3 : 1) * (0.5 + Math.random())); if (n > 0) g.pickups.drop('coin', s.av.x, s.av.z, n); }
+      if (s.def.hostile && settings.coinDrop > 0) { const n = Math.round(settings.coinDrop * (s.def.boss ? 3 : 1) * (0.5 + Math.random())); if (n > 0) g.gainItem('coin', n, x, z); }
     }
+    if (g.mission && s.def.hostile) g.mission.kills[s.def.name] = (g.mission.kills[s.def.name] || 0) + 1;
     // chefe de missão derrotado: missão concluída (pode repetir quantas vezes quiser)
     if (s.def.mission) setTimeout(() => g.completeMission(s.def.mission), 900);
     s.av.setCorpse(true);
@@ -404,7 +411,7 @@ export class Pickups {
     sound.play('pickup');
     // armas corpo a corpo vão para o arsenal da cabana
     if (ITEMS[it.id].kind === 'weapon' && !ITEMS[it.id].ranged) { g.addToArsenal(it.id); g.toast(`${ITEMS[it.id].name} foi para o arsenal da sua cabana.`); }
-    else { g.inv.add(it.id, it.n || 1); g.toast(`+${it.n || 1} ${ITEMS[it.id].name}`); }
+    else { g.gainItem(it.id, it.n || 1); g.toast(`+${it.n || 1} ${ITEMS[it.id].name}`); }
     g.dirty = true;
     g.scene.remove(it.mesh);
     this.items.splice(i, 1);

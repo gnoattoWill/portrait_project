@@ -10,7 +10,7 @@ import { saveGame } from './storage.js';
 import { NpcManager, Pickups, Projectiles } from './npc.js';
 import { InkLayer } from './ink.js';
 import { pushDefaults } from './defaults-sync.js';
-import { Inventory, ITEMS, weaponSvg, weaponStats, armorStats, WEAPON_IDS, ARMOR_IDS } from './items.js';
+import { Inventory, ITEMS, weaponSvg, weaponStats, armorStats, WEAPON_IDS, ARMOR_IDS, RECIPES, PART_IDS } from './items.js';
 import { sound } from './audio.js';
 import { scheduleWorldPush, pushWorld } from './world-sync.js';
 // mundo padrão embutido no build (o save do dono, lido do banco do artifact)
@@ -1108,6 +1108,7 @@ export class Game extends EventTarget {
     if (!settings.testAllItems || !this.inv) return;
     for (const id of WEAPON_IDS) if (!this.stats.arsenal.includes(id)) this.stats.arsenal.push(id);
     for (const id of ARMOR_IDS) if (!this.stats.armors.includes(id)) this.stats.armors.push(id);
+    for (const id of PART_IDS) if (this.inv.count(id) < 5) this.inv.add(id, 5 - this.inv.count(id));
     if (this.inv.count('potion') < 10) this.inv.add('potion', 10 - this.inv.count('potion'));
     this.sortInv(); this.emit('inventory');
   }
@@ -1141,11 +1142,43 @@ export class Game extends EventTarget {
     this.dirty = true; this.emit('inventory'); return true;
   }
   buy(id, price) { if (!this.pay(price)) return false; this.inv.add(id, 1); sound.play('pickup'); this.emit('inventory'); return true; }
+  needsParts() { return settings.smithNeedsParts && !settings.freeCraft; }
+  // partes que faltam para a receita: [[parte, quantidade que falta]]
+  missingParts(id) {
+    if (!this.needsParts()) return [];
+    return Object.entries(RECIPES[id] || {}).map(([p, n]) => [p, n - this.inv.count(p)]).filter(([, n]) => n > 0);
+  }
+  // ganhar item: vai direto para o inventário (com texto flutuante) e, em missão, conta como saque
+  gainItem(id, n = 1, x, z) {
+    if (!ITEMS[id] || n <= 0) return;
+    this.inv.add(id, n); this.sortInv();
+    if (this.mission) {
+      if (id === 'coin') this.mission.coins = (this.mission.coins || 0) + n;
+      else this.mission.loot[id] = (this.mission.loot[id] || 0) + n;
+    }
+    if (x != null) this.floatText(x, z, `+${n} ${ITEMS[id].name}`, 'loot', 1.2);
+    sound.play('pickup'); this.dirty = true; this.emit('inventory');
+  }
+  // fim da missão: só os escolhidos vão para casa; o resto do saque some
+  keepLoot(keepIds) {
+    const L = this.mission?.loot || this.lastLoot || {};
+    for (const [id, n] of Object.entries(L)) if (!keepIds.includes(id)) this.inv.remove(id, Math.min(n, this.inv.count(id)));
+    this.sortInv(); this.dirty = true; this.emit('inventory');
+  }
+  // desistir no meio: perde o saque da missão
+  abandonMission() {
+    if (!this.mission) return;
+    this.keepLoot([]);
+    this.mission = null;
+  }
   craft(id) {
     const w = weaponStats(id), a = armorStats(id), price = w ? w.cost : a ? a.cost : 0;
     if (w && this.stats.arsenal.includes(id)) return this.toast('Você já tem essa arma no arsenal.');
     if (a && this.stats.armors.includes(id)) return this.toast('Você já tem essa armadura.');
+    const miss = this.missingParts(id);
+    if (miss.length) { this.toast('Faltam partes: ' + miss.map(([p, n]) => `${n}× ${ITEMS[p].name}`).join(', ')); sound.play('block'); return false; }
     if (!this.pay(price)) return false;
+    if (this.needsParts()) for (const [p, n] of Object.entries(RECIPES[id] || {})) this.inv.remove(p, n);
     if (w) { this.addToArsenal(id); this.toast(`${ITEMS[id].name} forjada! Está no arsenal da sua cabana.`); }
     else { this.stats.armors.push(id); this.toast(`${ITEMS[id].name} pronta! Vista pelo arsenal.`); }
     sound.play('equip'); this.emit('inventory'); return true;
@@ -1157,7 +1190,7 @@ export class Game extends EventTarget {
     for (const room of Object.values(this.world.rooms)) if (room.id === r.id || Object.values(room.npcs).some(n => n.mission === id))
       for (const k of [...this.npcs.dead.keys()]) if (k.startsWith(room.id + ':')) this.npcs.dead.delete(k);
     if (m.room === 'cave') for (const room of Object.values(this.world.rooms)) if (room.kind === 'cave') for (const k of [...this.npcs.dead.keys()]) if (k.startsWith(room.id + ':')) this.npcs.dead.delete(k);
-    this.mission = { id, t: performance.now(), got: 0 };
+    this.mission = { id, t: performance.now(), got: 0, loot: {}, kills: {}, coins: 0 };
     // missão de coleta: as plantas da ilha voltam a crescer
     if (m.type === 'gather') for (const o of Object.values(r.objects)) this.objHitCd.delete(o.id);
     await this.enterRoom(r.id, r.spawn.x, r.spawn.z);
@@ -1169,7 +1202,7 @@ export class Game extends EventTarget {
     if ((this.objHitCd.get(o.id) || 0) > now) return this.toast('Essa erva já foi colhida. Ela volta a crescer.');
     this.objHitCd.set(o.id, now + settings.herbRegrow * 1000);
     this.view.shake(o.id);
-    this.inv.add('herb', 1); sound.play('pickup'); this.dirty = true; this.emit('inventory');
+    this.gainItem('herb', 1);
     const m = this.mission && MISSIONS.find(x => x.id === this.mission.id);
     if (m?.type === 'gather' && m.item === 'herb') {
       this.mission.got = (this.mission.got || 0) + 1;
@@ -1192,9 +1225,11 @@ export class Game extends EventTarget {
     const reward = Math.round(m.reward * settings.missionRewardMul / 100);
     this.stats.missions[id] = (this.stats.missions[id] || 0) + 1;
     if (reward > 0) this.inv.add('coin', reward);
+    const ms = this.mission?.id === id ? this.mission : { loot: {}, kills: {}, coins: 0 };
+    this.lastLoot = ms.loot;
     this.mission = null; this.dirty = true;
     sound.play('heal'); this.emit('inventory');
-    this.emit('missiondone', { m, reward, times: this.stats.missions[id] });
+    this.emit('missiondone', { m, reward, times: this.stats.missions[id], loot: { ...ms.loot }, kills: { ...ms.kills }, coins: ms.coins || 0 });
   }
   async returnHub() {
     const r = this.world.rooms.main;
@@ -1463,7 +1498,7 @@ export class Game extends EventTarget {
       const moving = Math.hypot(this.ctrl.vx, this.ctrl.vz) > 0.5;
       this.stamina = Math.min(settings.staminaMax, this.stamina + settings.staminaRegen * (moving ? settings.staminaRegenMove / 100 : 1) * dt); this.emit('stamina');
     }
-    this.player.group.visible = !(this.invulnT > 0 && Math.floor(this.invulnT * 12) % 2);
+    this.player.group.visible = !this.carried && !(this.invulnT > 0 && Math.floor(this.invulnT * 12) % 2); // carregado pelo pássaro: some
     const inp = this.input;
     if (this.talk) {
       if (inp.consume('key: ') || inp.consume('key:enter') || inp.consume('key:e')) this.advanceTalk();

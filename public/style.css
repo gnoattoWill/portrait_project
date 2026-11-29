@@ -481,3 +481,42 @@ body.working #tabbar, body.working #gesthint, body.working #invlist, body.workin
 .shoprow .check { flex: none; width: 28px; height: 28px; border-radius: 8px; border: 2.5px solid #24323a; display: grid; place-items: center; font-weight: 900; font-size: 18px; color: #fff; background: var(--panel); }
 .shoprow .check.on { background: #3f9a4a; border-color: #2a6a32; }
 .shoprow.done { border-color: #3f9a4a; }
+.floater.loot { color: #e0a83a; font-size: 15px; }
+
+/* receitas no ferreiro */
+.recipe { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 2px; }
+.recipe .part { display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; font-weight: 700; color: #c4503c; }
+.recipe .part.ok { color: #3f9a4a; }
+.recipe .part img { width: 18px; height: 18px; }
+/* escolher saque */
+.shoprow.pick { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.shoprow.pick.on { border-color: #3f9a4a; box-shadow: 0 0 0 2px #3f9a4a; }
+/* cena do pássaro */
+#cutscene { position: fixed; inset: 0; z-index: 45; overflow: hidden; touch-action: none; }
+#cutscene .sky { position: absolute; inset: 0; opacity: 0; background: linear-gradient(#7fc4de, #cfeaf2 70%, #f6efe0); }
+#cutscene .clouds { position: absolute; left: 0; width: 200%; height: 100%; background-repeat: repeat-x;
+  background-image: radial-gradient(ellipse 60px 26px at 60px 40px, #fff 98%, transparent), radial-gradient(ellipse 90px 34px at 220px 120px, #fff 98%, transparent), radial-gradient(ellipse 70px 28px at 360px 60px, #ffffffd0 98%, transparent);
+  background-size: 420px 220px; animation: clouds 6s linear infinite; }
+#cutscene .clouds.a { top: 8%; } #cutscene .clouds.b { top: 52%; animation-duration: 3.8s; opacity: .8; }
+@keyframes clouds { to { transform: translateX(-420px); } }
+#cutscene .bird { position: absolute; left: 0; top: 0; width: min(230px, 56vw); transform: translate(-400px, -300px); will-change: transform; }
+#cutscene .bird svg { width: 100%; display: block; position: relative; }
+#cutscene .wing { transform-origin: 112px 66px; animation: flap .32s ease-in-out infinite alternate; }
+#cutscene .wing.back { animation-delay: -.16s; }
+@keyframes flap { from { transform: rotate(-18deg); } to { transform: rotate(16deg) scaleY(.7); } }
+#cutscene.flying .bird svg { animation: bob 1.2s ease-in-out infinite alternate; }
+@keyframes bob { to { transform: translateY(-10px); } }
+#cutscene .carry { position: absolute; left: 41%; top: 72%; width: 30%; opacity: 0; }
+#cutscene .carry img { width: 100%; display: block; transform: rotate(-6deg); }
+#cutscene .caption { position: absolute; left: 0; right: 0; top: 18%; text-align: center; font: 800 22px/1.2 'Space Grotesk', system-ui, sans-serif; color: #fff8ea; text-shadow: 0 2px 0 #24323a, 0 0 10px rgba(36,50,58,.5); padding: 0 16px; }
+#cutscene .skip { position: absolute; bottom: 14px; right: 14px; font-size: 12px; font-weight: 700; color: #fff; opacity: .7; text-shadow: 0 1px 2px #000; }
+#cutscene .card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -40%); opacity: 0; pointer-events: none; transition: opacity .3s, transform .3s; width: min(380px, calc(100vw - 32px)); max-height: 80vh; overflow: auto; background: var(--panel); border-radius: 16px; padding: 14px; box-shadow: var(--shadow); border: 3px solid #24323a; }
+#cutscene .card.on { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%); }
+#cutscene .card .btn { width: 100%; margin-top: 10px; }
+.summary h2 { margin: 0 0 8px; font-size: 18px; }
+.summary table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.summary th { text-align: left; padding: 8px 4px 4px; color: var(--accent); border-bottom: 2px solid var(--border); }
+.summary td { padding: 4px; border-bottom: 1px dashed rgba(36,50,58,.15); }
+.summary td:last-child { text-align: right; font-weight: 800; white-space: nowrap; }
+.summary td img { width: 20px; height: 20px; vertical-align: middle; margin-right: 6px; }
+.summary tr.total td { font-weight: 900; font-size: 15px; border-bottom: none; padding-top: 8px; }

@@ -7,8 +7,9 @@ import { hashStr } from './renderer.js';
 import { DEFAULT_TILESET } from '/shared/tileset.js';
 import { makeId, clone, normalizeWorld, sanitizeEntry, NPC_BEHAVIORS, ROOM_KINDS, NPC_AI } from '/shared/world.js';
 import { LOOK_OPTIONS, DEFAULT_LOOK, lookSvg, normalizeLook, randomLook } from './character.js';
-import { ITEMS, WEAPON_IDS, ARMOR_IDS, weaponStats, armorStats } from './items.js';
+import { ITEMS, WEAPON_IDS, ARMOR_IDS, weaponStats, armorStats, RECIPES } from './items.js';
 import { MISSIONS, MISSION_FOLDERS } from '/shared/world.js';
+import { BirdScene } from './cutscene.js';
 import { sound } from './audio.js';
 
 const STANDALONE = !!window.__STANDALONE__;
@@ -950,10 +951,17 @@ export class UI {
     el.classList.toggle('off', !settings.showCoins);
   }
   coinsLine() { return h('p', { class: 'coinline' }, `Suas moedas: 🪙 ${settings.infiniteMoney ? '∞ (teste)' : this.game.inv.count('coin')}`); }
+  // linha da receita: partes com quanto você tem
+  recipeLine(id) {
+    const g = this.game, R = RECIPES[id];
+    if (!R || !g.needsParts()) return null;
+    return h('span', { class: 'recipe' }, Object.entries(R).map(([p, n]) => { const have = g.inv.count(p);
+      return h('span', { class: 'part' + (have >= n ? ' ok' : '') }, h('img', { src: svgToDataUrl(ITEMS[p].svg), alt: '' }), `${Math.min(have, n)}/${n} ${ITEMS[p].name}`); }));
+  }
   itemRow(id, info, btnLabel, onClick, disabled) {
     const it = ITEMS[id];
     return h('div', { class: 'shoprow' }, h('img', { src: svgToDataUrl(it.svg), alt: '' }),
-      h('div', { class: 'si' }, h('b', {}, it.name), h('small', {}, info)),
+      h('div', { class: 'si' }, h('b', {}, it.name), (Array.isArray(info) ? info : [info]).filter(Boolean).map(x => typeof x === 'string' ? h('small', {}, x) : x)),
       h('button', { class: 'btn primary', disabled: !!disabled, onclick: onClick }, btnLabel));
   }
   openShop(npc) {
@@ -970,10 +978,11 @@ export class UI {
     const g = this.game;
     const render = () => {
       const wrows = WEAPON_IDS.map(id => { const w = weaponStats(id), own = g.stats.arsenal.includes(id);
-        return this.itemRow(id, `Dano ${fmtNum(w.damage * settings.numScale)} · alcance ${w.range} · abertura ${w.arc}° · stamina ${w.stamina}${w.block ? ` · bloqueio ${w.block}%` : ''}${w.twoHanded ? ' · duas mãos' : ''} · 🪙 ${w.cost}`,
-          own ? 'No arsenal' : `Forjar (${w.cost})`, () => { if (g.craft(id)) render(); }, own); });
+        const miss = g.missingParts(id);
+        return this.itemRow(id, [`Dano ${fmtNum(w.damage * settings.numScale)} · alcance ${w.range} · abertura ${w.arc}° · stamina ${w.stamina}${w.block ? ` · bloqueio ${w.block}%` : ''}${w.twoHanded ? ' · duas mãos' : ''} · 🪙 ${w.cost}`, this.recipeLine(id)],
+          own ? 'No arsenal' : `Forjar (${w.cost})`, () => { if (g.craft(id)) render(); }, own || miss.length > 0); });
       const arows = ARMOR_IDS.map(id => { const a = armorStats(id), own = g.stats.armors.includes(id);
-        return this.itemRow(id, `Reduz o dano em ${a.def}% · 🪙 ${a.cost}`, own ? 'Já tem' : `Forjar (${a.cost})`, () => { if (g.craft(id)) render(); }, own); });
+        return this.itemRow(id, [`Reduz o dano em ${a.def}% · 🪙 ${a.cost}`, this.recipeLine(id)], own ? 'Já tem' : `Forjar (${a.cost})`, () => { if (g.craft(id)) render(); }, own || g.missingParts(id).length > 0); });
       this.openModal(`⚒️ ${npc?.def.name || 'Ferreiro'}`, h('div', {},
         h('p', { class: 'muted' }, '“Armas novas vão para o arsenal da sua cabana. Troque de arma lá.”'), this.coinsLine(),
         h('h3', {}, 'Armas'), wrows, h('h3', {}, 'Armaduras'), arows),
@@ -1002,7 +1011,7 @@ export class UI {
       h('span', { class: 'check' + (done(m.id) ? ' on' : '') }, done(m.id) ? '✓' : ''),
       h('div', { class: 'si' }, h('b', {}, m.name), h('small', {}, m.type === 'gather' ? `${m.desc} Objetivo: ${settings.herbMissionCount} ervas.` : m.desc),
         h('small', {}, `Recompensa: 🪙 ${Math.round(m.reward * settings.missionRewardMul / 100)}${done(m.id) ? ' · ✅ Concluída' : ''}`)),
-      h('button', { class: 'btn primary', onclick: () => { this.closeModal(); g.startMission(m.id); } }, done(m.id) ? '⛵ Repetir' : '⛵ Ir')));
+      h('button', { class: 'btn primary', onclick: () => { this.closeModal(); g.endWork(); this.goMission(m.id); } }, done(m.id) ? '⛵ Repetir' : '⛵ Ir')));
     this.openModal(`${f.icon} ${f.name}`, h('div', {}, rows.length ? rows : h('p', { class: 'muted' }, 'Nenhuma missão nesta pasta ainda.')),
       [['← Pastas', () => this.openMissions(npc)], ['Fechar', () => this.closeModal(), 'primary']]);
   }
@@ -1017,12 +1026,83 @@ export class UI {
       h('h3', {}, 'Armas'), rows, h('h3', {}, 'Armaduras'), arm.length ? arm : h('p', { class: 'muted' }, 'Nenhuma armadura ainda.')),
       [['Fechar', () => this.closeModal(), 'primary']]);
   }
-  async missionDone({ m, reward, times }) {
-    const first = times === 1;
-    const msg = `✅ Missão concluída: ${m.name}!\n+${reward} moedas${first ? '' : ' (repetição)'}`;
-    if (settings.missionBack === 'auto') { this.toast(msg.replace('\n', ' — ')); setTimeout(() => this.game.returnHub(), 1500); return; }
-    if (settings.missionBack === 'stay') return this.toast(msg.replace('\n', ' — '));
-    if (await this.dialog(msg, { ok: '⛵ Voltar ao hub', cancel: 'Ficar na ilha' })) this.game.returnHub();
+  // ---------- ida e volta das missões (com o pássaro) ----------
+  async goMission(id) {
+    const g = this.game, m = MISSIONS.find(x => x.id === id);
+    if (!settings.birdCutscene) return g.startMission(id);
+    const cs = new BirdScene(g);
+    cs.setPlayerImg(svgToDataUrl(lookSvg(g.effectiveLook())));
+    try {
+      await cs.pickup();
+      await cs.travel(`Indo para: ${m?.name || ''}`, () => g.startMission(id));
+      await cs.drop();
+    } finally { cs.close(); }
+  }
+  // volta para casa (com tabela opcional da missão)
+  async flyHome(summary) {
+    const g = this.game;
+    if (!settings.birdCutscene) { if (summary) await this.dialogNode(summary); return g.returnHub(); }
+    const cs = new BirdScene(g);
+    cs.setPlayerImg(svgToDataUrl(lookSvg(g.effectiveLook())));
+    try {
+      await cs.pickup();
+      await cs.travel('Voltando para casa...', null, summary ? 600 : 1500);
+      if (summary) await cs.showCard(summary);
+      await g.returnHub();
+      await cs.drop();
+    } finally { cs.close(); }
+  }
+  async goHome() {
+    const g = this.game;
+    if (g.mission) {
+      if (!await this.confirm('Abandonar a missão? Os itens que você pegou nela serão perdidos.')) return;
+      g.abandonMission();
+    }
+    this.flyHome(null);
+  }
+  dialogNode(node) { return new Promise(res => this.openModal('Resumo da missão', node, [['Continuar', () => { this.closeModal(); res(); }, 'primary']])); }
+  // fim da missão: escolhe o que levar → pássaro → tabela → volta para a ilha
+  async missionDone({ m, reward, loot, kills, coins }) {
+    const g = this.game;
+    const stacks = Object.entries(loot).filter(([id, n]) => ITEMS[id] && n > 0);
+    let keep = stacks.map(([id]) => id);
+    if (stacks.length > settings.missionKeep) keep = await this.chooseLoot(m, stacks);
+    g.keepLoot(keep);
+    const kept = stacks.filter(([id]) => keep.includes(id));
+    const killRows = Object.entries(kills);
+    const sum = h('div', { class: 'summary' },
+      h('h2', {}, '✅ ' + m.name),
+      h('table', {},
+        h('tr', {}, h('th', { colspan: 2 }, '🎒 Itens levados para casa')),
+        kept.length ? kept.map(([id, n]) => h('tr', {}, h('td', {}, h('img', { src: svgToDataUrl(ITEMS[id].svg), alt: '' }), ITEMS[id].name), h('td', {}, '×' + n))) : h('tr', {}, h('td', { colspan: 2, class: 'muted' }, 'Nenhum')),
+        h('tr', {}, h('th', { colspan: 2 }, '⚔️ Monstros derrotados')),
+        killRows.length ? killRows.map(([n, k]) => h('tr', {}, h('td', {}, n), h('td', {}, '×' + k))) : h('tr', {}, h('td', { colspan: 2, class: 'muted' }, 'Nenhum')),
+        h('tr', {}, h('th', { colspan: 2 }, '🪙 Dinheiro')),
+        h('tr', {}, h('td', {}, 'Moedas dos monstros'), h('td', {}, '+' + coins)),
+        h('tr', {}, h('td', {}, 'Recompensa da missão'), h('td', {}, '+' + reward)),
+        h('tr', { class: 'total' }, h('td', {}, 'Total ganho'), h('td', {}, '+' + (coins + reward)))));
+    await this.flyHome(sum);
+  }
+  // escolher até N pilhas do saque
+  chooseLoot(m, stacks) {
+    const N = settings.missionKeep;
+    return new Promise(res => {
+      const sel = new Set();
+      const btn = h('button', { class: 'btn primary', onclick: () => { this.closeModal(); res([...sel]); } }, 'Levar escolhidos');
+      const count = h('p', { class: 'coinline' });
+      const upd = () => { count.textContent = `Escolhidos: ${sel.size} de ${N}`; };
+      const rows = stacks.map(([id, n]) => {
+        const row = h('button', { class: 'shoprow pick', onclick: () => {
+          if (sel.has(id)) sel.delete(id); else if (sel.size < N) sel.add(id); else return this.toast(`Só dá para levar ${N}.`);
+          row.classList.toggle('on', sel.has(id)); row.querySelector('.check').textContent = sel.has(id) ? '✓' : ''; row.querySelector('.check').classList.toggle('on', sel.has(id)); upd();
+        } }, h('img', { src: svgToDataUrl(ITEMS[id].svg), alt: '' }), h('div', { class: 'si' }, h('b', {}, ITEMS[id].name), h('small', {}, `×${n}`)), h('span', { class: 'check' }));
+        return row;
+      });
+      upd();
+      this.openModal(`🎒 O que levar para casa?`, h('div', {}, h('p', { class: 'muted' }, `Missão concluída! Você só pode levar ${N} tipos de item. O resto fica na ilha.`), count, rows), []);
+      this.modal.querySelector('footer').replaceChildren(btn);
+      this.onClose = () => res([...sel]);
+    });
   }
 
   // ---------- NPCs de trabalho: opções na tela ----------
@@ -1269,7 +1349,7 @@ export class UI {
       tile('⚙️', 'Configurações', () => this.openSettings()),
       tile('⭐', 'Usar este mundo como padrão', () => g.publishWorld()),
       tile('🗡️', 'Arsenal', () => this.openArsenal()),
-      g.roomId !== 'main' ? tile('⛵', 'Voltar ao hub', () => g.returnHub()) : null,
+      g.roomId !== 'main' ? tile('⛵', 'Voltar ao hub', () => this.goHome()) : null,
       tile(settings.godMode ? '🛡️' : '💔', settings.godMode ? 'Invencível: ligado' : 'Invencível: desligado', () => { setSetting('godMode', !settings.godMode); this.toast(settings.godMode ? 'Invencibilidade ligada' : 'Invencibilidade desligada'); }),
     );
     const sTabs = h('div', { class: 'mtabs' }, SETTINGS_CATS.map((c, i) => h('button', { class: 'btn', onclick: () => this.openSettings(i) }, c)));

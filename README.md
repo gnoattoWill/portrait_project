@@ -111,6 +111,11 @@ A câmera é fixa. Portas só abrem tocando nelas.
 - Tipos de arma: espada e escudo, espadas duplas, lança e escudo, cutelo e espadão. Os números de cada tipo ficam em **Configurações → Armas**; preços e recompensas em **Economia**.
 - Troque de arma no **arsenal** da sua cabana.
 
+### Partes, saque e o pássaro
+- Monstros soltam partes do corpo (pinça, pena, tentáculo, espinho; chefes soltam troféus raros) direto no inventário. O ferreiro usa essas partes nas receitas.
+- Em missão, tudo que você pega vai para o inventário; no fim você escolhe só alguns tipos para levar (padrão 3).
+- Um pássaro grande leva você até a ilha da missão e traz de volta, mostrando a tabela com itens, monstros derrotados e dinheiro ganho.
+
 ## Estrutura
 
 ```

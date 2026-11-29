@@ -15,6 +15,21 @@ export const ITEMS = {
     svg: s('<path d="M19 6h10v8q11 5 11 17q0 12 -16 12q-16 0 -16 -12q0 -12 11 -17z" fill="#d8453a" stroke="#24323a" stroke-width="1.8" stroke-linejoin="round"/><rect x="17" y="3" width="14" height="5" rx="1.5" fill="#8a6a48" stroke="#24323a" stroke-width="1.6"/><path d="M14 28q10 -4 20 0" stroke="#ff9a8a" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle cx="20" cy="34" r="2" fill="#fff" opacity=".7"/>') },
   herb: { name: 'Erva medicinal', kind: 'material', desc: 'A Marta transforma ervas em poções.',
     svg: s('<path d="M24 44q-2 -14 -14 -22q10 0 14 10q2 -18 12 -26q-4 16 -8 38z" fill="#4e8a3a" stroke="#24323a" stroke-width="1.8" stroke-linejoin="round"/><circle cx="10" cy="20" r="4" fill="#d8453a" stroke="#24323a" stroke-width="1.6"/><circle cx="36" cy="7" r="4" fill="#d8453a" stroke="#24323a" stroke-width="1.6"/>') },
+  // ---- partes de monstros (usadas no ferreiro) ----
+  claw: { name: 'Pinça de caranguejo', kind: 'part', desc: 'Dura e afiada. Boa para lâminas.',
+    svg: s('<path d="M10 38q-2 -18 10 -26l6 6q-8 6 -6 16zM20 12q10 -8 20 0q-4 10 -14 8z" fill="#d0614a" stroke="#24323a" stroke-width="1.8" stroke-linejoin="round"/><path d="M26 18l4 -2" stroke="#24323a" stroke-width="1.6"/>') },
+  feather: { name: 'Pena de gaivota', kind: 'part', desc: 'Leve. Usada em cabos e armaduras leves.',
+    svg: s('<path d="M10 40q4 -26 28 -32q-2 22 -28 32z" fill="#f2f2ee" stroke="#24323a" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 40l24 -28" stroke="#9aa4ac" stroke-width="1.6"/>') },
+  tentacle: { name: 'Tentáculo de polvo', kind: 'part', desc: 'Elástico e resistente. Bom para armaduras.',
+    svg: s('<path d="M14 42q-6 -20 10 -30q14 -6 14 6q0 8 -8 6q-6 -2 -2 -6" fill="none" stroke="#24323a" stroke-width="7" stroke-linecap="round"/><path d="M14 42q-6 -20 10 -30q14 -6 14 6q0 8 -8 6q-6 -2 -2 -6" fill="none" stroke="#b06a9a" stroke-width="4.4" stroke-linecap="round"/>') },
+  spine: { name: 'Espinho de ouriço', kind: 'part', desc: 'Pontiagudo. Perfeito para pontas de lança.',
+    svg: s('<path d="M8 40l28 -32l4 4l-28 32z" fill="#3e3460" stroke="#24323a" stroke-width="1.8" stroke-linejoin="round"/><path d="M36 8l6 -4l-2 8z" fill="#ffd27a" stroke="#24323a" stroke-width="1.8" stroke-linejoin="round"/>') },
+  crown: { name: 'Coroa do Caranguejo-rei', kind: 'part', rare: true, desc: 'Troféu raro do chefe da Ilha dos Caranguejos.',
+    svg: s('<path d="M8 34l4 -20l8 10l4 -14l4 14l8 -10l4 20z" fill="#e0a83a" stroke="#24323a" stroke-width="1.8" stroke-linejoin="round"/><rect x="8" y="34" width="32" height="6" rx="2" fill="#b8822a" stroke="#24323a" stroke-width="1.8" stroke-linejoin="round"/><circle cx="24" cy="30" r="2.6" fill="#d0614a"/>') },
+  ink: { name: 'Tinta anciã', kind: 'part', rare: true, desc: 'Tinta mágica do Polvo Ancião.',
+    svg: s('<path d="M18 6h12v8q10 6 10 16q0 12 -16 12q-16 0 -16 -12q0 -10 10 -16z" fill="#4a2a5e" stroke="#24323a" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 30q10 -6 20 0" stroke="#9a6aba" stroke-width="2.4" fill="none"/>') },
+  eye: { name: 'Olho do Polvo Gigante', kind: 'part', rare: true, desc: 'Brilha no escuro. Troféu do chefe da caverna.',
+    svg: s('<circle cx="24" cy="24" r="17" fill="#ffd27a" stroke="#24323a" stroke-width="1.8" stroke-linejoin="round"/><circle cx="24" cy="25" r="7" fill="#24323a"/><circle cx="21" cy="21" r="2.4" fill="#fff"/>') },
   coin: { name: 'Moeda', kind: 'money', desc: 'Dinheiro para a vendedora e o ferreiro.',
     svg: s('<circle cx="24" cy="24" r="17" fill="#e0a83a" stroke="#24323a" stroke-width="1.8"/><circle cx="24" cy="24" r="11.5" fill="none" stroke="#b8822a" stroke-width="2"/><path d="M24 16v16M20 20h7a3 3 0 0 1 0 6h-6" stroke="#8a5a1a" stroke-width="2.4" fill="none" stroke-linecap="round"/>') },
 };
@@ -111,6 +126,20 @@ export function weaponStats(id) {
     // a lâmina tem o tamanho do alcance: da mão (≈0,42 do corpo no golpe) até a ponta
     len: Math.max(0.5, (g('range') - 0.42) / 0.62) * (g('size') || 100) / 100 };
 }
+// que parte cada monstro solta (pelo sprite); chefes soltam a parte rara
+export const PART_BY_SPRITE = { slime: 'claw', slime_blue: 'claw', bat: 'feather', octopus: 'tentacle', urchin: 'spine', kraken: 'tentacle' };
+export const BOSS_PART = { slime_blue: 'crown', octopus: 'ink', kraken: 'eye' };
+// receitas do ferreiro: partes necessárias (além das moedas)
+export const RECIPES = {
+  sword_shield: { claw: 2 },
+  dual_swords: { claw: 3, feather: 2 },
+  spear_shield: { spine: 3, tentacle: 2 },
+  cleaver: { crown: 1, claw: 4 },
+  greatsword: { ink: 1, spine: 3, claw: 2 },
+  armor_leather: { tentacle: 3, feather: 2 },
+  armor_iron: { eye: 1, claw: 4, spine: 2 },
+};
+export const PART_IDS = ['claw', 'feather', 'tentacle', 'spine', 'crown', 'ink', 'eye'];
 export const WEAPON_IDS = Object.keys(ITEMS).filter(id => ITEMS[id].wtype);
 export const ARMOR_IDS = ['armor_leather', 'armor_iron'];
 export function armorStats(id) {
