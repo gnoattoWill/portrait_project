@@ -1,8 +1,17 @@
 // Versão da build e histórico de mudanças (aparece em Configurações → Versão).
 // A cada build nova: aumentar VERSION e acrescentar uma entrada no topo do CHANGELOG.
-export const VERSION = '0.48';
+export const VERSION = '0.49';
 
 export const CHANGELOG = [
+  { v: '0.49', date: '2026-11-30', items: [
+    'Braços: a mão da espada não fica mais solta do braço quando o personagem olha para o sul (a curvatura do mundo dobrava a mão, que fica mais perto da câmera, e o braço não).',
+    'Braços em arco para cima (parábola côncava para baixo) virado para o sul e direto para leste ou oeste (Animações → Arco dos braços).',
+    'Virado para oeste o braço direito passa atrás do tronco; para leste, o esquerdo. De costas os dois ficam atrás. Os braços agora ficam no plano do corpo, então “atrás” fica atrás de verdade.',
+    'Criação de personagem: destro ou canhoto. Destro segura a espada com a mão direita, canhoto com a esquerda (NPCs também variam).',
+    'Configurações do corpo (Animações): tamanho e posição da cabeça; comprimento, grossura e distância das pernas; largura e altura dos pés; largura e altura do short; tamanho das mãos; e a ordem de desenho de cada parte.',
+    'Janelões de dois níveis (casa, madeira e pedra) no menu de construção; as janelas da vila viraram janelões.',
+    'Os móveis das casas aparecem também de fora (Mundo → Ver os móveis das casas de fora).',
+  ] },
   { v: '0.48', date: '2026-11-30', items: [
     'Tronco do personagem em trapézio isósceles, com largura em cima, largura embaixo, altura e arredondamento ajustáveis (Animações → Tronco).',
     'Braços: os ombros agora ficam nos cantos de cima do tronco e acompanham o corpo em tudo (passo, inclinação ao correr, golpe, recuo, sentar, de lado). Antes o braço usava a posição do quadro anterior e soltava do ombro andando. O ajuste do ombro virou “para dentro” e “para baixo” a partir do canto do tronco.',

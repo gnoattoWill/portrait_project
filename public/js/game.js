@@ -786,13 +786,14 @@ export class Game extends EventTarget {
     U.uInHide.value = inside && settings.houseHide ? 1 : 0;
     // móveis embaixo de um teto só aparecem com você dentro dessa casa
     const r = this.room, key = inside?.key || '';
-    if (r?.plat && this._indoorKey !== key + this.view.version) {
-      this._indoorKey = key + this.view.version;
+    if (r?.plat && this._indoorKey !== key + this.view.version + settings.houseFurnitureOutside) {
+      this._indoorKey = key + this.view.version + settings.houseFurnitureOutside;
       const b = inside?.box;
       for (const [id, g] of this.view.objMeshes) {
         const o = r.objects[id];
         if (!o || o.up || !r.plat[o.z * r.w + o.x] || r.lv[o.z * r.w + o.x]) continue;
-        g.visible = !!b && o.x + 0.5 >= b[0] && o.x + 0.5 <= b[2] && o.z + 0.5 >= b[1] && o.z + 0.5 <= b[3];
+        // por opção os móveis aparecem também de fora (vistos pelos janelões); senão só com você dentro dessa casa
+        g.visible = settings.houseFurnitureOutside || (!!b && o.x + 0.5 >= b[0] && o.x + 0.5 <= b[2] && o.z + 0.5 >= b[1] && o.z + 0.5 <= b[3]);
       }
     }
     const k = 1 - Math.exp(-dt / Math.max(0.02, settings.houseFadeTime / 3));

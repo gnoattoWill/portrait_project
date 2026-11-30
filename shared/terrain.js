@@ -7,7 +7,7 @@
 // direções da rampa: 1 = sobe para o norte (−z), 2 = leste (+x), 3 = sul (+z), 4 = oeste (−x)
 export const RAMP_DIRS = { 1: [0, -1], 2: [1, 0], 3: [0, 1], 4: [-1, 0] };
 export const MAX_LV = 16;
-export const WALL_MATS = { 1: 'Pedra', 2: 'Madeira', 3: 'Rocha', 4: 'Arenito', 5: 'Casa', 6: 'Telhado', 7: 'Casa com janela', 8: 'Madeira com janela', 9: 'Pedra com janela' };
+export const WALL_MATS = { 1: 'Pedra', 2: 'Madeira', 3: 'Rocha', 4: 'Arenito', 5: 'Casa', 6: 'Telhado', 7: 'Casa com janela', 8: 'Madeira com janela', 9: 'Pedra com janela', 10: 'Casa com janelão', 11: 'Madeira com janelão', 12: 'Pedra com janelão' };
 // conjuntos de sprites do tileset para cada material: folha da parede, topo de áreas largas, laje e rampa
 // (ids de entradas 'struct' ou de chão do tileset)
 export const STRUCT_SETS = {
@@ -21,10 +21,14 @@ export const STRUCT_SETS = {
   7: { wall: 'sw_plaster_win', wallUp: 'sw_plaster', top: 'sp_stone', plat: 'sp_stone', ramp: 'sr_stone' },
   8: { wall: 'sw_wood_win', wallUp: 'sw_wood', top: 'wood', plat: 'sp_wood', ramp: 'sr_wood' },
   9: { wall: 'sw_stone_win', wallUp: 'sw_stone', top: 'sp_stone', plat: 'sp_stone', ramp: 'sr_stone' },
+  // janelão: ocupa os dois primeiros níveis (wall = metade de baixo, wall2 = metade de cima); acima, a parede lisa
+  10: { wall: 'sw_plaster_big0', wall2: 'sw_plaster_big1', wallUp: 'sw_plaster', top: 'sp_stone', plat: 'sp_stone', ramp: 'sr_stone' },
+  11: { wall: 'sw_wood_big0', wall2: 'sw_wood_big1', wallUp: 'sw_wood', top: 'wood', plat: 'sp_wood', ramp: 'sr_wood' },
+  12: { wall: 'sw_stone_big0', wall2: 'sw_stone_big1', wallUp: 'sw_stone', top: 'sp_stone', plat: 'sp_stone', ramp: 'sr_stone' },
 };
 export const defWallMat = r => r.kind === 'cave' ? 3 : r.kind === 'indoor' ? 2 : 1;
 export const defPlatMat = r => r.kind === 'cave' ? 1 : 2;
-export const N_MATS = 9;
+export const N_MATS = 12;
 
 export function hasTerrain(r) { return !!(r && (r.lv || r.plat || r.ramp)); }
 export function ensureTerrain(r) {

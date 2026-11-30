@@ -370,7 +370,7 @@ export function buildVillage(H, world) {
     const door = side === 'S' ? [x0 + Math.floor(w / 2), z0 + h - 1] : side === 'E' ? [x0 + w - 1, z0 + Math.floor(h / 2)] : [x0, z0 + Math.floor(h / 2)];
     house(r, x0, z0, w, h, 2, door, mat === 9 ? 1 : mat === 8 ? 2 : 5, 6);
     // janelas só na parede da frente
-    for (let x = x0 + 1; x < x0 + w - 1; x++) { const i = (z0 + h - 1) * W + x; if (r.lv[i] && x !== door[0]) r.wm[i] = mat; }
+    for (let x = x0 + 1; x < x0 + w - 1; x++) { const i = (z0 + h - 1) * W + x; if (r.lv[i] && x !== door[0]) r.wm[i] = mat + 3; } // janelão de dois níveis (dá para ver os móveis de fora)
     for (let z = z0; z < z0 + h; z++) for (let x = x0; x < x0 + w; x++) r.ground[z * W + x] = 'wood';
     const f = side === 'S' ? [door[0] + 0.5, door[1] + 1.75] : side === 'E' ? [door[0] + 1.75, door[1] + 0.5] : [door[0] - 0.75, door[1] + 0.5];
     fronts[role] = { f, door, x0, z0, w, h, side };

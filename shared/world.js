@@ -10,7 +10,7 @@ export { F as MOB_TYPES, BOSS as BOSS_BASE } from './islands.js';
 import { MISSIONS, MISSION_FOLDERS, tierOf } from './missions.js';
 export { MISSIONS, MISSION_FOLDERS, STORY, folderUnlocked, tierOf } from './missions.js';
 
-export const WORLD_VERSION = 12;
+export const WORLD_VERSION = 13;
 
 export function makeId(prefix = '') {
   // crypto.randomUUID não existe em contextos http (LAN), então usamos Math.random
@@ -392,6 +392,8 @@ export function normalizeWorld(w) {
   for (const k of Object.keys(out.rooms)) if (k.startsWith('isl_') && (w.version || 1) < 10) delete out.rooms[k];
   if ((w.version || 1) === 11) addTraining({ createRoom, sanitizeNpc, makeId, canPlace, tilesetMap, mulberry32 }, out); // 0.43: quadrado de treino
   if ((w.version || 1) >= 9 && (w.version || 1) < 11) buildVillage({ createRoom, sanitizeNpc, makeId, canPlace, tilesetMap, mulberry32 }, out); // 0.42: vila mobiliada, NPCs trabalhando // 0.41: ilhas das missões são geradas na hora // 0.40: só as ilhas dos biomas (grandes, uma zona) e a ilha principal pequena com a vila
+  // 0.49: as janelas da vila viram janelões de dois níveis (para ver os móveis de fora)
+  if ((w.version || 1) < 13) for (const r of Object.values(out.rooms)) if (Array.isArray(r.wm)) r.wm = r.wm.map(v => v >= 7 && v <= 9 ? v + 3 : v);
   out.rooms.main.outdoor = true;
   out.rooms.main.wall = null;
   return out;

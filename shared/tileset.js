@@ -8,7 +8,7 @@
 //  objetos: w,h (tamanho em unidades do mundo), solid, flat (deitado no chão),
 //           fw,fd (pegada em tiles: largura x profundidade)
 
-export const TILESET_VERSION = 21;
+export const TILESET_VERSION = 22;
 
 const L = '#24323a'; // traço
 const O = `stroke="${L}" stroke-width="1.8" stroke-linejoin="round"`;
@@ -84,6 +84,19 @@ export const DEFAULT_TILESET = [
     svg: S('0 0 64 64', '<path fill-rule="evenodd" fill="#b88452" d="M0 0h64v64h-64zM18 16h28v26h-28z"/><path d="M16 0v16M32 0v16M48 0v16M16 42v22M32 42v22M48 42v22M0 0v64" stroke="#87593a" stroke-width="1.6"/>' + `<path d="M17 15h30v28h-30z" fill="none" stroke="#5e4632" stroke-width="2.4"/><path d="M32 16v26" stroke="#5e4632" stroke-width="2.4"/>`) },
   { id: 'sw_stone_win', name: 'Muro de pedra com janela', cat: 'struct', kind: 'wall',
     svg: S('0 0 64 64', '<path fill-rule="evenodd" fill="#b9b2a4" d="M0 0h64v64h-64zM20 16q12 -10 24 0v26h-24z"/><path d="M0 16h20M44 16h20M0 32h20M44 32h20M0 48h64M12 48v16M42 48v16M8 16v16M54 16v16" stroke="#8f887c" stroke-width="2"/>' + `<path d="M19 16q13 -12 26 0v27h-26z" fill="none" ${O}/>`) },
+  // janelão de dois níveis: big0 = metade de baixo (peitoril), big1 = metade de cima (verga); o vidro é transparente
+  { id: 'sw_plaster_big0', name: 'Parede de casa com janelão (baixo)', cat: 'struct', kind: 'wall',
+    svg: S('0 0 64 64', '<path fill-rule="evenodd" fill="#ece4d4" d="M0 0h64v64h-64zM12 0h40v48h-40z"/>' + `<path d="M11 0v49h42v-49" fill="none" ${O}/><path d="M32 0v48" stroke="#8a6a48" stroke-width="2.6"/><rect x="8" y="48" width="48" height="6" fill="#b88452" ${O}/><path d="M0 62h64" stroke="#c4b69c" stroke-width="3"/>`) },
+  { id: 'sw_plaster_big1', name: 'Parede de casa com janelão (cima)', cat: 'struct', kind: 'wall',
+    svg: S('0 0 64 64', '<path fill-rule="evenodd" fill="#ece4d4" d="M0 0h64v64h-64zM12 14h40v50h-40z"/>' + dots('#d8cdb8', [[6, 6], [56, 8]], 1.8) + `<path d="M11 64v-51h42v51" fill="none" ${O}/><path d="M32 14v50M12 36h40" stroke="#8a6a48" stroke-width="2.6"/>`) },
+  { id: 'sw_wood_big0', name: 'Parede de tábuas com janelão (baixo)', cat: 'struct', kind: 'wall',
+    svg: S('0 0 64 64', '<path fill-rule="evenodd" fill="#b88452" d="M0 0h64v64h-64zM12 0h40v48h-40z"/><path d="M0 0v64M16 50v14M32 50v14M48 50v14" stroke="#87593a" stroke-width="1.6"/>' + `<path d="M11 0v49h42v-49" fill="none" stroke="#5e4632" stroke-width="2.4"/><path d="M32 0v48" stroke="#5e4632" stroke-width="2.4"/><rect x="8" y="48" width="48" height="5" fill="#8a6a48" stroke="#5e4632" stroke-width="1.6"/>`) },
+  { id: 'sw_wood_big1', name: 'Parede de tábuas com janelão (cima)', cat: 'struct', kind: 'wall',
+    svg: S('0 0 64 64', '<path fill-rule="evenodd" fill="#b88452" d="M0 0h64v64h-64zM12 14h40v50h-40z"/><path d="M0 0v64M16 0v12M32 0v12M48 0v12" stroke="#87593a" stroke-width="1.6"/>' + `<path d="M11 64v-51h42v51" fill="none" stroke="#5e4632" stroke-width="2.4"/><path d="M32 14v50M12 36h40" stroke="#5e4632" stroke-width="2.4"/>`) },
+  { id: 'sw_stone_big0', name: 'Muro de pedra com janelão (baixo)', cat: 'struct', kind: 'wall',
+    svg: S('0 0 64 64', '<path fill-rule="evenodd" fill="#b9b2a4" d="M0 0h64v64h-64zM14 0h36v48h-36z"/><path d="M0 16h14M50 16h14M0 32h14M50 32h14M0 52h64M20 52v12M46 52v12" stroke="#8f887c" stroke-width="2"/>' + `<path d="M13 0v49h38v-49" fill="none" ${O}/><path d="M32 0v48" stroke="#6c6458" stroke-width="2.4"/>`) },
+  { id: 'sw_stone_big1', name: 'Muro de pedra com janelão (cima)', cat: 'struct', kind: 'wall',
+    svg: S('0 0 64 64', '<path fill-rule="evenodd" fill="#b9b2a4" d="M0 0h64v64h-64zM14 26q18 -18 36 0v38h-36z"/><path d="M0 12h64M0 30h14M50 30h14M0 48h14M50 48h14M24 0v12M44 0v12" stroke="#8f887c" stroke-width="2"/>' + `<path d="M13 26q19 -20 38 0v38h-38z" fill="none" ${O}/><path d="M32 13v51M14 40h36" stroke="#6c6458" stroke-width="2.4"/>`) },
   { id: 'sp_stone', name: 'Laje de pedra', cat: 'struct', kind: 'plat',
     svg: g('<path d="M0 32h64M32 0v64" stroke="#9a9284" stroke-width="2"/>' + dots('#d8d2c6', [[12, 12], [46, 18], [18, 46], [50, 52]], 1.6), '#c4bdb0') },
   { id: 'sp_wood', name: 'Tábuas', cat: 'struct', kind: 'plat',

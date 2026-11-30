@@ -46,7 +46,7 @@ const TERRAIN_TOOLS = [
   ['T:flat', '🧽', 'Apagar', 'Apaga a estrutura da célula'],
 ];
 // materiais = conjuntos de sprites do tileset (folha da parede / laje)
-const STRUCT_MATS = [[0, 'Padrão'], [1, 'Pedra'], [9, 'Pedra c/ janela'], [2, 'Madeira'], [8, 'Madeira c/ janela'], [3, 'Rocha'], [4, 'Arenito'], [5, 'Casa'], [7, 'Casa c/ janela'], [6, 'Telhado']];
+const STRUCT_MATS = [[0, 'Padrão'], [1, 'Pedra'], [9, 'Pedra c/ janela'], [12, 'Pedra c/ janelão'], [2, 'Madeira'], [8, 'Madeira c/ janela'], [11, 'Madeira c/ janelão'], [3, 'Rocha'], [4, 'Arenito'], [5, 'Casa'], [7, 'Casa c/ janela'], [10, 'Casa c/ janelão'], [6, 'Telhado']];
 const BUILD_CATS = ['ground', 'struct', 'object', 'portal', 'wall'];
 // abas do painel do tileset (direita) e seus ícones
 const TILE_CATS = ['ground', 'object', 'mat'];
@@ -913,7 +913,7 @@ export class UI {
       if (!cat) {
         side.replaceChildren(
           h('div', { class: 'who' }, 'Personalizar', h('small', {}, 'Escolha o que mudar')),
-          h('div', { class: 'wlist' }, Object.entries(LOOK_OPTIONS).map(([k, o]) => this.wbtn({ icon: o.icon || '•', img: o.type === 'choice' && k !== 'voice' ? thumb(k, L[k]) : null, title: o.label,
+          h('div', { class: 'wlist' }, Object.entries(LOOK_OPTIONS).map(([k, o]) => this.wbtn({ icon: o.icon || '•', img: o.type === 'choice' && k !== 'voice' && k !== 'hand' ? thumb(k, L[k]) : null, title: o.label,
             lines: [o.type === 'color' ? h('i', { class: 'cust-dot', style: `background:${L[k]}` }) : label(k)], onClick: () => { cat = k; draw(); } }))),
           h('div', { class: 'cust-actions' },
             h('button', { onclick: () => { L = normalizeLook({ ...randomLook(), voice: L.voice }); draw(); } }, h('span', {}, '🎲'), 'Aleatório'),
@@ -928,7 +928,7 @@ export class UI {
       if (o.type === 'color') body = h('div', { class: 'cust-swatches' },
         ...o.swatches.map(c => h('button', { class: 'swatch' + (L[cat] === c ? ' on' : ''), style: `background:${c}`, title: c, onclick: () => { L[cat] = c; draw(); } })),
         h('input', { type: 'color', value: L[cat], title: 'Outra cor', oninput: e => { L[cat] = e.target.value; img.src = svgToDataUrl(lookSvg(L, 0, showBack)); }, onchange: () => draw() }));
-      else body = h('div', { class: 'wlist' }, o.options.map(([v, l]) => this.wbtn({ icon: cat === 'voice' ? '🔊' : '', img: cat === 'voice' ? null : thumb(cat, v), title: l, check: L[cat] === v,
+      else body = h('div', { class: 'wlist' }, o.options.map(([v, l]) => this.wbtn({ icon: cat === 'voice' ? '🔊' : cat === 'hand' ? (v === 'left' ? '🫲' : '🫱') : '', img: cat === 'voice' || cat === 'hand' ? null : thumb(cat, v), title: l, check: L[cat] === v,
         onClick: () => { L[cat] = v; if (cat === 'voice') sound.voice('Olá! Tudo bem por aqui?', v); draw(); } })));
       side.replaceChildren(h('div', { class: 'who' }, (o.icon || '') + ' ' + o.label, h('small', {}, cat === 'voice' ? 'Toque para ouvir' : 'Toque para escolher')), body, back);
     };
