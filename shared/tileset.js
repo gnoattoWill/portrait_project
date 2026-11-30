@@ -8,7 +8,7 @@
 //  objetos: w,h (tamanho em unidades do mundo), solid, flat (deitado no chão),
 //           fw,fd (pegada em tiles: largura x profundidade)
 
-export const TILESET_VERSION = 18;
+export const TILESET_VERSION = 21;
 
 const L = '#24323a'; // traço
 const O = `stroke="${L}" stroke-width="1.8" stroke-linejoin="round"`;
@@ -39,6 +39,8 @@ export const DEFAULT_TILESET = [
   { id: 'wood', name: 'Piso de madeira', cat: 'ground', walk: true, side: '#5e4632',
     svg: g('<rect y="0" width="64" height="15" fill="#c4a27a"/><rect y="16" width="64" height="15" fill="#b8956c"/><rect y="32" width="64" height="15" fill="#c4a27a"/><rect y="48" width="64" height="16" fill="#b8956c"/><path d="M20 0v15M50 16v15M10 32v15M38 48v16" stroke="#8a6a48" stroke-width="1.2"/>', '#8a6a48') },
 
+  { id: 'checker', name: 'Piso de testes (quadriculado)', cat: 'ground', walk: true, side: '#c8ccd0',
+    svg: g('<rect width="32" height="32" fill="#ffffff"/><rect x="32" y="32" width="32" height="32" fill="#ffffff"/><path d="M0 32h64M32 0v64" stroke="#d0d4d8" stroke-width="1"/>', '#e8ecef') },
   { id: 'rock', name: 'Chão de rocha', cat: 'ground', walk: true, side: '#3a3632',
     svg: g('<path d="M0 22l14 -4l18 6l16 -6l16 4M0 46l20 -4l14 6l14 -4l16 2" stroke="#4e4842" stroke-width="1.6" fill="none"/>' + dots('#6e665c', [[10, 10], [44, 30], [24, 56], [54, 54]], 1.6), '#5e5850') },
 
@@ -112,6 +114,10 @@ export const DEFAULT_TILESET = [
     svg: S('0 0 64 58', `<path d="M10 56l14 -40M50 56l-20 -26M18 40l32 0" stroke="#7a5a3a" stroke-width="3"/><path d="M22 18l14 -14l16 30l-10 6z" fill="#3f8fa0" ${O}/><path d="M28 14l14 18" stroke="#e8e2d4" stroke-width="3"/>`) },
   { id: 'weaponrack', name: 'Arsenal (trocar de arma)', cat: 'object', w: 1.3, h: 1.4, solid: true,
     svg: S('0 0 84 90', `<rect x="6" y="8" width="72" height="8" rx="2" fill="#8a6a48" ${O}/><rect x="6" y="58" width="72" height="8" rx="2" fill="#8a6a48" ${O}/><rect x="8" y="8" width="6" height="80" fill="#6e5238" ${O}/><rect x="70" y="8" width="6" height="80" fill="#6e5238" ${O}/><path d="M26 4v50" stroke="#c8ccd0" stroke-width="5" stroke-linecap="round"/><path d="M26 4v50" stroke="${L}" stroke-width="1.4"/><rect x="20" y="50" width="12" height="4" fill="#6e5238" ${O}/><path d="M44 2v60" stroke="#8a6a48" stroke-width="3"/><path d="M44 2l-4 9h8z" fill="#9aa4ac" ${O}/><path d="M60 6v46" stroke="#9aa4ac" stroke-width="7"/><path d="M60 6v46" stroke="${L}" stroke-width="1.4"/><rect x="53" y="50" width="14" height="4" fill="#3f8fa0" ${O}/>`) },
+  { id: 'crystal', name: 'Cristal', cat: 'object', w: 0.8, h: 0.9, solid: false,
+    svg: S('0 0 48 54', `<path d="M10 52l4 -26l8 -10l6 12l-2 24z" fill="#8ad0e0" ${O}/><path d="M22 52l6 -34l8 -14l6 18l-4 30z" fill="#a8e4f0" ${O}/><path d="M30 6l2 20M16 26l4 10" stroke="#fff" stroke-width="1.6" opacity=".7"/><path d="M6 52h38" stroke="${L}" stroke-width="2"/>`) },
+  { id: 'mushroom', name: 'Cogumelo', cat: 'object', w: 0.7, h: 0.65, solid: false,
+    svg: S('0 0 48 44', `<path d="M20 42v-14h8v14z" fill="#f2ede2" ${O}/><path d="M4 28q0 -20 20 -20q20 0 20 20z" fill="#d0614a" ${O}/>` + [[14, 18], [26, 14], [34, 22]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3" fill="#f2ede2"/>`).join('')) },
   { id: 'herbplant', name: 'Erva medicinal', cat: 'object', w: 0.7, h: 0.6, solid: false,
     svg: S('0 0 48 40', `<path d="M24 38q-2 -12 -12 -18q8 0 12 8q2 -14 10 -20q-4 12 -6 30z" fill="#4e8a3a" ${O}/><path d="M24 38q4 -10 14 -12q-6 6 -10 12z" fill="#6aa84f" ${O}/><circle cx="12" cy="18" r="3.4" fill="#d8453a" ${O}/><circle cx="34" cy="8" r="3.4" fill="#d8453a" ${O}/><circle cx="38" cy="24" r="3" fill="#f2ede2" ${O}/>`) },
   { id: 'anvil', name: 'Bigorna', cat: 'object', w: 1.1, h: 0.8, solid: true,
@@ -122,6 +128,25 @@ export const DEFAULT_TILESET = [
     svg: S('0 0 84 58', `<rect x="2" y="12" width="80" height="10" rx="2" fill="#b8956c" ${O}/><rect x="10" y="22" width="6" height="36" fill="#8a6a48" ${O}/><rect x="68" y="22" width="6" height="36" fill="#8a6a48" ${O}/><path d="M36 12v-8h10v8z" fill="#e8e2d4" ${O}/>`) },
   { id: 'bed', name: 'Cama', cat: 'object', w: 1.8, h: 1.0, solid: true, fw: 2, fd: 1,
     svg: S('0 0 116 64', `<rect x="4" y="6" width="14" height="56" fill="#8a6a48" ${O}/><rect x="10" y="28" width="102" height="22" fill="#f2ede2" ${O}/><rect x="44" y="26" width="68" height="24" fill="#3f8fa0" ${O}/><rect x="18" y="20" width="22" height="12" rx="3" fill="#ffffff" ${O}/><rect x="104" y="40" width="8" height="22" fill="#8a6a48" ${O}/>`) },
+  // ---------------- MÓVEIS ----------------
+  { id: 'wchair', name: 'Cadeira de madeira', cat: 'object', w: 0.8, h: 1.1, solid: true,
+    svg: S('0 0 40 56', `<path d="M8 4h24v26h-24z" fill="#b88452" ${O}/><path d="M8 12h24M8 20h24" stroke="#87593a" stroke-width="1.6"/><path d="M4 30h32v6h-32z" fill="#a8774a" ${O}/><path d="M7 36v18M33 36v18M12 36v14M28 36v14" stroke="#6e4a30" stroke-width="3"/>`) },
+  { id: 'stool', name: 'Banquinho', cat: 'object', w: 0.6, h: 0.6, solid: true,
+    svg: S('0 0 40 40', `<ellipse cx="20" cy="12" rx="16" ry="6" fill="#b88452" ${O}/><path d="M9 15l-3 23M31 15l3 23M20 18v20" stroke="#6e4a30" stroke-width="3"/>`) },
+  { id: 'bench', name: 'Banco', cat: 'object', w: 1.8, h: 0.8, solid: true, fw: 2,
+    svg: S('0 0 80 36', `<path d="M4 4h72v8h-72z" fill="#b88452" ${O}/><path d="M2 16h76v6h-76z" fill="#a8774a" ${O}/><path d="M8 22v12M72 22v12M8 12v4M72 12v4" stroke="#6e4a30" stroke-width="3.4"/>`) },
+  { id: 'counter', name: 'Balcão', cat: 'object', w: 2.0, h: 1.0, solid: true, fw: 2,
+    svg: S('0 0 80 40', `<path d="M2 4h76v8h-76z" fill="#c4a27a" ${O}/><path d="M6 12h68v26h-68z" fill="#a8774a" ${O}/><path d="M6 20h68M30 12v26M54 12v26" stroke="#87593a" stroke-width="1.6"/><circle cx="20" cy="2" r="4" fill="#d0614a" ${O}/><circle cx="60" cy="2" r="3.4" fill="#e0a83a" ${O}/>`) },
+  { id: 'shelf', name: 'Estante', cat: 'object', w: 1.2, h: 1.7, solid: true,
+    svg: S('0 0 48 68', `<path d="M4 2h40v64h-40z" fill="#a8774a" ${O}/><path d="M6 20h36M6 38h36M6 54h36" stroke="#6e4a30" stroke-width="2.4"/><rect x="9" y="8" width="5" height="12" fill="#d0614a"/><rect x="15" y="10" width="4" height="10" fill="#3f8fa0"/><rect x="20" y="7" width="5" height="13" fill="#e0a83a"/><circle cx="34" cy="31" r="5" fill="#f2ede2" ${O}/><rect x="10" y="43" width="12" height="11" fill="#5e8f4c" ${O}/><rect x="28" y="44" width="10" height="10" fill="#c4a27a" ${O}/>`) },
+  { id: 'barrel', name: 'Barril', cat: 'object', w: 0.8, h: 1.0, solid: true,
+    svg: S('0 0 40 50', `<path d="M6 6q14 -6 28 0q4 19 0 38q-14 6 -28 0q-4 -19 0 -38z" fill="#a8774a" ${O}/><path d="M5 16q15 4 30 0M5 34q15 4 30 0" stroke="#5e6a74" stroke-width="3" fill="none"/>`) },
+  { id: 'crate', name: 'Caixote', cat: 'object', w: 0.85, h: 0.8, solid: true,
+    svg: S('0 0 40 38', `<rect x="3" y="3" width="34" height="32" fill="#c4a27a" ${O}/><path d="M3 3l34 32M37 3l-34 32" stroke="#87593a" stroke-width="2.4"/><rect x="3" y="3" width="34" height="32" fill="none" stroke="#87593a" stroke-width="3"/>`) },
+  { id: 'rug', name: 'Tapete', cat: 'object', w: 2.0, h: 1.4, solid: false, flat: true, fw: 2,
+    svg: S('0 0 80 56', `<rect x="2" y="2" width="76" height="52" rx="6" fill="#c0604e" ${O}/><rect x="10" y="10" width="60" height="36" rx="4" fill="none" stroke="#f2ede2" stroke-width="2.4"/><path d="M40 16l12 12l-12 12l-12 -12z" fill="#e0a83a" ${O}/>`) },
+  { id: 'stove', name: 'Fogão a lenha', cat: 'object', w: 1.2, h: 1.2, solid: true,
+    svg: S('0 0 48 48', `<path d="M4 14h40v32h-40z" fill="#8a7a64" ${O}/><path d="M2 10h44v6h-44z" fill="#5e5850" ${O}/><path d="M12 26h24v14h-24z" fill="#24323a"/><path d="M18 40q2 -8 6 -10q4 2 6 10z" fill="#f08a3a"/><path d="M34 10v-8h6v8" fill="#5e5850" ${O}/><circle cx="16" cy="8" r="3" fill="#3a3632"/>`) },
   { id: 'plant', name: 'Vaso com planta', cat: 'object', w: 0.7, h: 1.0, solid: true,
     svg: S('0 0 44 64', `<path d="M10 42h24l-4 20h-16z" fill="#c07a52" ${O}/><path d="M22 44q-16 -10 -14 -32q10 8 14 32zM22 44q16 -10 14 -32q-10 8 -14 32zM22 44q-2 -22 0 -40q4 18 0 40z" fill="#4f8a54" ${O}/>`) },
 
@@ -231,7 +256,7 @@ export const DEFAULT_TILESET = [
 ];
 
 // ids do tileset antigo que não existem mais (para limpar saves antigos)
-export const RETIRED_IDS = ['grass2', 'grassdark', 'stone', 'tiles', 'carpet', 'brick', 'planks', 'pine', 'flower_red', 'flower_yellow', 'flower_blue', 'bench', 'mailbox', 'bookshelf', 'rug', 'tv', 'ghost', 'house_blue', 'chest', 'testgrid', 'testwall', 'd_flowers', 'd_tuft', 'd_pebbles', 'd_shells', 'd_leaves', 'd_crack', 'd_seaweed', 'd_puddle'];
+export const RETIRED_IDS = ['grass2', 'grassdark', 'stone', 'tiles', 'carpet', 'brick', 'planks', 'pine', 'flower_red', 'flower_yellow', 'flower_blue', 'bench', 'mailbox', 'bookshelf', 'rug', 'tv', 'ghost', 'house_blue', 'chest', 'testwall', 'd_flowers', 'd_tuft', 'd_pebbles', 'd_shells', 'd_leaves', 'd_crack', 'd_seaweed', 'd_puddle'];
 export const GROUND_REMAP = { grass2: 'grass', grassdark: 'grass', stone: 'path', tiles: 'wood', carpet: 'wood' };
 
 export function tilesetMap(entries) {

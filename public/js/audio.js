@@ -136,6 +136,7 @@ export class Sound {
       case 'drop': this.tone(NOTE(67), t, 0.08, { type: 'triangle', vol: 0.12 }); this.tone(NOTE(60), t + 0.06, 0.12, { type: 'triangle', vol: 0.12 }); break;
       case 'equip': this.hiss(t, 0.05, { vol: 0.2, freq: 4000, q: 4 }); this.tone(NOTE(84), t + 0.03, 0.1, { type: 'triangle', vol: 0.1 }); break;
       case 'alert': this.tone(NOTE(81), t, 0.07, { type: 'square', vol: 0.07, filter: 2500 }); this.tone(NOTE(88), t + 0.06, 0.1, { type: 'square', vol: 0.07, filter: 2500 }); break;
+      case 'clank': this.tone(1400, t, 0.12, { type: 'square', vol: 0.06, slide: 0.9, filter: 3000 }); this.tone(2100, t, 0.2, { type: 'triangle', vol: 0.05 }); break;
       case 'breath': this.hiss(t, 0.55, { vol: 0.09, type: 'bandpass', freq: 650, q: 0.7 }); this.hiss(t + 0.7, 0.4, { vol: 0.06, type: 'bandpass', freq: 520, q: 0.7 }); break;
       case 'crash': this.hiss(t, 0.35, { vol: 0.25, type: 'lowpass', freq: 900 }); this.tone(110, t, 0.25, { type: 'square', vol: 0.12, slide: 0.5, filter: 700 }); break;
       case 'dig': this.hiss(t, 0.5, { vol: 0.18, type: 'lowpass', freq: 300 }); break;

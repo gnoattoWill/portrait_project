@@ -5,11 +5,12 @@
 
 import { DEFAULT_TILESET, TILESET_VERSION, RETIRED_IDS, GROUND_REMAP, tilesetMap } from './tileset.js';
 import { sanitizeTerrain, resizeTerrain, applyTerrainOp, plateau, bridge, house, ensureTerrain } from './terrain.js';
-import { buildMissionRoom, buildVillage } from './islands.js';
+import { buildMissionRoom, buildVillage, buildTestRoom } from './islands.js';
+export { F as MOB_TYPES, BOSS as BOSS_BASE } from './islands.js';
 import { MISSIONS, MISSION_FOLDERS, tierOf } from './missions.js';
 export { MISSIONS, MISSION_FOLDERS, STORY, folderUnlocked, tierOf } from './missions.js';
 
-export const WORLD_VERSION = 10;
+export const WORLD_VERSION = 11;
 
 export function makeId(prefix = '') {
   // crypto.randomUUID não existe em contextos http (LAN), então usamos Math.random
@@ -72,7 +73,8 @@ export function sanitizeNpc(n) {
   };
   if (n.look && typeof n.look === 'object') out.look = { ...n.look };
   if (Number(n.scale) && Number(n.scale) !== 1) out.scale = Math.max(0.3, Math.min(4, Number(n.scale)));
-  for (const k of ['special', 'hazard', 'status', 'shell', 'partShape', 'partId']) if (typeof n[k] === 'string' && n[k]) out[k] = n[k].slice(0, 24);
+  for (const k of ['special', 'hazard', 'status', 'shell', 'partShape', 'partId', 'work']) if (typeof n[k] === 'string' && n[k]) out[k] = n[k].slice(0, 24);
+  for (const k of ['tierMul', 'hpMul']) if (Number(n[k]) > 0) out[k] = Math.min(20, Number(n[k]));
   return out;
 }
 
@@ -299,6 +301,7 @@ function sanitizeObj(o) {
   if (o.flip) r.flip = true;
   if (o.label) r.label = String(o.label).slice(0, 200);
   if (o.stress) r.stress = true;
+  if (o.up) r.up = true; // em cima de laje/ponte (senão fica no chão, ex.: móveis dentro de casa)
   if (o.link && o.link.room) r.link = { room: String(o.link.room), x: +o.link.x || 0, z: +o.link.z || 0 };
   if (Array.isArray(o.items)) r.items = sanitizeItems(o.items);
   return r;
@@ -343,7 +346,7 @@ function normalizeRoom(r) {
   if (r.spawn) room.spawn = { x: +r.spawn.x || room.w / 2, z: +r.spawn.z || room.h / 2 };
   if (r.npcs) for (const n of Object.values(r.npcs)) { const s = sanitizeNpc(n); if (s) room.npcs[s.id] = s; }
   sanitizeTerrain(room, r); // níveis, rampas, plataformas e detalhes
-  if (Array.isArray(r.quads)) room.quads = r.quads.filter(q => Array.isArray(q) && q.length === 2).map(q => [+q[0], +q[1]]).slice(0, 9);
+  if (Array.isArray(r.quads)) room.quads = r.quads.filter(q => Array.isArray(q) && q.length === 2).map(q => [+q[0], +q[1]]).slice(0, 16);
   if (r.temp) room.temp = true;
   if (typeof r.mission === 'string') room.mission = r.mission.slice(0, 24);
   return room;
@@ -385,7 +388,8 @@ export function normalizeWorld(w) {
   if ((w.version || 1) < 6) addVerticality(out); // cavernas com níveis e casa de pedra
   else if ((w.version || 1) < 7) hubHouse(out); // 0.36 → estruturas de polígonos simples (casa de pedra)
   if ((w.version || 1) < 9) bigIslands(out);
-  for (const k of Object.keys(out.rooms)) if (k.startsWith('isl_') && (w.version || 1) < 10) delete out.rooms[k]; // 0.41: ilhas das missões são geradas na hora // 0.40: só as ilhas dos biomas (grandes, uma zona) e a ilha principal pequena com a vila
+  for (const k of Object.keys(out.rooms)) if (k.startsWith('isl_') && (w.version || 1) < 10) delete out.rooms[k];
+  if ((w.version || 1) >= 9 && (w.version || 1) < 11) buildVillage({ createRoom, sanitizeNpc, makeId, canPlace, tilesetMap, mulberry32 }, out); // 0.42: vila mobiliada, NPCs trabalhando // 0.41: ilhas das missões são geradas na hora // 0.40: só as ilhas dos biomas (grandes, uma zona) e a ilha principal pequena com a vila
   out.rooms.main.outdoor = true;
   out.rooms.main.wall = null;
   return out;
@@ -582,6 +586,7 @@ export function missionStart(world, m, opt = {}) {
   if (!world.rooms[id]) buildMissionRoom({ createRoom, sanitizeNpc, makeId, canPlace, tilesetMap, mulberry32 }, world, m, tierOf(m), opt);
   return world.rooms[id];
 }
+export function testRoom(world) { return world.rooms.sala_testes || buildTestRoom({ createRoom, sanitizeNpc, makeId, canPlace, tilesetMap, mulberry32 }, world); }
 // salas temporárias (ilhas das missões) não vão para o save
 export function saveableWorld(world) {
   const rooms = {};

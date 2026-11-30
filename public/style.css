@@ -646,3 +646,7 @@ body.customizing #hud, body.customizing #start .title, body.customizing #start-b
 body.customizing #start { background: none; }
 #custpanel .wb img { width: 38px; height: 38px; object-fit: contain; flex: none; background: rgba(255,255,255,.6); border-radius: 8px; }
 #custpanel .cust-name { color: #fff8ea; -webkit-text-stroke: 1px #24323a; paint-order: stroke fill; text-shadow: 0 2px 0 #24323a; font-size: 22px; }
+
+.bubble.emote { font-size: 30px; padding: 2px 10px; background: rgba(255,255,255,.94); }
+.emotes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.emotes button { font-size: 30px; padding: 8px 0; border-radius: 12px; border: 2px solid #24323a; background: var(--panel); }

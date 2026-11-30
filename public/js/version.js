@@ -1,8 +1,22 @@
 // Versão da build e histórico de mudanças (aparece em Configurações → Versão).
 // A cada build nova: aumentar VERSION e acrescentar uma entrada no topo do CHANGELOG.
-export const VERSION = '0.41';
+export const VERSION = '0.42';
 
 export const CHANGELOG = [
+  { v: '0.42', date: '2026-11-30', items: [
+    'Mapas das missões maiores (100×100) com 16 quadrantes: arenas ligadas por caminhos cercados de montanhas que começam com 6 níveis e sobem até 12. Caminhos que bifurcam para duas arenas e arenas que ocupam dois quadrantes.',
+    'Missões de coleta (ervas, cogumelos, cristais) e de caça (derrotar muitos bichos pequenos) em todas as pastas; o mapa marca os alvos.',
+    'Chefes com mais golpes corpo a corpo: giro, combo de 3, rabada, salto em cima de você (com sombra) e investida, com pesos e danos ajustáveis.',
+    'Poder em outra escala: a arma inicial causa 50 de dano, um bicho comum leva pelo menos 8 golpes e um chefe cerca de 80 (Combate → Poder).',
+    'Armaduras por parte do corpo (cabeça, tronco, mãos, pernas e pés) e cada chefe permite fazer qualquer arma e qualquer peça de armadura única dele (10 itens por chefe).',
+    'Personagens em 8 direções, braços ligando ombro e mãos, tipos de cabeça, olhos que piscam e boca que mexe quando falam.',
+    'Animações de correr, escalar e golpear, com a aba nova Animações nas configurações.',
+    'Emotes para o seu personagem (Menu → Emotes) e para os NPCs.',
+    'Vila mobiliada: mesas, cadeiras, estantes, balcão, barris, fogão, tapetes; o ferreiro bate o martelo, a Capitã escreve sentada à mesa e a Marta fica atrás do balcão. Você pode sentar e deitar nos móveis.',
+    'Sala de testes branca quadriculada (Configurações → Testes) para criar qualquer chefe, bicho ou NPC.',
+    'Save novo começa na criação de personagem, e o personagem fica só naquele save.',
+    'Na vila não dá para atacar. God mode voa por cima de tudo, anda rápido e bate muito forte. Paredes até 16 níveis. Tocar em qualquer lugar do mapa volta para o jogo.',
+  ] },
   { v: '0.41', date: '2026-11-30', items: [
     'Tela inicial: a câmera fica parada onde o jogo começa, com o seu personagem; é só tocar para jogar. Tudo o mais foi para o botão Opções, incluindo ajustar a câmera do menu (zoom, inclinação, giro, altura, posição e campo de visão).',
     'Personalização com miniatura de cada opção, o personagem à esquerda e o cenário 3D do jogo ao fundo.',

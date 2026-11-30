@@ -13,13 +13,17 @@ function avatarTextures(look, hue = 0) {
   const T = c => canvasTexture(hueCanvas(c, hue));
   if (texCache.has(key)) return texCache.get(key);
   // corpo sem rosto/mãos + rosto e mão como camadas separadas (seguem a arma)
-  const set = { front: [], back: [], face: null, hand: null, ready: null };
+  // 5 direções desenhadas (0 frente … 4 costas; as outras 3 são espelhadas) × 3 quadros de passo
+  const set = { dirs: [[], [], [], [], []], faces: [{}, {}, {}], face: null, hand: null, ready: null };
+  set.front = set.dirs[0]; set.back = set.dirs[4];
+  const P = normalizeLook(look);
+  const dot = c => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7.5" fill="${c}"/></svg>`;
   set.ready = Promise.all([
-    ...[0, 1, 2].flatMap(f => [
-      svgCanvas(lookSvg(look, f, false, 'body'), 128, 192).then(c => { set.front[f] = T(c); }),
-      svgCanvas(lookSvg(look, f, true, 'body'), 128, 192).then(c => { set.back[f] = T(c); }),
-    ]),
-    svgCanvas(lookSvg(look, 0, false, 'face'), 128, 192).then(c => { set.face = T(c); }),
+    ...[0, 1, 2].flatMap(f => [0, 1, 2, 3, 4].map(d => svgCanvas(lookSvg(look, f, d, 'body'), 128, 192).then(c => { set.dirs[d][f] = T(c); }))),
+    ...[0, 1, 2].flatMap(d => [['n', {}], ['blink', { blink: true }], ['talk', { talk: true }]].map(([k, o]) => svgCanvas(lookSvg(look, 0, d, 'face', o), 128, 192).then(c => { set.faces[d][k] = T(c); if (d === 0 && k === 'n') set.face = set.faces[0].n; }))),
+    svgCanvas(dot(P.skin), 32, 32).then(c => { set.armSkin = T(c); }),
+    svgCanvas(dot('#24323a'), 32, 32).then(c => { set.armLine = T(c); }),
+    svgCanvas(dot(P.shirtColor), 32, 32).then(c => { set.armSleeve = T(c); }),
     svgCanvas(lookSvg(look, 0, false, 'pain'), 128, 192).then(c => { set.pain = T(c); }),
     svgCanvas(lookSvg(look, 0, false, 'dead'), 128, 192).then(c => { set.dead = T(c); }),
     svgCanvas(handSvg(look), 32, 32).then(c => { set.hand = T(c); }),
@@ -105,6 +109,15 @@ export class Avatar {
     const handGeo = new THREE.PlaneGeometry(0.15, 0.15);
     this.hands = [new THREE.Mesh(handGeo, this.handMat), new THREE.Mesh(handGeo, this.handMat)];
     for (const hm of this.hands) { hm.frustumCulled = false; hm.visible = false; this.group.add(hm); }
+    // braços: bolinhas do ombro até a mão (manga + pele)
+    this.armSkinMat = curved(new THREE.MeshBasicMaterial({ alphaTest: 0.5, side: THREE.DoubleSide }));
+    this.armSleeveMat = curved(new THREE.MeshBasicMaterial({ alphaTest: 0.5, side: THREE.DoubleSide }));
+    this.armLineMat = curved(new THREE.MeshBasicMaterial({ alphaTest: 0.5, side: THREE.DoubleSide }));
+    const armGeo = new THREE.PlaneGeometry(0.1, 0.1), lineGeo = new THREE.PlaneGeometry(0.135, 0.135);
+    // braço = tubo: bolinhas de contorno (atrás) + bolinhas de cor (na frente), encostadas
+    const mk = (g, m) => { const a = new THREE.Mesh(g, m); a.frustumCulled = false; a.visible = false; this.group.add(a); return a; };
+    this.arms = [0, 1].map(() => [...[0, 1, 2, 3, 4].map(() => mk(lineGeo, this.armLineMat)), ...[0, 1, 2, 3, 4].map(j => mk(armGeo, j < 2 ? this.armSleeveMat : this.armSkinMat))]);
+    this.blinkCd = 2 + Math.random() * 3; this.blinkNow = 0; this.talkUntil = 0; this.dir8 = 0;
     this.wAng = 0; this.faceX = 0; this.faceY = 0;
     // malha do rastro (espaço do mundo)
     {
@@ -146,6 +159,9 @@ export class Avatar {
       this.applyTex(true);
       this.faceMat.map = this.tex.face; this.faceMat.needsUpdate = true;
       this.handMat.map = this.tex.hand; this.handMat.needsUpdate = true;
+      this.armSkinMat.map = this.tex.armSkin; this.armSkinMat.needsUpdate = true;
+      this.armSleeveMat.map = this.tex.armSleeve; this.armSleeveMat.needsUpdate = true;
+      this.armLineMat.map = this.tex.armLine; this.armLineMat.needsUpdate = true;
     });
     if (this.nameEl) this.nameEl.textContent = name;
   }
@@ -156,6 +172,7 @@ export class Avatar {
     const st = spriteTexture(entry, sheets, this.hue);
     this.tex = null; this.spr = st;
     this.face.visible = false; for (const hm of this.hands) hm.visible = false;
+    for (const arm of this.arms || []) for (const a of arm) a.visible = false;
     st.ready.then(() => { this.mat.map = st.tex; this.mat.needsUpdate = true; });
     if (this.nameEl) this.nameEl.textContent = name;
   }
@@ -201,6 +218,7 @@ export class Avatar {
   }
 
   say(text, ms = 3500) {
+    if (text) this.talkUntil = performance.now() + Math.min(ms, 400 + String(text).length * 55); // mexe a boca enquanto fala
     if (!this.bubble) return;
     this.bubble.textContent = text; this.bubble.hidden = !text;
     clearTimeout(this._sayT);
@@ -208,6 +226,14 @@ export class Avatar {
   }
 
   flash() { this.flashT = 0.18; }
+  // emote: emoji grande em cima da cabeça + pulinho
+  emote(icon) {
+    this.hopT = 0.4;
+    if (!this.bubble) return;
+    clearTimeout(this._sayT);
+    this.bubble.textContent = icon; this.bubble.hidden = false; this.bubble.classList.add('emote');
+    this._sayT = setTimeout(() => { this.bubble.hidden = true; this.bubble.classList.remove('emote'); }, settings.emoteTime * 1000);
+  }
 
   // reação a dano: pisca de dor (olhos > <) e dá uma recuada para longe do golpe
   hurt(fromX, fromZ) {
@@ -328,8 +354,9 @@ export class Avatar {
 
   applyTex(force) {
     if (!this.tex) return;
-    const dirSet = this.facingBack ? this.tex.back : this.tex.front;
-    const frame = this.speed > 0.2 ? (Math.floor(this.walkT * 2) % 2 ? 1 : 2) : 0;
+    const d = this.climbing ? 4 : settings.animDirs ? this.dir8 : (this.facingBack ? 4 : 0);
+    const dirSet = this.tex.dirs?.[d] || (this.facingBack ? this.tex.back : this.tex.front);
+    const frame = this.speed > 0.2 || this.climbing ? (Math.floor(this.walkT * 2) % 2 ? 1 : 2) : 0;
     const t = dirSet[frame];
     if (t && (force || this.mat.map !== t)) { this.mat.map = t; this.mat.needsUpdate = true; }
   }
@@ -348,9 +375,10 @@ export class Avatar {
   update(dt, camYaw, heightAt) {
     // py: altura controlada pela física (jogador); senão segue a superfície (chão ou plataforma)
     this.y = this.py != null ? this.py : heightAt ? heightAt(this.x, this.z, this.y) : 0;
-    const moving = this.speed > 0.2;
-    const bob = moving ? Math.abs(Math.sin(this.walkT * Math.PI)) * (this.kind === 'creature' ? 0.12 : 0.06) : 0;
-    this.walkT += dt * (1.4 + this.speed * 0.9);
+    const moving = this.speed > 0.2 || this.climbing;
+    const running = this.speed > settings.animRunAt;
+    const bob = moving ? Math.abs(Math.sin(this.walkT * Math.PI)) * (this.kind === 'creature' ? 0.12 : 0.06) * settings.animWalkBob / 100 * (running ? settings.animRunBob / 100 : 1) : 0;
+    this.walkT += dt * (1.4 + this.speed * 0.9) * settings.animFrameRate / 100 * (this.climbing ? 1.6 : 1);
     this.group.position.set(this.x, this.y, this.z);
     this.sprite.position.y = bob;
     this.sprite.rotation.y = camYaw;
@@ -358,12 +386,15 @@ export class Avatar {
     const toCam = dx * Math.sin(camYaw) + dz * Math.cos(camYaw);
     const side = dx * Math.cos(camYaw) - dz * Math.sin(camYaw);
     this.facingBack = toCam < -0.25;
+    // direção em 8 setores (0 frente … 4 costas; esquerda/direita espelhadas)
+    { const a = Math.atan2(Math.abs(side), toCam) * 180 / Math.PI; this.dir8 = a < 22.5 ? 0 : a < 67.5 ? 1 : a < 112.5 ? 2 : a < 157.5 ? 3 : 4; if (settings.animDirs) this.facingBack = this.dir8 >= 3; }
     let sx = side < -0.05 ? -1 : 1;
     // de costas o personagem é espelhado: a mão direita (que segura a arma) troca de lado na tela
     const hs = this.facingBack && this.kind === 'person' ? -1 : 1;
     if (hs < 0) sx = -sx;
     if (this.kind === 'creature') sx = side > 0.05 ? -1 : 1;
-    let rz = -side * Math.min(1, this.speed / 5) * 0.12;
+    let rz = -side * Math.min(1, this.speed / 5) * 0.12 * (running ? settings.animRunLean / 100 : 1);
+    if (this.climbing) rz = Math.sin(this.walkT * Math.PI) * 0.1 * settings.animClimbSway / 100; // escalando: balança de um lado pro outro
     // mancando (chefe com pouca vida): balança torto ao andar
     if (this.limp) rz += Math.sin(this.walkT * Math.PI) * 0.16 + 0.05;
     let swing = 0;
@@ -457,13 +488,23 @@ export class Avatar {
       const fxT = Math.max(-1, Math.min(1, wdx)) * 0.075, fyT = -wdz * 0.012 + (this.attackT > 0 ? 0.01 : 0);
       const kf = 1 - Math.exp(-10 * dt);
       this.faceX += (fxT - this.faceX) * kf; this.faceY += (fyT - this.faceY) * kf;
-      this.face.visible = !this.facingBack;
+      this.face.visible = !this.facingBack && !this.climbing && this.pose !== 'lie';
       this.face.position.set(this.faceX * Math.sign(sx || 1), this.faceY, 0.004);
       // mãos: a da arma segura o cabo; a outra balança do lado oposto
       const [h1, h2] = this.hands;
       h1.visible = h2.visible = true;
-      const swingArm = moving ? Math.sin(this.walkT * Math.PI) * 0.05 : 0;
-      if (!this.weaponKey && this.attackT > 0) {
+      const swingArm = moving ? Math.sin(this.walkT * Math.PI) * 0.05 * (running ? 1.8 : 1) : 0;
+      if (this.climbing) {
+        // escalando: mãos para cima, uma de cada vez
+        const k = Math.sin(this.walkT * Math.PI);
+        h1.scale.setScalar(1); h2.scale.setScalar(1);
+        h1.position.set(0.24, 1.02 + k * 0.12, -0.05); h2.position.set(-0.24, 1.02 - k * 0.12, -0.05);
+      } else if (this.pose === 'sit' || this.work === 'write') {
+        // sentado: mãos no colo; escrevendo: uma mão rabisca
+        const k = this.work === 'write' ? Math.sin(performance.now() / 120) * 0.04 : 0;
+        h1.scale.setScalar(1); h2.scale.setScalar(1);
+        h1.position.set(0.16 + k, 0.36, 0.08); h2.position.set(-0.16, 0.36, 0.08);
+      } else if (!this.weaponKey && this.attackT > 0) {
         // soco: a mão avança na direção do golpe e volta; a outra fica perto do corpo
         const t0 = 1 - Math.max(0, this.attackT) / this.swingDur;
         const r = 0.22 + Math.sin(t0 * Math.PI) * 0.68;
@@ -489,10 +530,29 @@ export class Avatar {
         h2.position.set(-0.3 * hs, 0.5 + bob - swingArm - Math.sin(this.walkT * 2.2) * 0.015, 0.03);
       }
       h1.rotation.y = h2.rotation.y = camYaw;
-    }
-    const sq = this.kind === 'creature' && moving ? 1 + Math.sin(this.walkT * Math.PI * 2) * 0.1 : 1 + bob * 0.6;
-    this.sprite.scale.set(sx * this.w * (this.kind === 'creature' ? 2 - sq : 1), this.h * sq, 1);
+      // braços: manga no ombro e duas bolinhas de pele até a mão
+      const showArms = settings.animArms && !this.fallen && this.pose !== 'lie';
+      this.arms.forEach((arm, i) => {
+        const hm = this.hands[i], sxo = (hm.position.x >= 0 ? 1 : -1) * 0.15;
+        const shx = sxo, shy = 0.72 + bob - (this.pose === 'sit' ? 0.2 : 0), shz = this.facingBack ? 0.02 : -0.02;
+        arm.forEach((a, j) => {
+          const t = [0.05, 0.25, 0.45, 0.65, 0.82][j % 5], back = j < 5 ? -0.006 : 0;
+          a.visible = showArms && hm.visible;
+          a.position.set(shx + (hm.position.x - shx) * t, shy + (hm.position.y - shy) * t, shz + (hm.position.z - shz) * t + back);
+          a.rotation.y = camYaw;
+        });
+      });
+    } else if (this.arms) for (const arm of this.arms) for (const a of arm) a.visible = false;
+    let sq = this.kind === 'creature' && moving ? 1 + Math.sin(this.walkT * Math.PI * 2) * 0.1 : 1 + bob * 0.6;
+    // parado: respira; golpe: amassa e estica
+    if (!moving && !this.fallen) sq *= 1 + Math.sin(performance.now() / 600) * settings.animIdleBreath / 1000;
+    if (this.attackT > 0) { const t0 = 1 - Math.max(0, this.attackT) / this.swingDur; sq *= 1 - Math.sin(t0 * Math.PI * 2) * settings.animAttackSquash / 100 * (t0 < 0.5 ? 1 : 0.6); rz += -Math.sin(t0 * Math.PI) * settings.animAttackLean / 100 * 0.3 * (side < 0 ? -1 : 1); }
+    // bichos: de frente/costas ficam mais estreitos (pseudo 8 direções)
+    const cw = this.kind === 'creature' && settings.creature8dir ? 0.72 + 0.28 * Math.abs(side) / (Math.hypot(side, toCam) || 1) : 1;
+    this.sprite.scale.set(sx * this.w * (this.kind === 'creature' ? 2 - sq : 1) * cw, this.h * sq, 1);
     this.sprite.rotation.z = rz;
+    if (this.hopT > 0) { this.hopT -= dt; this.sprite.position.y += Math.sin(Math.max(0, this.hopT) / 0.4 * Math.PI) * 0.25; }
+    if (this.pose === 'sit' || this.work === 'write') this.sprite.position.y -= this.h * 0.16;
     // recuo de dor: o corpo é empurrado para trás e volta (com um tranco), inclinando
     if (this.hurtT > 0) {
       this.hurtT -= dt;
@@ -506,9 +566,15 @@ export class Avatar {
     // golpe: fecha os olhos uma vez (sem ficar alternando) e abre de novo; morto: olhos em X
     if (this.blinkT > 0) this.blinkT -= dt;
     const closed = this.blinkT > 0, deadF = this.fallen && settings.deadFace;
-    const fm = deadF && this.tex?.dead ? this.tex.dead : closed && this.tex?.pain ? this.tex.pain : this.tex?.face;
+    // piscar de vez em quando e mexer a boca falando
+    if (settings.animBlink) { this.blinkCd -= dt; if (this.blinkCd <= 0) { this.blinkNow = 0.13; this.blinkCd = settings.animBlinkEvery * (0.6 + Math.random() * 0.8); } }
+    if (this.blinkNow > 0) this.blinkNow -= dt;
+    const now = performance.now(), talking = now < this.talkUntil && Math.floor(now / (settings.animMouthSpeed * 1000)) % 2 === 0;
+    const fset = this.tex?.faces?.[Math.min(2, settings.animDirs ? this.dir8 : 0)];
+    const base = fset ? (this.blinkNow > 0 || this.pose === 'lie' ? fset.blink : talking ? fset.talk : fset.n) || this.tex.face : this.tex?.face;
+    const fm = deadF && this.tex?.dead ? this.tex.dead : closed && this.tex?.pain ? this.tex.pain : base;
     if (fm && this.faceMat.map !== fm) { this.faceMat.map = fm; this.faceMat.needsUpdate = true; }
-    if (this.spr?.tex && !this.corpse) { const sm = deadF && this.spr.dead ? this.spr.dead : closed && this.spr.blink ? this.spr.blink : this.spr.tex; if (this.mat.map !== sm) { this.mat.map = sm; this.mat.needsUpdate = true; } }
+    if (this.spr?.tex && !this.corpse) { const sm = deadF && this.spr.dead ? this.spr.dead : (closed || this.blinkNow > 0) && this.spr.blink ? this.spr.blink : this.spr.tex; if (this.mat.map !== sm) { this.mat.map = sm; this.mat.needsUpdate = true; } }
     if (this.whiteT > 0) { this.whiteT -= dt; this.mat.color.setRGB(2.4, 2.4, 2.4); }
     else if (this.flashT > 0) { this.flashT -= dt; this.mat.color.setRGB(1, 0.35, 0.35); }
     else if (this.windup > 0) { const k = 0.5 + 0.5 * Math.sin(performance.now() / 50); this.mat.color.setRGB(1, 0.75 + 0.25 * k, 0.45 + 0.3 * k); this.sprite.scale.y *= 1 + 0.06 * k; }
@@ -525,6 +591,10 @@ export class Avatar {
       this.sprite.scale.y = this.h; this.sprite.position.y = this.w * 0.48 * Math.min(1, e); // pivô nos pés: levanta meia largura para não afundar no chão
       this.facingBack = false; this.weapon.visible = false; this.face.visible = this.kind === 'person' && !!this.tex; for (const hm of this.hands) hm.visible = false;
       this.trail.mesh.visible = false;
+    }
+    if (this.pose === 'lie' && !this.fallen) {
+      this.sprite.rotation.z = Math.PI / 2; this.sprite.position.y = this.w * 0.5 + 0.3;
+      this.weapon.visible = false; if (this.offMesh) this.offMesh.visible = false; for (const hm of this.hands) hm.visible = false;
     }
     const sq2 = this.updateUse(dt, camYaw);
     if (sq2 !== 1) this.sprite.scale.y *= sq2;
@@ -613,7 +683,8 @@ export class PlayerController {
     const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw); // frente da câmera no chão
     const rx = Math.cos(camYaw), rz = -Math.sin(camYaw);  // direita
     const wx = rx * move.x + fx * move.y, wz = rz * move.x + fz * move.y;
-    const target = settings.walkSpeed * move.mag;
+    const fly = settings.godMode && settings.godFly;
+    const target = settings.walkSpeed * move.mag * (settings.godMode ? settings.godSpeed / 100 : 1);
     const wm = Math.hypot(wx, wz) || 1;
     const tvx = wx / wm * target, tvz = wz / wm * target;
     const k = 1 - Math.exp(-(move.mag > 0.01 ? settings.accel : settings.friction) * dt);
@@ -631,6 +702,18 @@ export class PlayerController {
 
     const r = settings.playerRadius;
     if (av.py == null) av.py = view.surfaceAt ? view.surfaceAt(av.x, av.z, av.y || 0) : 0;
+    // god mode voando: passa por cima de tudo, flutuando acima do chão/paredes
+    if (fly) {
+      this.climb = null; av.climbing = false;
+      av.x += this.vx * dt; av.z += this.vz * dt;
+      av.x = Math.max(0.3, Math.min(view.room.w - 0.3, av.x)); av.z = Math.max(0.3, Math.min(view.room.h - 0.3, av.z));
+      let top = 0;
+      for (const [dx, dz] of [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]]) top = Math.max(top, view.heightAt(av.x + dx, av.z + dz), view.ceilingAt ? view.ceilingAt(av.x + dx, av.z + dz) : 0);
+      const want = top + 0.6;
+      av.py += (want - av.py) * (1 - Math.exp(-8 * dt));
+      av.speed = Math.hypot(this.vx, this.vz);
+      return;
+    }
     const climbing = this.climb;
     // escalando: sobe colado na parede enquanto empurra; soltar o direcional faz cair
     if (climbing) {

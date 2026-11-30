@@ -40,6 +40,8 @@ export const MISSIONS = [
     boss: { name: 'Jacaré-açu', sprite: 'caiman', hp: 45, damage: 3, hue: -20, speed: 1.1, scale: 1.8, special: 'diver',
       part: { name: 'Escama do Jacaré-açu', shape: 'scale', color: '#5e7a4a' }, gear: { name: 'Escamadura', armor: '#5e7a4a' } },
     story: 'Com os quatro biomas em paz, o mapa antigo se revelou: há bichos gigantes guardando as próximas ilhas.' },
+  { id: 'ervas_sertao', folder: 'I', type: 'gather', obj: 'herbplant', item: 'herb', count: 12, name: 'Ervas do sertão', biome: 'caatinga', seed: 301, reward: 30, desc: 'A Marta precisa de 12 ervas medicinais. Elas crescem nas arenas do sertão.', foes: [['lizard', 8], ['scorpion', 4]], high: [['lizard', 3]], story: 'Com as ervas, a Marta encheu a prateleira de poções. "Agora sim dá para aventurar", ela disse.' },
+  { id: 'calangos', folder: 'I', type: 'hunt', target: 'Calango', count: 15, name: 'Praga de calangos', biome: 'cerrado', seed: 307, reward: 35, desc: 'Calangos estão comendo as plantações. Derrote 15.', foes: [['lizard', 22], ['wolf', 3]], high: [['lizard', 4]], story: 'Os calangos voltaram para as pedras. O cerrado ficou mais calmo.' },
   // ---------- II ----------
   { id: 'sapo', folder: 'II', name: 'Lagoa do Sapo-cururu', biome: 'pantanal', seed: 101, reward: 80,
     desc: 'Um sapo enorme cospe poças de veneno no brejo.',
@@ -65,6 +67,8 @@ export const MISSIONS = [
     boss: { name: 'Cágado-gigante', sprite: 'bunny', hp: 70, damage: 3, speed: 0.9, scale: 2.4, shell: 'back', hazard: 'hole',
       part: { name: 'Casco do Cágado', shape: 'scale', color: '#6a7a4a' }, gear: { name: 'Escudo-casco', weapon: 'sword_shield', color: '#6a7a4a' } },
     story: 'Quatro bichos gigantes vencidos. A Capitã abriu a gaveta trancada: "agora vêm as lendas".' },
+  { id: 'cogumelos', folder: 'II', type: 'gather', obj: 'mushroom', item: 'mushroom', count: 14, name: 'Cogumelos do brejo', biome: 'pantanal', seed: 311, reward: 60, desc: 'Colete 14 cogumelos vermelhos no brejo.', foes: [['frogling', 8], ['caiman', 4]], high: [['gull', 3]], story: 'Os cogumelos brilhavam à noite. A Marta descobriu um chá novo com eles.' },
+  { id: 'sapinhos', folder: 'II', type: 'hunt', target: 'Sapinho', count: 20, name: 'Sapinhos venenosos', biome: 'pantanal', seed: 317, reward: 65, desc: 'Os sapinhos estão envenenando a lagoa. Derrote 20.', foes: [['frogling', 28], ['caiman', 3]], high: [['gull', 3]], story: 'A lagoa voltou a ficar limpa e os peixes reapareceram.' },
   // ---------- III ----------
   { id: 'poraque', folder: 'III', name: 'Rio do Poraquê', biome: 'amazon', seed: 151, reward: 100,
     desc: 'O peixe-elétrico mergulha nos rios e paralisa quem estiver na água.',
@@ -92,6 +96,8 @@ export const MISSIONS = [
     boss: { name: 'Boto-cor-de-rosa', sprite: 'dolphin', hp: 70, damage: 3, speed: 1.8, scale: 1.8, special: 'diver', hazard: 'sleep', status: 'sleep',
       part: { name: 'Pérola do Boto', shape: 'orb', color: '#f0a0b8' }, gear: { name: 'Manto rosado', armor: '#e890a8' } },
     story: 'As lendas da mata estão em paz. Mas à noite, luzes de fogo correm pelos campos.' },
+  { id: 'cristais', folder: 'III', type: 'gather', obj: 'crystal', item: 'crystal', count: 16, name: 'Cristais da mata', biome: 'amazon', seed: 321, reward: 90, desc: 'Ache 16 cristais entre as árvores da mata.', foes: [['monkey', 10], ['snake', 6]], high: [['monkey', 4]], story: 'Os cristais cantavam baixinho. A Capitã guardou um no farol da vila.' },
+  { id: 'macacos', folder: 'III', type: 'hunt', target: 'Macaco', count: 22, name: 'Macacos ladrões', biome: 'amazon', seed: 327, reward: 95, desc: 'Macacos roubaram as frutas da vila. Derrote 22.', foes: [['monkey', 30], ['snake', 4]], high: [['monkey', 5]], story: 'Os macacos devolveram as frutas... e algumas coisas que nem eram da vila.' },
   // ---------- IV ----------
   { id: 'boitata', folder: 'IV', name: 'Campo do Boitatá', biome: 'cerrado', seed: 201, reward: 130,
     desc: 'A cobra de fogo deixa rastros em chamas. Leve pomada contra queimadura!',
@@ -118,6 +124,8 @@ export const MISSIONS = [
     boss: { name: 'Lobisomem', sprite: 'wolf', hp: 90, damage: 4, hue: 200, speed: 2.8, scale: 2.1, special: 'jumper', status: 'poison',
       part: { name: 'Garra do Lobisomem', shape: 'horn', color: '#4e4a5e' }, gear: { name: 'Espadas uivantes', weapon: 'dual_swords', color: '#4e4a5e', element: 'poison' } },
     story: 'As assombrações sumiram. O mapa antigo mostra agora a última página: os antigos guardiões das ilhas.' },
+  { id: 'flores_lua', folder: 'IV', type: 'gather', obj: 'herbplant', item: 'herb', count: 18, name: 'Ervas da lua cheia', biome: 'caatinga', seed: 331, reward: 120, desc: 'Colete 18 ervas que só crescem na lua cheia.', foes: [['wolf', 10], ['scorpion', 8]], high: [['wolf', 4]], story: 'Com as ervas da lua, a Marta fez um remédio contra assombração.' },
+  { id: 'lobos', folder: 'IV', type: 'hunt', target: 'Lobo-guará', count: 25, name: 'Lobos na estrada', biome: 'cerrado', seed: 337, reward: 125, desc: 'Lobos-guará cercaram a estrada. Derrote 25.', foes: [['wolf', 32], ['lizard', 6]], high: [['wolf', 5]], story: 'A estrada ficou livre e os viajantes voltaram a passar pela vila.' },
   // ---------- V ----------
   { id: 'mula', folder: 'V', name: 'Estrada da Mula-sem-cabeça', biome: 'caatinga', seed: 251, reward: 170,
     desc: 'Corre soltando fogo pelo pescoço e deixa rastro de chamas.',
@@ -144,6 +152,8 @@ export const MISSIONS = [
     boss: { name: 'Boiuna', sprite: 'snake', hp: 150, damage: 5, hue: -110, speed: 1.6, scale: 3.2, special: 'diver', hazard: 'poison', status: 'poison',
       part: { name: 'Coração da Boiuna', shape: 'orb', color: '#3f6a8a' }, gear: { name: 'Armadura da Boiuna', armor: '#2f4a6a' } },
     story: 'A Boiuna voltou a dormir no fundo do rio. Todas as ilhas estão em paz — e a vila agora conta a sua história.' },
+  { id: 'cristais_antigos', folder: 'V', type: 'gather', obj: 'crystal', item: 'crystal', count: 20, name: 'Cristais antigos', biome: 'cerrado', seed: 341, reward: 160, desc: 'Ache 20 cristais antigos no alto cerrado.', foes: [['wolf', 12], ['armadillo', 8]], high: [['wolf', 5]], story: 'Os cristais antigos mostraram desenhos de todas as lendas que você já enfrentou.' },
+  { id: 'jacares', folder: 'V', type: 'hunt', target: 'Jacaré', count: 25, name: 'Jacarés do rio', biome: 'pantanal', seed: 347, reward: 170, desc: 'Jacarés tomaram o rio. Derrote 25.', foes: [['caiman', 32], ['frogling', 6]], high: [['gull', 5]], story: 'O rio voltou a ser dos pescadores.' },
 ];
 
 // história: abertura de cada pasta (aparece quando ela abre)

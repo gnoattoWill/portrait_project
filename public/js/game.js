@@ -11,7 +11,7 @@ import { saveGame } from './storage.js';
 import { NpcManager, Pickups, Projectiles } from './npc.js';
 import { InkLayer } from './ink.js';
 import { pushDefaults } from './defaults-sync.js';
-import { Inventory, ITEMS, weaponSvg, weaponStats, armorStats, WEAPON_IDS, ARMOR_IDS, RECIPES, PART_IDS } from './items.js';
+import { Inventory, ITEMS, weaponSvg, weaponStats, armorStats, slotKey, WEAPON_IDS, ARMOR_IDS, RECIPES, PART_IDS } from './items.js';
 import { sound } from './audio.js';
 import { WifiHost, WifiGuest } from './wifi.js';
 import { scheduleWorldPush, pushWorld } from './world-sync.js';
@@ -20,10 +20,22 @@ const BUILT_WORLD = globalThis.__DEFAULT_WORLD__ || null;
 const builtWorld = () => BUILT_WORLD?.world ? normalizeWorld(clone(BUILT_WORLD.world)) : null;
 const NO_BREAK = new Set(['sign', 'weaponrack', 'stall', 'anvil', 'lamp', 'herbplant', 'bed', 'chair', 'table', 'dummy']);
 const OBJ_HP = { tree: 6, fruittree: 6, bush: 2, rock: 9, samauma: 14, jtree: 6, fern: 2, bromelia: 1, mandacaru: 4, xiquexique: 2, drybush: 2, juazeiro: 6, caranda: 6, tuiuiu: 1, cupim: 5, pequi: 6, ipe: 6, buriti: 6 };
+// aparência com as peças de armadura: tronco = roupa, pernas = short, cabeça = elmo, mãos = luvas, pés = botas
+export function gearLook(look, inv) {
+  const l = { ...look };
+  if (!inv) return l;
+  if (inv.hat && ITEMS[inv.hat]?.hat) l.hat = ITEMS[inv.hat].hat;
+  if (inv.armor && ITEMS[inv.armor]) l.shirtColor = ITEMS[inv.armor].color;
+  if (inv.legs && ITEMS[inv.legs]) l.pantsColor = ITEMS[inv.legs].color;
+  if (inv.head && ITEMS[inv.head]) l.helmet = ITEMS[inv.head].color;
+  if (inv.hands && ITEMS[inv.hands]) l.gloves = ITEMS[inv.hands].color;
+  if (inv.feet && ITEMS[inv.feet]) l.boots = ITEMS[inv.feet].color;
+  return l;
+}
 export const STATUS_ICON = { poison: '☠', fire: '🔥', sleep: '💤', paralysis: '⚡' };
 export const STATUS_NAME = { poison: 'envenenado', fire: 'queimando', sleep: 'dormindo', paralysis: 'paralisado' };
-import { loadLook, saveLook, normalizeLook } from './character.js';
-import { MISSIONS, MISSION_FOLDERS, folderUnlocked, missionStart, saveableWorld, applyOp, createDefaultWorld, normalizeWorld, makeId, canPlace, portalPoint, footprint, portalRoomOps, clone, objCenter } from '/shared/world.js';
+import { loadLook, saveLook, normalizeLook, randomLook } from './character.js';
+import { MISSIONS, MISSION_FOLDERS, folderUnlocked, missionStart, saveableWorld, testRoom, MOB_TYPES, BOSS_BASE, sanitizeNpc, applyOp, createDefaultWorld, normalizeWorld, makeId, canPlace, portalPoint, footprint, portalRoomOps, clone, objCenter } from '/shared/world.js';
 
 export class Game extends EventTarget {
   constructor(canvas) {
@@ -117,9 +129,7 @@ export class Game extends EventTarget {
     this._titlePos = pos;
     if (!info) { av.setVisible(false); return; }
     const inv = info.inv || { weapon: 'sword_shield' };
-    const l = { ...this.look };
-    if (inv.hat && ITEMS[inv.hat]?.hat) l.hat = ITEMS[inv.hat].hat;
-    if (inv.armor && ITEMS[inv.armor]) l.shirtColor = ITEMS[inv.armor].color;
+    const l = gearLook(info.look ? normalizeLook(info.look) : this.look, inv);
     av.setProfile('', l);
     const w = inv.weapon && ITEMS[inv.weapon]?.wtype ? inv.weapon : 'sword_shield', ws = weaponStats(w);
     av.weaponRanged = false;
@@ -242,6 +252,8 @@ export class Game extends EventTarget {
 
   async loadWorld(world, playerState) {
     this.world = world;
+    // cada save tem o seu personagem
+    if (playerState?.look) this.look = normalizeLook(playerState.look);
     await this.view.setWorld(world);
     if (!this.player) this.player = new Avatar(this.scene, { name: settings.playerName, look: this.effectiveLook(), labels: this.labels });
     this.pickups.clear();
@@ -396,7 +408,7 @@ export class Game extends EventTarget {
     else if (rebuildRoom) { await this.view.buildRoom(); this.applyLook(); }
     else if (ground) {
       this.view.rebuildGround();
-      for (const g of this.view.objMeshes.values()) g.position.y = this.view.objY(g.position.x, g.position.z);
+      for (const [id, g] of this.view.objMeshes) g.position.y = this.view.objY(g.position.x, g.position.z, !!this.room.objects[id]?.up);
       if (this.view.gridVisible) this.view.setGrid(true);
     }
     this.emit('ops', ops);
@@ -431,7 +443,7 @@ export class Game extends EventTarget {
   snapshot() {
     // ilhas das missões não vão para o save: quem salva no meio de uma missão volta para a vila
     const temp = this.room?.temp || this.roomId.startsWith('isl_');
-    return { world: saveableWorld(this.world), player: { room: temp ? 'main' : this.roomId, x: temp ? undefined : this.player.x, z: temp ? undefined : this.player.z, rot: this.player.rot, inv: this.inv.toJSON(), hp: this.hp, hpMax: settings.playerMaxHp, stats: this.stats }, savedAt: Date.now() };
+    return { world: saveableWorld(this.world), player: { room: temp ? 'main' : this.roomId, x: temp ? undefined : this.player.x, z: temp ? undefined : this.player.z, rot: this.player.rot, look: this.look, inv: this.inv.toJSON(), hp: this.hp, hpMax: settings.playerMaxHp, stats: this.stats }, savedAt: Date.now() };
   }
   save() {
     if (!this.world) return;
@@ -645,6 +657,7 @@ export class Game extends EventTarget {
       else if (isClick) this.toast('Paredes só existem em interiores.');
     } else {
       const obj = { id: makeId('o'), t: e.id, x: cell.x, z: cell.z };
+      if (this.player && (this.player.y || 0) > this.view.heightAt(cell.x + 0.5, cell.z + 0.5) + 0.5) obj.up = true; // em cima da laje onde você está
       if (b.flip) obj.flip = true;
       if (!canPlace(room, obj, this.view.ts, this.view.occ)) return;
       await this.doOps([{ type: 'place', room: this.roomId, obj }]);
@@ -770,6 +783,17 @@ export class Game extends EventTarget {
     const inside = (settings.houseView || settings.houseHide) && !this.build.active ? this.findInterior() : null;
     if (inside) { this.interior = inside; U.uInBox.value.set(...inside.box); U.uInRoof.value = inside.roof; U.uInSouth.value = inside.south; }
     U.uInHide.value = inside && settings.houseHide ? 1 : 0;
+    // móveis embaixo de um teto só aparecem com você dentro dessa casa
+    const r = this.room, key = inside?.key || '';
+    if (r?.plat && this._indoorKey !== key + this.view.version) {
+      this._indoorKey = key + this.view.version;
+      const b = inside?.box;
+      for (const [id, g] of this.view.objMeshes) {
+        const o = r.objects[id];
+        if (!o || o.up || !r.plat[o.z * r.w + o.x] || r.lv[o.z * r.w + o.x]) continue;
+        g.visible = !!b && o.x + 0.5 >= b[0] && o.x + 0.5 <= b[2] && o.z + 0.5 >= b[1] && o.z + 0.5 <= b[3];
+      }
+    }
     const k = 1 - Math.exp(-dt / Math.max(0.02, settings.houseFadeTime / 3));
     const tgt = inside && settings.houseView ? settings.houseDark / 100 : 0;
     U.uInOn.value += (tgt - U.uInOn.value) * k;
@@ -795,7 +819,9 @@ export class Game extends EventTarget {
     if ((this._regrowT = (this._regrowT || 0) - dt) <= 0) { this._regrowT = 1; this.regrowObjects(); }
     if (this.lockTarget()) move.mag *= settings.lockStrafe / 100;
     if (this.player?.attackT > 0) move.mag *= 1 - settings.swingSlow / 100; // o golpe pesa: anda mais devagar golpeando
-    this.ctrl.step(this.player, dt, move, this.camYaw, this.view);
+    if (this.player.pose && (move.mag > 0.25 || this.dead)) this.player.pose = null; // mexeu: levanta
+    if (!this.player.pose) this.ctrl.step(this.player, dt, move, this.camYaw, this.view);
+    else this.player.speed = 0;
     this.updateLock(move);
     this.player.hideWeapon = !!(this.workNpc || this.talk || this.cutscene);
     // na vila (ilha principal) a arma fica guardada; por opção, sempre guardada
@@ -904,15 +930,13 @@ export class Game extends EventTarget {
   }
 
   // ---------------- personagem / combate / itens ----------------
-  effectiveLook() {
-    const l = { ...this.look };
-    if (this.inv?.hat && ITEMS[this.inv.hat]?.hat) l.hat = ITEMS[this.inv.hat].hat;
-    if (this.inv?.armor && ITEMS[this.inv.armor]) l.shirtColor = ITEMS[this.inv.armor].color; // armadura muda a roupa
-    return l;
-  }
+  effectiveLook() { return gearLook(this.look, this.inv); }
+  // proteção somada de todas as peças vestidas (máx. 90%)
+  armorDef() { return Math.min(90, (this.inv?.worn() || []).reduce((a, id) => a + (armorStats(id)?.def || 0), 0)); }
 
   setLook(look) {
     this.look = normalizeLook(look);
+    this.dirty = true;
     saveLook(this.look);
     this.player?.setProfile(settings.playerName, this.effectiveLook());
     this.net.send({ type: 'profile', name: settings.playerName, look: this.effectiveLook() });
@@ -1113,6 +1137,7 @@ export class Game extends EventTarget {
       case 'invNext': return this.emit('invlist', { step: 1 });
       case 'invPrev': return this.emit('invlist', { step: -1 });
       case 'menu': return this.emit('openmenu');
+      case 'emote': return this.emit('emotes');
       case 'arsenal': return this.emit('arsenal');
     }
   }
@@ -1162,10 +1187,11 @@ export class Game extends EventTarget {
       case 'rock': return give('coin', 0.3, 'Só areia embaixo da pedra.');
       case 'bush': return this.toast('Só folhas.');
       case 'sign': sound.play('sign'); return this.emit('sign', o);
-      case 'herbplant': return this.pickHerb(o);
+      case 'herbplant': case 'crystal': case 'mushroom': return this.pickHerb(o);
       case 'weaponrack': sound.play('equip'); return this.emit('arsenal');
-      case 'bed': this.heal(settings.playerMaxHp); this.stamina = settings.staminaMax; this.emit('stamina'); return this.toast('Você descansou. Vida e stamina cheias.');
-      case 'lamp': case 'chair': this.stamina = settings.staminaMax; this.emit('stamina'); return this.toast('Você descansou na sombra. Stamina cheia.');
+      case 'bed': this.heal(settings.playerMaxHp); this.stamina = settings.staminaMax; this.emit('stamina'); this.strikePose(o, 'lie'); return this.toast('Você deitou. Vida e stamina cheias.');
+      case 'chair': case 'wchair': case 'stool': case 'bench': this.stamina = settings.staminaMax; this.emit('stamina'); return this.strikePose(o, 'sit');
+      case 'lamp': this.stamina = settings.staminaMax; this.emit('stamina'); return this.toast('Você descansou na sombra. Stamina cheia.');
       case 'table': return this.toast('Uma mesa simples de madeira.');
       case 'plant': return this.toast('Uma planta bem cuidada.');
       case 'fence': return this.toast('Cerca de corda.');
@@ -1297,6 +1323,7 @@ export class Game extends EventTarget {
   async runAction(name) {
     if (name === 'publishDefaults') return this.toast(await pushDefaults() ? 'Configurações enviadas: viram o padrão no próximo build.' : 'Não foi possível enviar (só funciona no artifact publicado, como dono).');
     if (!this.running || !this.room) return this.toast('Entre em um mundo primeiro.');
+    if (name === 'testRoom') { this.emit('closemodal'); const r = testRoom(this.world); this.mission = null; await this.enterRoom(r.id, r.spawn.x, r.spawn.z); return this.emit('testpanel'); }
     if (name === 'testDeath') { this.emit('closemodal'); if (!this.dead && !this.cutscene) { this.hp = 0; this.emit('hp'); this.die(); } return; }
     if (name === 'buildFlatten') {
       const r = this.room, cells = [];
@@ -1397,10 +1424,12 @@ export class Game extends EventTarget {
     this.dirty = true; this.updateWeapon(); this.emit('inventory');
   }
   // armadura: só pelo arsenal (null = sem armadura)
-  equipArmor(id) {
+  // slot: parte do corpo para tirar (quando id é null)
+  equipArmor(id, slot = 'torso') {
     if (id && !this.stats.armors.includes(id)) return;
-    this.inv.armor = id; sound.play('equip');
-    this.toast(id ? `Vestiu ${ITEMS[id].name} (−${armorStats(id).def}% de dano)` : 'Sem armadura');
+    const sl = id ? ITEMS[id].slot || 'torso' : slot;
+    this.inv[slotKey(sl)] = id; sound.play('equip');
+    this.toast(id ? `Vestiu ${ITEMS[id].name} (proteção total ${this.armorDef()}%)` : 'Tirou a peça');
     this.dirty = true; this.setLook(this.look); this.emit('inventory');
   }
   pay(n) {
@@ -1468,19 +1497,27 @@ export class Game extends EventTarget {
     this.toast(`Missão: ${m.name}`);
   }
   // ervas: vão direto para o inventário; na missão de coleta contam para o objetivo
+  // coleta: erva, cristal ou cogumelo; na missão de coleta contam para o objetivo
   pickHerb(o) {
-    const now = performance.now();
-    if ((this.objHitCd.get(o.id) || 0) > now) return this.toast('Essa erva já foi colhida. Ela volta a crescer.');
+    const now = performance.now(), item = { herbplant: 'herb', crystal: 'crystal', mushroom: 'mushroom' }[o.t] || 'herb';
+    if ((this.objHitCd.get(o.id) || 0) > now) return this.toast('Já foi colhido. Volta a crescer.');
     this.objHitCd.set(o.id, now + settings.herbRegrow * 1000);
     this.view.shake(o.id);
-    this.gainItem('herb', 1);
+    this.gainItem(item, 1);
+    // some do mapa (na missão não volta)
+    if (this.room?.temp) { this.destroyed ||= new Map(); this.destroyed.set(o.id, { room: this.roomId, until: Infinity }); this.view.removeObj(o.id); }
     const m = this.mission && MISSIONS.find(x => x.id === this.mission.id);
-    if (m?.type === 'gather' && m.item === 'herb') {
-      this.mission.got = (this.mission.got || 0) + 1;
-      const need = settings.herbMissionCount;
-      this.floatText(this.player.x, this.player.z, `Ervas ${Math.min(this.mission.got, need)}/${need}`, 'heal', this.player.h);
-      if (this.mission.got >= need) setTimeout(() => this.completeMission(m.id), 500);
-    } else this.toast('+1 Erva medicinal');
+    if (m?.type === 'gather' && m.item === item) this.missionProgress(m, `${ITEMS[item].name}`);
+    else this.toast('+1 ' + ITEMS[item].name);
+  }
+  missionDef() { return this.mission && MISSIONS.find(x => x.id === this.mission.id); }
+  // progresso das missões de coleta e de caça
+  missionProgress(m, label) {
+    this.mission.got = (this.mission.got || 0) + 1;
+    const need = m.count || 10;
+    this.floatText(this.player.x, this.player.z, `${label} ${Math.min(this.mission.got, need)}/${need}`, 'heal', this.player.h + 0.3);
+    this.emit('mission');
+    if (this.mission.got >= need && !this.mission.done) { this.mission.done = true; setTimeout(() => this.completeMission(m.id), 600); }
   }
   // vendedora: transforma ervas em poção
   brewPotion() {
@@ -1556,7 +1593,7 @@ export class Game extends EventTarget {
     p.rot = Math.atan2(s.av.x - p.x, s.av.z - p.z);
     s.wait = 999; s.target = null;
     this.emit('talk', { name: s.def.name, text: lines[0], last: lines.length === 1 });
-    this.npcVoice(s, lines[0]);
+    this.npcVoice(s, lines[0]); s.av.talkUntil = performance.now() + 400 + lines[0].length * 55;
     this.emit('tutorial', 'npcs');
   }
 
@@ -1566,7 +1603,7 @@ export class Game extends EventTarget {
     t.i++;
     if (t.i >= t.lines.length) return this.endTalk();
     this.emit('talk', { name: t.npc.def.name, text: t.lines[t.i], last: t.i === t.lines.length - 1 });
-    this.npcVoice(t.npc, t.lines[t.i]);
+    this.npcVoice(t.npc, t.lines[t.i]); t.npc.av.talkUntil = performance.now() + 400 + t.lines[t.i].length * 55;
   }
   // voz do NPC: a escolhida na aparência dele, senão uma fixa sorteada pelo id
   npcVoice(s, text) {
@@ -1621,6 +1658,11 @@ export class Game extends EventTarget {
 
   attack(dirRot) {
     if (this.atkCd > 0 || this.dead) return;
+    // na vila não se luta
+    if (settings.noVillageAttack && this.roomId === 'main') {
+      if (performance.now() - (this._noAtkT || 0) > 2500) { this._noAtkT = performance.now(); this.floatText(this.player.x, this.player.z, 'Aqui na vila não se luta', 'miss', this.player.h); }
+      return;
+    }
     const p = this.player;
     const rot = dirRot ?? p.rot;
     const weaponDef = this.inv.weapon ? ITEMS[this.inv.weapon] : null;
@@ -1653,8 +1695,9 @@ export class Game extends EventTarget {
     this.staminaWait = settings.staminaDelay + (this.stamina <= 0 ? settings.exhaustDelay : 0);
     this.emit('stamina');
     const weapon = this.inv.weapon ? ITEMS[this.inv.weapon] : null;
-    const dmg = ws ? ws.damage : settings.attackDamage + (weapon?.damage || 0);
-    const bonus = style === 'spin' || style === 'slam' ? 1 : 0; // finalizador do combo bate mais forte
+    // poder: dano das armas × escala (arma inicial ≈ 50); god mode bate muito mais
+    const dmg = (ws ? ws.damage : (settings.attackDamage + (weapon?.damage || 0)) * settings.playerDmgScale) * (settings.godMode ? settings.godDamage : 1);
+    const bonus = style === 'spin' || style === 'slam' ? dmg * 0.5 : 0; // finalizador do combo bate mais forte
     // peso: armas grandes batem mais "pesado" (mais trava, tremor e empurrão)
     this.hitWeight = { greatsword: 1.5, cleaver: 1.4, spear_shield: 1.15, sword_shield: 1, dual_swords: 0.8 }[this.inv.weapon] || 1;
     const knock = (ws ? ws.knock : settings.knockback) * settings.hitKnockMul / 100;
@@ -1676,7 +1719,7 @@ export class Game extends EventTarget {
     if (!o) return;
     this.view.shake(id);
     const ws = this.inv.weapon ? weaponStats(this.inv.weapon) : null;
-    if (this.damageObject(id, (ws ? ws.damage : settings.attackDamage) * (this.hitWeight || 1))) return;
+    if (this.damageObject(id, (ws ? ws.damage : settings.attackDamage * settings.playerDmgScale) * (this.hitWeight || 1) * (settings.godMode ? settings.godDamage : 1))) return;
     if ((this.objHitCd.get(id) || 0) > now) return;
     const table = { fruittree: [['coin', 0.35]], tree: [['coin', 0.15]], rock: [['coin', 0.2]] }[o.t];
     if (!table) return;
@@ -1695,7 +1738,7 @@ export class Game extends EventTarget {
     if (!o || !this.isDestructible(o) || this.destroyed?.has(id)) return false;
     const e = this.view.ts.get(o.t);
     this.objHp ||= new Map();
-    const max = Math.max(1, Math.round((OBJ_HP[o.t] ?? (2 + e.w * e.h)) * settings.objHpMul / 100));
+    const max = Math.max(1, Math.round((OBJ_HP[o.t] ?? (2 + e.w * e.h)) * settings.objHpMul / 100 * settings.playerDmgScale));
     const hp = (this.objHp.get(id) ?? max) - dmg;
     this.view.shake(id);
     if (hp > 0) { this.objHp.set(id, hp); return false; }
@@ -1709,6 +1752,7 @@ export class Game extends EventTarget {
     return true;
   }
   smashArea(x, z, rad, dmg) {
+    dmg *= settings.playerDmgScale;
     if (!settings.objDestructible || !this.room) return;
     for (let dz = -Math.ceil(rad); dz <= Math.ceil(rad); dz++) for (let dx = -Math.ceil(rad); dx <= Math.ceil(rad); dx++) {
       const cx = Math.floor(x) + dx, cz = Math.floor(z) + dz;
@@ -1792,8 +1836,8 @@ export class Game extends EventTarget {
     }
     if (this.status?.sleep) { delete this.status.sleep; this.emit('status'); } // apanhar acorda
     // armadura reduz o dano
-    const ar = this.inv.armor ? armorStats(this.inv.armor) : null;
-    if (ar) dmg = Math.max(0.5, Math.round(dmg * (1 - ar.def / 100) * 2) / 2);
+    const def = this.armorDef();
+    if (def > 0) dmg = Math.max(0.5, Math.round(dmg * (1 - def / 100) * 2) / 2);
     this.hp = Math.max(0, this.hp - dmg);
     this.invulnT = settings.invulnTime;
     if (settings.playerDmgNumbers) this.floatText(this.player.x, this.player.z, '-' + shownNum(dmg), 'hurt', this.player.h);
@@ -1838,6 +1882,9 @@ export class Game extends EventTarget {
     if (this.dead || settings.godMode || !STATUS_ICON[type]) return;
     this.status ||= {}; this.immune ||= {};
     const now = performance.now();
+    // peças de chefe com o mesmo elemento ajudam a resistir
+    const resist = (this.inv?.worn() || []).filter(id => ITEMS[id]?.element === type).length * settings.gearResist;
+    if (resist > 0 && Math.random() * 100 < resist) { this.floatText(this.player.x, this.player.z, `${STATUS_ICON[type]} resistiu`, 'miss', this.player.h + 0.3); return; }
     if ((this.immune[type] || 0) > now) { this.floatText(this.player.x, this.player.z, `${STATUS_ICON[type]} imune`, 'miss', this.player.h + 0.3); return; }
     const T = { poison: settings.poisonTime, fire: settings.fireTime, sleep: settings.sleepTime, paralysis: settings.paraTime }[type];
     const had = !!this.status[type];
@@ -1877,6 +1924,35 @@ export class Game extends EventTarget {
     if (frozen) move = { x: 0, y: 0, mag: 0 };
     if (changed || (this._stT = (this._stT || 0) - dt) <= 0) { this._stT = 0.25; this.emit('status'); }
     return move;
+  }
+
+  // sentar/deitar num móvel: vai para cima dele e fica na pose até mexer o direcional
+  strikePose(o, pose) {
+    const e = this.view.ts.get(o.t), c = objCenter(o, e), p = this.player;
+    p.x = c.x; p.z = c.z + (pose === 'lie' ? 0 : 0.05); p.rot = 0; p.pose = pose;
+    this.ctrl.vx = this.ctrl.vz = 0;
+    if (pose === 'lie') p.emote('💤');
+  }
+  // sala de testes: cria um chefe, bicho ou NPC perto do jogador
+  testSpawn(kind, key) {
+    if (this.roomId !== 'sala_testes') return;
+    const p = this.player, x = p.x + (Math.random() - 0.5) * 3, z = p.z - 5;
+    let def;
+    if (kind === 'boss') {
+      const m = MISSIONS.find(mm => mm.id === key), b = m.boss;
+      def = { ...BOSS_BASE, ...b, x, z, mission: 'test', respawn: 0, radius: 99, hostile: true, attackable: true, special: b.special || '', hazard: b.hazard || '', status: b.status || '', shell: b.shell || '', partShape: b.part?.shape || '', partId: 'p_' + m.id, tierMul: 1 };
+    } else if (kind === 'mob') def = { ...MOB_TYPES[key], x, z, behavior: 'wander', radius: 3, hostile: true, attackable: true, respawn: 0 };
+    else def = { name: 'Morador', sprite: 'person', look: randomLook(), x, z, behavior: 'wander', radius: 3, dialog: ['Oi! Estou só testando.'] };
+    const s = sanitizeNpc({ id: makeId('n'), ...def });
+    for (const k of ['special', 'hazard', 'status', 'shell', 'partShape', 'partId']) if (def[k]) s[k] = def[k];
+    this.room.npcs[s.id] = s;
+    this.npcs.spawn(s);
+  }
+  testClear() { if (this.roomId !== 'sala_testes') return; this.room.npcs = {}; this.npcs.setRoom(this.room); this.clearHazards(); }
+  // emote do jogador (e para os outros no multijogador, pelo chat)
+  doEmote(icon) {
+    this.player.emote(icon); sound.play('ui');
+    this.player.pose = null;
   }
 
   continueAfterDeath() { const r = this._deathContinue; this._deathContinue = null; r?.(); }
@@ -1921,8 +1997,8 @@ export class Game extends EventTarget {
       this.inv.weapon = this.inv.weapon === id ? null : id; sound.play('equip');
       this.toast(this.inv.weapon ? `Equipou ${it.name}` : `Guardou ${it.name}`);
     } else if (it.kind === 'armor') {
-      this.inv.armor = this.inv.armor === id ? null : id; sound.play('equip');
-      this.toast(this.inv.armor ? `Vestiu ${it.name} (−${armorStats(id).def}% de dano)` : `Tirou ${it.name}`);
+      const k = slotKey(it.slot); this.inv[k] = this.inv[k] === id ? null : id; sound.play('equip');
+      this.toast(this.inv[k] ? `Vestiu ${it.name} (proteção total ${this.armorDef()}%)` : `Tirou ${it.name}`);
       this.setLook(this.look);
     } else if (it.kind === 'money') { this.toast(`Você tem ${this.inv.count('coin')} moedas.`);
     } else if (it.kind === 'hat') {
@@ -1987,7 +2063,7 @@ export class Game extends EventTarget {
   }
 }
 
-const OBJ_ACTIONS = { herbplant: 'Colher erva', weaponrack: 'Arsenal', fruittree: 'Pegar coco', tree: 'Sacudir', bush: 'Olhar', rock: 'Virar pedra', sign: 'Ler', bed: 'Descansar', lamp: 'Sentar na sombra', chair: 'Sentar', table: 'Olhar', plant: 'Olhar', fence: 'Olhar' };
+const OBJ_ACTIONS = { herbplant: 'Colher erva', crystal: 'Pegar cristal', mushroom: 'Colher cogumelo', weaponrack: 'Arsenal', fruittree: 'Pegar coco', tree: 'Sacudir', bush: 'Olhar', rock: 'Virar pedra', sign: 'Ler', bed: 'Deitar', lamp: 'Sentar na sombra', chair: 'Sentar', wchair: 'Sentar', stool: 'Sentar', bench: 'Sentar', table: 'Olhar', plant: 'Olhar', fence: 'Olhar' };
 
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 // estrela de 12 pontas (balão de impacto de quadrinho)

@@ -31,7 +31,10 @@ export class NpcManager {
     if (entry && def.scale && def.scale !== 1) entry = { ...entry, w: entry.w * def.scale, h: entry.h * def.scale }; // chefes maiores
     const av = new Avatar(g.scene, { name: def.name, look: def.look, labels: g.labels, sprite: entry, sheets: g.world.sheets, hue: def.hue || 0 });
     av.x = def.x; av.z = def.z;
-    const maxHp = Math.max(1, Math.round(def.hp * (def.boss ? settings.bossHpMul / 100 : def.hostile ? settings.enemyHpMul / 100 : 1)));
+    // vida em escala de poder: inimigo comum ≥ 8 golpes, chefe ≈ 80 golpes da arma inicial
+    const maxHp = def.dummy || !def.hostile ? Math.max(1, Math.round(def.hp)) : def.boss
+      ? Math.round(settings.bossBaseHp * (def.tierMul || 1) * (def.hpMul || 1) * settings.bossHpMul / 100)
+      : Math.round(settings.mobBaseHp * Math.max(1, def.hp / 3) * settings.enemyHpMul / 100);
     const st = { def, av, maxHp, hp: maxHp, ai: { state: 'idle', t: 0 }, atkCd: 0, wait: Math.random() * 2, target: null, talk: 0, kx: 0, kz: 0, vx: 0, vz: 0 };
     if (def.attackable) av.setHp(maxHp, maxHp);
     const dead = this.dead.get(g.roomId + ':' + def.id);
@@ -113,7 +116,7 @@ export class NpcManager {
       const ax = fromX - s.av.x, az = fromZ - s.av.z, d = Math.hypot(ax, az) || 1;
       const dot = (Math.sin(s.av.rot) * ax + Math.cos(s.av.rot) * az) / d;
       if ((s.def.shell === 'back' && dot < -0.25) || (s.def.shell === 'front' && dot > 0.25)) {
-        dmg = Math.max(0.25, Math.round(dmg * settings.shellMul / 100 * 4) / 4);
+        dmg = Math.max(1, Math.round(dmg * settings.shellMul / 100));
         g.floatText(s.av.x, s.av.z, s.def.shell === 'back' ? '🛡 casco!' : '🛡 duro!', 'miss', s.av.h + 0.3); sound.play('block');
       }
     }
@@ -157,7 +160,7 @@ export class NpcManager {
       // partes do corpo (para o ferreiro); chefes sempre soltam a parte rara
       const part = PART_BY_SPRITE[s.def.sprite];
       if (s.def.hostile && part && Math.random() * 100 < settings.partDropChance) g.gainItem(part, s.def.boss ? 2 : 1, x, z);
-      if (s.def.boss && (s.def.partId || BOSS_PART[s.def.sprite]) && !s.partDropped) g.gainItem(s.def.partId || BOSS_PART[s.def.sprite], 1, x, z);
+      if (s.def.boss && (s.def.partId || BOSS_PART[s.def.sprite])) g.gainItem(s.def.partId || BOSS_PART[s.def.sprite], s.def.partId ? settings.bossPartDrops : 1, x, z);
       if (Math.random() < 0.12 * D) g.gainItem('potion', 1, x, z);
       // moedas: inimigos soltam em média coinDrop (chefes, o triplo)
       if (s.def.hostile && settings.coinDrop > 0) { const n = Math.round(settings.coinDrop * (s.def.boss ? 3 : 1) * (0.5 + Math.random())); if (n > 0) g.gainItem('coin', n, x, z); }
@@ -170,6 +173,9 @@ export class NpcManager {
     if (s.def.temp) s.removeAt = performance.now() + 3000;
     this.dead.set(g.roomId + ':' + s.def.id, { until: respawn, x: s.av.x, z: s.av.z });
     g.stats.kills = (g.stats.kills || 0) + 1;
+    // missão de caça
+    const hm = g.mission && g.missionDef?.();
+    if (hm?.type === 'hunt' && s.def.name === hm.target) g.missionProgress(hm, hm.target);
     g.toast(`${s.def.name} derrotado!`);
   }
 
@@ -186,6 +192,21 @@ export class NpcManager {
         av.setVisible(true);
       }
       const toP = Math.hypot(p.x - av.x, p.z - av.z);
+      // NPCs da vila: trabalhando (martelo, escrevendo, balcão) e emotes de vez em quando
+      if (!def.hostile && av.kind === 'person') {
+        const busy = g.workNpc === s || g.talk?.npc === s;
+        const work = settings.npcWork && !busy ? def.work || null : null;
+        if (av.work !== work) { av.work = work; if (work === 'hammer') av.setWeapon(HAMMER_SVG, { len: 0.7, wid: 1 }); else if (av.weaponKey === HAMMER_SVG) av.setWeapon(null); }
+        if (work) {
+          av.rot = work === 'hammer' ? Math.PI / 2 : 0; av.speed = 0;
+          if (work === 'hammer' && (s.workT = (s.workT || 0) - dt) <= 0) { s.workT = 1.1; av.attack(av.rot); if (toP < 9) sound.play('clank'); }
+          if (work === 'write' && Math.random() < dt * 0.06) av.emote('✍️');
+          if (work === 'counter' && Math.random() < dt * 0.04) av.emote(['🍎', '🧪', '🪙'][Math.floor(Math.random() * 3)]);
+          av.update(dt, g.camYaw, (x, z, y) => this.view.surfaceAt(x, z, y));
+          continue;
+        }
+        if (settings.npcEmotes && !busy && Math.random() < dt * 0.035) av.emote(['🎵', '😄', '👋', '💤', '❗', '😮'][Math.floor(Math.random() * 6)]);
+      }
       // escalando uma parede: sobe colado nela e depois entra no topo
       if (s.climb) {
         const c = s.climb;
@@ -200,8 +221,8 @@ export class NpcManager {
         const st = s.st; st.t -= dt; st.k -= dt;
         if ((st.type === 'poison' || st.type === 'fire') && st.k <= 0) {
           st.k = st.type === 'fire' ? settings.fireTick : settings.poisonTick;
-          s.hp -= st.type === 'fire' ? settings.fireDmg * 2 : settings.poisonDmg * 2; av.setHp(s.hp, s.maxHp); av.flash();
-          g.floatText(av.x, av.z, '-' + (st.type === 'fire' ? settings.fireDmg * 2 : settings.poisonDmg * 2), 'dmg', av.h);
+          s.hp -= (st.type === 'fire' ? settings.fireDmg : settings.poisonDmg) * settings.playerDmgScale; av.setHp(s.hp, s.maxHp); av.flash();
+          g.floatText(av.x, av.z, '-' + Math.round((st.type === 'fire' ? settings.fireDmg : settings.poisonDmg) * settings.playerDmgScale), 'dmg', av.h);
           if (s.hp <= 0) { this.kill(s); continue; }
         }
         if (st.t <= 0) s.st = null;
@@ -568,7 +589,15 @@ export class NpcManager {
         const startWindup = (move, mult = 1) => { A.state = 'windup'; A.move = move; A.t = A.winT = winT * mult / (def.boss ? spBoss : 1); A.dir = ang; A.hit = false; return { tx: null, speed: 0 }; };
         if (def.ai === 'boss') {
           if (settings.bossSummon && s.phase2) { A.summonT = (A.summonT ?? 4) - dt; if (A.summonT <= 0) { A.summonT = 12; this.summon(s); } }
-          if (ready && toP < def.reach + 0.4) return startWindup('slam', 1);
+          // golpes corpo a corpo sorteados pelos pesos das configurações
+          if (ready && toP < def.reach * 1.8 + 0.6) {
+            const W = [['slam', settings.bmSlam], ['sweep', settings.bmSweep], ['combo', settings.bmCombo], ['tail', toP < def.reach + 0.6 ? settings.bmTail : 0]];
+            const tot = W.reduce((a, [, w]) => a + w, 0); let k = Math.random() * tot, mv = 'slam';
+            for (const [m, w] of W) { if ((k -= w) <= 0) { mv = m; break; } }
+            if (tot > 0) return startWindup(mv, mv === 'combo' ? 0.7 : mv === 'sweep' ? 1.2 : 1);
+          }
+          if (ready && toP > 3 && toP < settings.bmLeapRange && Math.random() * 100 < settings.bmLeap) return startWindup('leap', 1.3);
+          if (ready && toP > 2.5 && toP < aggro && Math.random() * 100 < settings.bmCharge) { A.dir = ang; return startWindup('bcharge', 1.1); }
           if (ready && toP < aggro + 2) return startWindup(s.phase2 && Math.random() < 0.5 ? 'burst' : 'spread', 0.8);
           return { tx: p.x, tz: p.z, speed: toP > def.reach ? sp * spBoss : 0 };
         }
@@ -630,6 +659,43 @@ export class NpcManager {
         }
         A.t = settings.aiRecover * 0.8; A.state = 'recover';
         return { tx: null, speed: 0 };
+      }
+      // giro: acerta tudo em volta
+      case 'sweep': {
+        if (toP < def.reach * settings.bmSweepRadius / 100 + settings.playerRadius) this.strike(s, settings.bmSweepDmg / 100);
+        g.floatText(av.x, av.z, 'GIRO!', 'alert', 0.3); g.smashArea(av.x, av.z, def.reach * 1.4, settings.bossObjDmg);
+        A.state = 'recover'; A.t = settings.aiRecover * 1.4; return { tx: null, speed: 0 };
+      }
+      // combo: três golpes seguidos para a frente
+      case 'combo': {
+        A.combo = (A.combo || 0) + 1;
+        if (toP < def.reach * 1.2 + settings.playerRadius) this.strike(s, settings.bmComboDmg / 100);
+        if (A.combo < 3) { A.state = 'windup'; A.move = 'combo'; A.t = A.winT = 0.22; A.dir = ang; return { tx: null, speed: 0 }; }
+        A.combo = 0; A.state = 'recover'; A.t = settings.aiRecover * 1.5; return { tx: null, speed: 0 };
+      }
+      // rabada: acerta quem está atrás
+      case 'tail': {
+        const back = Math.cos(ang - av.rot) < 0.2;
+        if (toP < def.reach * 1.5 + settings.playerRadius && (back || toP < def.reach)) this.strike(s, settings.bmTailDmg / 100);
+        g.floatText(av.x, av.z, 'RABADA', 'alert', 0.3);
+        A.state = 'recover'; A.t = settings.aiRecover; return { tx: null, speed: 0 };
+      }
+      // salto: marca a sombra onde você está e cai em cima
+      case 'leap': {
+        const tx = g.player.x, tz = g.player.z, r0 = def.reach * 1.3;
+        s.hidden = true; av.setVisible(false);
+        g.addWarning(tx, tz, r0, settings.hiddenWarn * 0.8, () => {
+          av.x = tx; av.z = tz; s.hidden = false; av.setVisible(true); sound.play('crash'); g.hitFeedback(1.3, false);
+          if (Math.hypot(g.player.x - tx, g.player.z - tz) < r0 + settings.playerRadius) this.strike(s, settings.bmLeapDmg / 100);
+          g.smashArea(tx, tz, r0 + 0.5, settings.bossObjDmg * 2);
+        });
+        A.state = 'recover'; A.t = settings.hiddenWarn * 0.8 + settings.aiRecover; return { tx: null, speed: 0, direct: { vx: 0, vz: 0 } };
+      }
+      // investida do chefe: corre em linha reta derrubando o que estiver no caminho
+      case 'bcharge': {
+        A.chargeV = sp * 6 * settings.aiChargeSpeed / 100;
+        A.state = 'charge'; A.t = settings.bmChargeDist / Math.max(0.5, A.chargeV);
+        return { direct: { vx: 0, vz: 0 } };
       }
       case 'slam': {
         if (toP < def.reach + settings.playerRadius) this.strike(s, 1);
@@ -795,3 +861,6 @@ export function brokenSvg(svg) {
   const open = svg.match(/^<svg[^>]*>/)[0], inner = svg.slice(open.length).replace(/<\/svg>\s*$/, '');
   return `${open}<defs><mask id="brk" maskUnits="userSpaceOnUse" x="${x0}" y="${y0}" width="${W}" height="${H}"><rect x="${x0}" y="${y0}" width="${W}" height="${H}" fill="#fff"/><path d="${d}" fill="#000"/></mask></defs><g mask="url(#brk)">${inner}</g><path d="${d}" fill="none" stroke="#24323a" stroke-width="1.6" stroke-dasharray="3 2" opacity=".5"/></svg>`;
 }
+
+// martelo do ferreiro (para a animação de trabalho)
+const HAMMER_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 96"><rect x="13" y="30" width="6" height="62" rx="2" fill="#8a6a48" stroke="#24323a" stroke-width="2"/><rect x="3" y="12" width="26" height="20" rx="3" fill="#7a868e" stroke="#24323a" stroke-width="2.4"/><path d="M5 16h22" stroke="#c8ccd0" stroke-width="2"/></svg>';

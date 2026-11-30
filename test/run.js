@@ -7,10 +7,10 @@ assert.ok(w.rooms.main && Object.keys(w.rooms).length === 1 && !w.rooms.testroom
 assert.ok(!Object.values(w.rooms.main.npcs).some(n => n.hostile), 'hub sem hostis');
 assert.deepEqual(['vendor', 'smith', 'quest'].map(r => Object.values(w.rooms.main.npcs).some(n => n.role === r)), [true, true, true], 'NPCs do hub');
 assert.ok(Object.values(w.rooms.main.objects).some(o => o.t === 'weaponrack'), 'arsenal na casa do jogador');
-for (const m of MISSIONS) { const r = missionStart(w, m); assert.ok(r && r.temp && r.quads.length === 9, 'ilha gerada: ' + m.id); assert.ok(Object.values(r.npcs).some(n => n.boss && n.mission === m.id), 'chefe ' + m.id); }
+for (const m of MISSIONS) { const r = missionStart(w, m); assert.ok(r && r.temp && r.quads.length === 16, 'ilha gerada: ' + m.id); assert.ok(!m.boss || Object.values(r.npcs).some(n => n.boss && n.mission === m.id), 'chefe ' + m.id); }
 assert.ok(Object.values(w.rooms.isl_amazon.objects).filter(o => o.t === 'herbplant').length >= 8, 'ervas na selva');
 assert.ok(Object.keys(saveableWorld(w).rooms).length === 1, 'ilhas não vão para o save');
-assert.ok(folderUnlocked('I', {}) && !folderUnlocked('II', { caatinga: 1, amazon: 1, cerrado: 1 }) && folderUnlocked('II', { caatinga: 1, amazon: 1, cerrado: 1, pantanal: 1 }), 'pastas abrem com 4 missões');
+assert.ok(folderUnlocked('I', {}) && !folderUnlocked('II', { caatinga: 1, amazon: 1, cerrado: 1 }) && folderUnlocked('II', { caatinga: 1, amazon: 1, cerrado: 1, calangos: 1 }), 'pastas abrem com 4 missões');
 for (const k of Object.keys(w.rooms)) if (k.startsWith('isl_')) delete w.rooms[k];
 // save antigo (versão 1) ganha o hub
 const old = JSON.parse(JSON.stringify(w)); old.version = 1; delete old.rooms.isl_crabs; delete old.rooms.isl_reef;

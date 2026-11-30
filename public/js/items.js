@@ -12,10 +12,22 @@ export const ITEMS = {
   greatsword: { name: 'Espadão', kind: 'weapon', wtype: 'greatsword', motions: ['swing', 'thrust'], blade: '#dfe3e6', edge: '#8a9098', hilt: '#3f8fa0', desc: 'Duas mãos. Muito alcance, golpe estreito.', svg: '' },
   armor_leather: { name: 'Armadura de couro', kind: 'armor', color: '#8a5a3c', desc: 'Reduz o dano recebido.', svg: '' },
   armor_iron: { name: 'Armadura de ferro', kind: 'armor', color: '#7a868e', desc: 'Reduz bastante o dano recebido.', svg: '' },
+  helm_leather: { name: 'Gorro de couro', kind: 'armor', slot: 'head', mat: 'leather', color: '#8a5a3c', desc: 'Protege a cabeça.', svg: '' },
+  gloves_leather: { name: 'Luvas de couro', kind: 'armor', slot: 'hands', mat: 'leather', color: '#8a5a3c', desc: 'Protege as mãos.', svg: '' },
+  legs_leather: { name: 'Calça de couro', kind: 'armor', slot: 'legs', mat: 'leather', color: '#6e4630', desc: 'Protege as pernas.', svg: '' },
+  boots_leather: { name: 'Botas de couro', kind: 'armor', slot: 'feet', mat: 'leather', color: '#5e3c28', desc: 'Protege os pés.', svg: '' },
+  helm_iron: { name: 'Elmo de ferro', kind: 'armor', slot: 'head', mat: 'iron', color: '#7a868e', desc: 'Protege bem a cabeça.', svg: '' },
+  gloves_iron: { name: 'Manoplas de ferro', kind: 'armor', slot: 'hands', mat: 'iron', color: '#7a868e', desc: 'Protege bem as mãos.', svg: '' },
+  legs_iron: { name: 'Grevas de ferro', kind: 'armor', slot: 'legs', mat: 'iron', color: '#6a747c', desc: 'Protege bem as pernas.', svg: '' },
+  boots_iron: { name: 'Botas de ferro', kind: 'armor', slot: 'feet', mat: 'iron', color: '#5e6870', desc: 'Protege bem os pés.', svg: '' },
   potion: { name: 'Poção de cura', kind: 'food', heal: 4, potion: true, desc: 'Recupera vida.',
     svg: s('<path d="M19 6h10v8q11 5 11 17q0 12 -16 12q-16 0 -16 -12q0 -12 11 -17z" fill="#d8453a" stroke="#24323a" stroke-width="1.8" stroke-linejoin="round"/><rect x="17" y="3" width="14" height="5" rx="1.5" fill="#8a6a48" stroke="#24323a" stroke-width="1.6"/><path d="M14 28q10 -4 20 0" stroke="#ff9a8a" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle cx="20" cy="34" r="2" fill="#fff" opacity=".7"/>') },
   herb: { name: 'Erva medicinal', kind: 'material', desc: 'A Marta transforma ervas em poções.',
     svg: s('<path d="M24 44q-2 -14 -14 -22q10 0 14 10q2 -18 12 -26q-4 16 -8 38z" fill="#4e8a3a" stroke="#24323a" stroke-width="1.8" stroke-linejoin="round"/><circle cx="10" cy="20" r="4" fill="#d8453a" stroke="#24323a" stroke-width="1.6"/><circle cx="36" cy="7" r="4" fill="#d8453a" stroke="#24323a" stroke-width="1.6"/>') },
+  crystal: { name: 'Cristal', kind: 'material', desc: 'Pedra brilhante das montanhas. Os moradores colecionam.',
+    svg: s('<path d="M14 44l4 -24l6 -10l6 12l-2 22z" fill="#8ad0e0" stroke="#24323a" stroke-width="1.8" stroke-linejoin="round"/><path d="M24 44l4 -28l6 -12l6 16l-4 24z" fill="#a8e4f0" stroke="#24323a" stroke-width="1.8" stroke-linejoin="round"/>') },
+  mushroom: { name: 'Cogumelo', kind: 'material', desc: 'Cogumelo do brejo. A Marta usa em remédios.',
+    svg: s('<path d="M20 44v-16h8v16z" fill="#f2ede2" stroke="#24323a" stroke-width="1.8"/><path d="M4 28q0 -22 20 -22q20 0 20 22z" fill="#d0614a" stroke="#24323a" stroke-width="1.8"/><circle cx="16" cy="18" r="3" fill="#f2ede2"/><circle cx="30" cy="14" r="3" fill="#f2ede2"/>') },
   // ---- partes de monstros (usadas no ferreiro) ----
   claw: { name: 'Pinça de caranguejo', kind: 'part', desc: 'Dura e afiada. Boa para lâminas.',
     svg: s('<path d="M10 38q-2 -18 10 -26l6 6q-8 6 -6 16zM20 12q10 -8 20 0q-4 10 -14 8z" fill="#d0614a" stroke="#24323a" stroke-width="1.8" stroke-linejoin="round"/><path d="M26 18l4 -2" stroke="#24323a" stroke-width="1.6"/>') },
@@ -45,7 +57,7 @@ export function itemName(id) { return ITEMS[id]?.name || id; }
 export class Inventory {
   constructor(data) {
     this.slots = []; // [{id, n}]
-    this.weapon = null; this.hat = null; this.armor = null;
+    this.weapon = null; this.hat = null; this.armor = null; this.head = null; this.hands = null; this.legs = null; this.feet = null;
     if (data) this.load(data);
   }
   load(d) {
@@ -53,8 +65,11 @@ export class Inventory {
     this.weapon = ITEMS[d.weapon] ? d.weapon : null;
     this.hat = ITEMS[d.hat] ? d.hat : null;
     this.armor = ITEMS[d.armor] ? d.armor : null;
+    for (const k of ['head', 'hands', 'legs', 'feet']) this[k] = ITEMS[d[k]]?.slot === k ? d[k] : null;
   }
-  toJSON() { return { slots: this.slots, weapon: this.weapon, hat: this.hat, armor: this.armor }; }
+  // peças de armadura vestidas (todas as partes do corpo)
+  worn() { return ['head', 'armor', 'hands', 'legs', 'feet'].map(k => this[k]).filter(Boolean); }
+  toJSON() { return { slots: this.slots, weapon: this.weapon, hat: this.hat, armor: this.armor, head: this.head, hands: this.hands, legs: this.legs, feet: this.feet }; }
   count(id) { return this.slots.find(s => s.id === id)?.n || 0; }
   add(id, n = 1) {
     if (!ITEMS[id]) return false;
@@ -107,7 +122,13 @@ function weaponIcon(id) {
   return w;
 }
 // ícone das armaduras: coletinho na cor do material
-function armorIcon(c) { return s(`<path d="M14 8l6 -2q4 6 8 0l6 2l8 8l-5 7l-3 -2v22h-20v-22l-3 2l-5 -7z" fill="${c}" stroke="#24323a" stroke-width="1.8" stroke-linejoin="round"/><path d="M18 24h12M18 31h12" stroke="#24323a" stroke-width="1.2" opacity=".5"/>`); }
+function armorIcon(c, slot = 'torso') {
+  const O = 'stroke="#24323a" stroke-width="1.8" stroke-linejoin="round"';
+  if (slot === 'head') return s(`<path d="M8 30q0 -22 16 -22q16 0 16 22z" fill="${c}" ${O}/><rect x="6" y="28" width="36" height="6" rx="3" fill="${c}" ${O}/><path d="M24 8v20" stroke="#24323a" stroke-width="1.4" opacity=".5"/>`);
+  if (slot === 'hands') return s(`<path d="M10 40v-16q0 -4 4 -4v-8q0 -3 3 -3t3 3v-2q0 -3 3 -3t3 3v2q0 -3 3 -3t3 3v4q0 -3 3 -3t3 3v14q0 10 -10 10h-6q-12 0 -12 -10z" fill="${c}" ${O}/>`);
+  if (slot === 'legs') return s(`<path d="M12 6h24l2 36h-10l-4 -24l-4 24h-10z" fill="${c}" ${O}/>`);
+  if (slot === 'feet') return s(`<path d="M8 38v-22h10v14h20q4 0 4 4v4z" fill="${c}" ${O}/><path d="M8 34h34" stroke="#24323a" stroke-width="1.6"/>`);
+  return s(`<path d="M14 8l6 -2q4 6 8 0l6 2l8 8l-5 7l-3 -2v22h-20v-22l-3 2l-5 -7z" fill="${c}" stroke="#24323a" stroke-width="1.8" stroke-linejoin="round"/><path d="M18 24h12M18 31h12" stroke="#24323a" stroke-width="1.2" opacity=".5"/>`); }
 
 // ---- remédios: frasquinhos coloridos ----
 const CURE_COLOR = { antidote: '#6ac04a', burnheal: '#7ac0a0', wakeup: '#8a5a34', antipara: '#e0a83a' };
@@ -124,25 +145,37 @@ function partSvg(shape, c) {
   if (shape === 'hat') return s(`<path d="M10 34q0 -22 14 -24q14 2 14 24z" fill="${c}" ${O}/><rect x="6" y="32" width="36" height="6" rx="3" fill="${shade(c, 0.75)}" ${O}/>`);
   return s(`<circle cx="24" cy="24" r="15" fill="${c}" ${O}/><circle cx="19" cy="19" r="4" fill="#fff" opacity=".55"/>`);
 }
-const WTYPE_OF = { sword_shield: 'sword_shield', dual_swords: 'dual', spear_shield: 'spear_shield', cleaver: 'cleaver', greatsword: 'greatsword' };
 const MOTIONS_OF = { sword_shield: ['swing', 'swingBack'], dual: ['swing', 'swingBack'], spear_shield: ['thrust', 'thrust'], cleaver: ['swing', 'swingBack'], greatsword: ['swing', 'thrust'] };
-export const BOSS_GEAR = [];
+export const SLOTS = { head: 'Cabeça', torso: 'Tronco', hands: 'Mãos', legs: 'Pernas', feet: 'Pés' };
+export const SLOT_W = { torso: 1, legs: 0.6, head: 0.5, hands: 0.3, feet: 0.3 };
+const WEAPON_FORMS = [['sword_shield', 'Espada e escudo'], ['dual', 'Espadas duplas'], ['spear_shield', 'Lança e escudo'], ['cleaver', 'Cutelo'], ['greatsword', 'Espadão']];
+const ARMOR_FORMS = [['head', 'Elmo'], ['torso', 'Peitoral'], ['hands', 'Luvas'], ['legs', 'Grevas'], ['feet', 'Botas']];
+export const BOSS_GEAR = [];          // todos os itens únicos de chefes
+export const GEAR_BY_BOSS = {};       // missão → [ids]
 for (const m of MISSIONS) {
   const b = m.boss, tier = tierOf(m);
   if (!b?.part) continue;
-  ITEMS['p_' + m.id] = { name: b.part.name, kind: 'part', rare: true, desc: `Troféu do chefe ${b.name} (${m.name}).`, svg: partSvg(b.part.shape, b.part.color) };
-  const gid = 'g_' + m.id, gr = b.gear;
-  if (gr?.weapon) {
-    const wt = WTYPE_OF[gr.weapon] || 'sword_shield';
-    ITEMS[gid] = { name: gr.name, kind: 'weapon', wtype: wt, gear: true, tier, element: gr.element || '', motions: MOTIONS_OF[wt], blade: gr.color, edge: shade(gr.color, 0.65), hilt: '#3a2a20',
-      desc: `Feita com ${b.part.name}. Pasta ${m.folder}.` + (gr.element ? ` Golpes podem causar ${ELEMENT_NAME[gr.element]}.` : ''), svg: '' };
-  } else if (gr?.armor) ITEMS[gid] = { name: gr.name, kind: 'armor', color: gr.armor, gear: true, tier, desc: `Feita com ${b.part.name}. Pasta ${m.folder}.`, svg: '' };
-  if (ITEMS[gid]) BOSS_GEAR.push(gid);
+  ITEMS['p_' + m.id] = { name: b.part.name, kind: 'part', rare: true, desc: `Troféu do chefe ${b.name} (${m.name}). Faz qualquer arma ou armadura única desse chefe.`, svg: partSvg(b.part.shape, b.part.color) };
+  const c = b.gear?.color || b.gear?.armor || b.part.color, el = b.status || '', of = b.name;
+  const ids = GEAR_BY_BOSS[m.id] = [];
+  for (const [wt, wn] of WEAPON_FORMS) {
+    const id = `g_${m.id}_${wt}`;
+    ITEMS[id] = { name: `${wn} — ${of}`, kind: 'weapon', wtype: wt, gear: true, boss: m.id, tier, element: el, motions: MOTIONS_OF[wt], blade: c, edge: shade(c, 0.65), hilt: shade(c, 0.4),
+      desc: `Única do chefe ${of}. Pasta ${m.folder}.` + (el ? ` Golpes podem causar ${ELEMENT_NAME[el]}.` : ''), svg: '' };
+    ids.push(id);
+  }
+  for (const [slot, an] of ARMOR_FORMS) {
+    const id = `g_${m.id}_${slot}`;
+    ITEMS[id] = { name: `${an} — ${of}`, kind: 'armor', slot, gear: true, boss: m.id, tier, element: el, color: slot === 'legs' || slot === 'feet' ? shade(c, 0.75) : c,
+      desc: `Única do chefe ${of}. Pasta ${m.folder}.` + (el ? ` Ajuda a resistir a ${ELEMENT_NAME[el]}.` : ''), svg: '' };
+    ids.push(id);
+  }
+  BOSS_GEAR.push(...ids);
 }
 for (const id of Object.keys(ITEMS)) {
   const it = ITEMS[id];
   if (it.kind === 'weapon') { it.svg = weaponSvg(id); it.icon = weaponIcon(id); if (it.wtype === 'sword_shield' || it.wtype === 'spear_shield' || it.wtype === 'dual') it.svg = it.icon; it.hand = weaponSvg(id); }
-  if (it.kind === 'armor') it.svg = armorIcon(it.color);
+  if (it.kind === 'armor') it.svg = armorIcon(it.color, it.slot || 'torso');
 }
 
 // ---- tipos de armas: forma na mão e números (das configurações) ----
@@ -159,7 +192,7 @@ export function weaponStats(id) {
   if (!t) return null;
   const g = k => settings['w_' + t + '_' + k];
   const it = ITEMS[id], gm = it.gear ? settings.bossGearDmg / 100 * (1 + (it.tier - 1) * settings.bossGearTierDmg / 100) : 1;
-  return { type: t, ...WEAPON_TYPES[t], element: it.element || '', gear: !!it.gear, damage: +(g('dmg') * gm).toFixed(2), range: g('range'), arc: g('arc'), stamina: g('stam'), cooldown: g('cd'), block: g('block') || 0, cost: it.gear ? settings.bossGearCost * it.tier : g('cost'), lunge: g('lunge'), knock: g('knock'), hit: g('hit') || 0,
+  return { type: t, ...WEAPON_TYPES[t], element: it.element || '', gear: !!it.gear, damage: Math.round(g('dmg') * gm * settings.playerDmgScale), range: g('range'), arc: g('arc'), stamina: g('stam'), cooldown: g('cd'), block: g('block') || 0, cost: it.gear ? settings.bossGearCost * it.tier : g('cost'), lunge: g('lunge'), knock: g('knock'), hit: g('hit') || 0,
     // a lâmina tem o tamanho do alcance: da mão (≈0,42 do corpo no golpe) até a ponta
     len: Math.max(0.5, (g('range') - 0.42) / 0.62) * (g('size') || 100) / 100 };
 }
@@ -175,19 +208,29 @@ export const RECIPES = {
   greatsword: { ink: 1, spine: 3, claw: 2 },
   armor_leather: { tentacle: 3, feather: 2 },
   armor_iron: { eye: 1, claw: 4, spine: 2 },
+  helm_leather: { feather: 2, tentacle: 1 }, gloves_leather: { feather: 1, tentacle: 1 }, legs_leather: { tentacle: 2, feather: 1 }, boots_leather: { tentacle: 1, claw: 1 },
+  helm_iron: { claw: 3, spine: 1 }, gloves_iron: { claw: 2, spine: 1 }, legs_iron: { claw: 3, spine: 2 }, boots_iron: { claw: 2, spine: 1 },
 };
-// equipamentos dos chefes: o troféu do chefe + partes comuns (quantidades nas configurações)
+// itens únicos dos chefes: troféus do chefe (quantidade por peça) + pinças
+const PARTS_FOR = { torso: 3, legs: 2, head: 2, hands: 1, feet: 1 };
 for (const gid of BOSS_GEAR) {
-  const pid = 'p_' + gid.slice(2);
-  Object.defineProperty(RECIPES, gid, { enumerable: true, get: () => ({ [pid]: settings.bossGearParts, ...(settings.bossGearCommon > 0 ? { claw: settings.bossGearCommon } : {}) }) });
+  const it = ITEMS[gid], pid = 'p_' + it.boss;
+  const n = () => it.kind === 'weapon' ? settings.bossGearParts : Math.max(1, Math.round(PARTS_FOR[it.slot] * settings.bossArmorParts / 100));
+  Object.defineProperty(RECIPES, gid, { enumerable: true, get: () => ({ [pid]: n(), ...(settings.bossGearCommon > 0 ? { claw: settings.bossGearCommon } : {}) }) });
 }
 export const PART_IDS = ['claw', 'feather', 'tentacle', 'spine', 'crown', 'ink', 'eye', ...Object.keys(ITEMS).filter(id => id.startsWith('p_'))];
+export const BASIC_WEAPONS = ['sword_shield', 'dual_swords', 'spear_shield', 'cleaver', 'greatsword'];
+export const BASIC_ARMORS = ['helm_leather', 'armor_leather', 'gloves_leather', 'legs_leather', 'boots_leather', 'helm_iron', 'armor_iron', 'gloves_iron', 'legs_iron', 'boots_iron'];
 export const WEAPON_IDS = Object.keys(ITEMS).filter(id => ITEMS[id].wtype);
-export const ARMOR_IDS = ['armor_leather', 'armor_iron', ...BOSS_GEAR.filter(id => ITEMS[id].kind === 'armor')];
+export const ARMOR_IDS = Object.keys(ITEMS).filter(id => ITEMS[id].kind === 'armor');
+// proteção de uma peça: material × peso da parte do corpo (tronco vale mais que pés)
 export function armorStats(id) {
-  if (id === 'armor_leather') return { def: settings.armorLeatherDef, cost: settings.armorLeatherCost };
-  if (id === 'armor_iron') return { def: settings.armorIronDef, cost: settings.armorIronCost };
   const it = ITEMS[id];
-  if (it?.gear && it.kind === 'armor') return { def: Math.min(90, settings.bossGearDef + (it.tier - 1) * settings.bossGearDefTier), cost: settings.bossGearCost * it.tier };
-  return null;
+  if (!it || it.kind !== 'armor') return null;
+  const slot = it.slot || 'torso', w = SLOT_W[slot];
+  const leather = id === 'armor_leather' || it.mat === 'leather';
+  const base = it.gear ? settings.bossGearDef + (it.tier - 1) * settings.bossGearDefTier : leather ? settings.armorLeatherDef : settings.armorIronDef;
+  const cost = it.gear ? Math.round(settings.bossGearCost * it.tier * (0.4 + w * 0.6)) : Math.round((leather ? settings.armorLeatherCost : settings.armorIronCost) * (0.4 + w * 0.6));
+  return { def: Math.round(base * w), cost, slot };
 }
+export const slotKey = slot => slot === 'torso' || !slot ? 'armor' : slot;

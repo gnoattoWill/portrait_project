@@ -1,15 +1,15 @@
 // Interface: tela inicial, HUD, barra de construção, editor de tileset,
 // gerenciador de cômodos, configurações e salvamentos.
 import { settings, SETTINGS_DEF, SETTINGS_CATS, onSettings, setSetting, resetSettings, exportSettings, importSettings, saveAsDefaults, clearUserDefaults, hasUserDefaults, fmtNum } from './settings.js';
-import { listSaves, loadGame, deleteSave, downloadJson, pickFile, renameSave } from './storage.js';
+import { listSaves, loadGame, saveGame, deleteSave, downloadJson, pickFile, renameSave } from './storage.js';
 import { drawEntry, svgToDataUrl } from './textures.js';
 import { STRUCT_SETS } from '/shared/terrain.js';
 import { hashStr } from './renderer.js';
 import { DEFAULT_TILESET } from '/shared/tileset.js';
 import { makeId, clone, normalizeWorld, sanitizeEntry, NPC_BEHAVIORS, ROOM_KINDS, NPC_AI } from '/shared/world.js';
 import { LOOK_OPTIONS, DEFAULT_LOOK, lookSvg, normalizeLook, randomLook } from './character.js';
-import { ITEMS, WEAPON_IDS, ARMOR_IDS, weaponStats, armorStats, RECIPES } from './items.js';
-import { MISSIONS, MISSION_FOLDERS, STORY, folderUnlocked } from '/shared/world.js';
+import { ITEMS, WEAPON_IDS, ARMOR_IDS, weaponStats, armorStats, RECIPES, SLOTS, slotKey, GEAR_BY_BOSS, BASIC_WEAPONS, BASIC_ARMORS, ELEMENT_NAME } from './items.js';
+import { MISSIONS, MISSION_FOLDERS, STORY, folderUnlocked, MOB_TYPES } from '/shared/world.js';
 import { BirdScene, birdVisit } from './cutscene.js';
 import { VERSION, CHANGELOG } from './version.js';
 import { Tutorials, TUTORIALS, resetTutorials } from './tutorial.js';
@@ -75,7 +75,7 @@ export class UI {
     this.modal = $('#modal');
     this.modal.querySelector('.x').onclick = () => this.closeModal();
     // tocar em qualquer lugar fora da janela fecha (configurações, menu, etc.)
-    this.modal.addEventListener('pointerdown', e => { if (!e.target.closest('.box')) this.closeModal(); });
+    this.modal.addEventListener('pointerdown', e => { if (!e.target.closest('.box') || this.modal.classList.contains('tapclose')) { e.preventDefault(); this.closeModal(); } });
     this.buildCat = 'ground';
     this.invIdx = 0;
     onSettings(() => { this.game.emit('hp'); this.game.emit('stamina'); this.renderCoins(); this.renderInv(); this.applyTitle(); this._ghKey = null; this.renderGestHint(); this.applyHud(); });
@@ -100,6 +100,7 @@ export class UI {
   }
   closeModal() {
     this.modal.classList.add('hidden');
+    this.modal.classList.remove('tapclose');
     this.game.input.enabled = true;
     this.onClose?.();
   }
@@ -182,7 +183,7 @@ export class UI {
       else {
         const d = loadGame(sl.slot), pl = d?.player;
         info.replaceChildren(h('b', {}, sl.name), h('small', {}, new Date(sl.updated).toLocaleDateString()));
-        this.game.setTitleCharacter({ inv: pl?.inv || null, pos: pl && (pl.room || 'main') === 'main' && pl.x != null ? { x: pl.x, z: pl.z } : null });
+        this.game.setTitleCharacter({ inv: pl?.inv || null, look: pl?.look || null, pos: pl && (pl.room || 'main') === 'main' && pl.x != null ? { x: pl.x, z: pl.z } : null });
       }
       info.hidden = slots.length < 2 && sl.new;
       dots.replaceChildren(...slots.map((x, k) => h('i', { class: (k === this.titleIdx ? 'on' : '') + (x.new ? ' new' : '') })));
@@ -210,7 +211,7 @@ export class UI {
     const cur = sl && !sl.new ? sl : null;
     const b = (icon, label, fn) => h('button', { class: 'big', onclick: () => { this.closeModal(); fn(); } }, `${icon} ${label}`);
     this.openModal('⚙️ Opções', h('div', { class: 'topt-list' },
-      b('👤', 'Personagem', () => this.openCustomizer(this.game.look, l => { this.game.setLook(l); this.showStart(); }, settings.playerName)),
+      cur ? b('👤', 'Personagem deste save', () => { const d = loadGame(cur.slot); this.openCustomizer(d?.player?.look || this.game.look, l => { if (d) { d.player = { ...(d.player || {}), look: l }; saveGame(cur.slot, d); } this.showStart(); }, cur.name); }) : null,
       b('✏️', 'Seu nome', async () => { const n = await this.prompt('Seu nome:', settings.playerName); if (n) setSetting('playerName', n.slice(0, 20)); }),
       b('📷', 'Ajustar câmera do menu', () => this.menuCamAdjust()),
       cur ? b('🏷️', 'Renomear este save', async () => { const n = await this.prompt('Nome do save:', cur.name); if (n) { renameSave(cur.slot, n); this.showStart(); } }) : null,
@@ -244,7 +245,11 @@ export class UI {
     ]);
   }
 
-  async play(slot, data) {
+  async play(slot, data, created = false) {
+    // save novo: primeiro cria o personagem (ele fica só neste save)
+    if (!data && !created) {
+      return this.openCustomizer(randomLook(), l => { this.game.look = normalizeLook(l); this.play(slot, null, true); }, 'Novo personagem', { create: true });
+    }
     try {
       await this.game.startLocal(slot, data);
       this.enterGame();
@@ -337,6 +342,8 @@ export class UI {
     });
     g.addEventListener('missiondone', e => this.missionDone(e.detail));
     g.addEventListener('status', () => this.renderStatus());
+    g.addEventListener('emotes', () => this.openEmotes());
+    g.addEventListener('testpanel', () => this.openTestPanel());
     g.addEventListener('inventory', () => this.renderCoins());
     g.addEventListener('room', () => this.renderCoins());
     g.addEventListener('openmenu', () => this.openMenu());
@@ -882,7 +889,7 @@ export class UI {
 
   // ---------- personalização de personagem ----------
   // personalização: o personagem grande à esquerda e as opções à direita (como a conversa com NPCs)
-  openCustomizer(look, onSave, title = 'Personagem') {
+  openCustomizer(look, onSave, title = 'Personagem', opt = {}) {
     this.closeModal();
     document.getElementById('custpanel')?.remove();
     let L = normalizeLook(look), cat = null, showBack = false;
@@ -910,8 +917,9 @@ export class UI {
             lines: [o.type === 'color' ? h('i', { class: 'cust-dot', style: `background:${L[k]}` }) : label(k)], onClick: () => { cat = k; draw(); } }))),
           h('div', { class: 'cust-actions' },
             h('button', { onclick: () => { L = normalizeLook({ ...randomLook(), voice: L.voice }); draw(); } }, h('span', {}, '🎲'), 'Aleatório'),
-            h('button', { onclick: close }, h('span', {}, '✕'), 'Cancelar'),
-            h('button', { class: 'primary', onclick: () => { onSave(L); close(); } }, h('span', {}, '✔'), 'Salvar')));
+            opt.create ? h('button', { onclick: async () => { const n = await this.prompt('Nome do personagem:', settings.playerName); if (n) { setSetting('playerName', n.slice(0, 20)); panel.querySelector('.cust-name').textContent = n.slice(0, 20); } } }, h('span', {}, '✏️'), 'Nome') : null,
+            h('button', { onclick: close }, h('span', {}, '✕'), opt.create ? 'Voltar' : 'Cancelar'),
+            h('button', { class: 'primary', onclick: () => { close(); onSave(L); } }, h('span', {}, '✔'), opt.create ? 'Começar!' : 'Salvar')));
         return;
       }
       const o = LOOK_OPTIONS[cat];
@@ -1098,31 +1106,27 @@ export class UI {
       [['Fechar', () => this.closeModal(), 'primary']]);
     render();
   }
-  openSmith(npc) {
+  // ferreiro: básicos e, para cada chefe com troféu (ou já derrotado), as 5 armas e 5 armaduras únicas
+  openSmith(npc, group = null) {
     const g = this.game;
-    if (npc?.def && g.workNpc === npc) {
-      const row = (id, stats, own) => this.wbtn({ img: svgToDataUrl(ITEMS[id].svg), title: ITEMS[id].name,
-        lines: [stats, this.recipeLine(id)], check: own ? true : null,
-        disabled: own || g.missingParts(id).length > 0, onClick: () => { if (g.craft(id)) render(); } });
-      const render = () => this.workView(npc, '⚒️ Ferreiro', [
-        h('p', { class: 'wcoins' }, `🪙 ${settings.infiniteMoney ? '∞' : g.inv.count('coin')}`),
-        h('p', { class: 'wsec' }, 'Armas'),
-        ...WEAPON_IDS.map(id => { const w = weaponStats(id); return row(id, `🪙 ${w.cost} · dano ${fmtNum(w.damage * settings.numScale)} · alcance ${w.range}`, g.stats.arsenal.includes(id)); }),
-        h('p', { class: 'wsec' }, 'Armaduras'),
-        ...ARMOR_IDS.map(id => { const a = armorStats(id); return row(id, `🪙 ${a.cost} · −${a.def}% de dano`, g.stats.armors.includes(id)); }),
-      ], () => this.openWork(npc));
-      return render();
-    }
+    const wLine = id => { const w = weaponStats(id); return `🪙 ${w.cost} · dano ${fmtNum(w.damage * settings.numScale)} · alcance ${w.range}${w.element ? ' · ' + ELEMENT_NAME[w.element] : ''}`; };
+    const aLine = id => { const a = armorStats(id); return `🪙 ${a.cost} · ${SLOTS[a.slot]} · −${a.def}% de dano`; };
+    const own = id => ITEMS[id].kind === 'weapon' ? g.stats.arsenal.includes(id) : g.stats.armors.includes(id);
+    const known = MISSIONS.filter(m => GEAR_BY_BOSS[m.id] && (g.inv.count('p_' + m.id) > 0 || (g.stats.missions?.[m.id] || 0) > 0 || settings.testAllItems));
+    const groups = [['basicw', '🗡️ Armas básicas', BASIC_WEAPONS], ['basica', '🛡️ Armaduras básicas', BASIC_ARMORS], ...known.map(m => ['b_' + m.id, `🏆 ${m.boss.name}`, GEAR_BY_BOSS[m.id], m])];
     const render = () => {
-      const wrows = WEAPON_IDS.map(id => { const w = weaponStats(id), own = g.stats.arsenal.includes(id);
-        const miss = g.missingParts(id);
-        return this.itemRow(id, [`Dano ${fmtNum(w.damage * settings.numScale)} · alcance ${w.range} · abertura ${w.arc}° · stamina ${w.stamina}${w.block ? ` · bloqueio ${w.block}%` : ''}${w.twoHanded ? ' · duas mãos' : ''} · 🪙 ${w.cost}`, this.recipeLine(id)],
-          own ? 'No arsenal' : `Forjar (${w.cost})`, () => { if (g.craft(id)) render(); }, own || miss.length > 0); });
-      const arows = ARMOR_IDS.map(id => { const a = armorStats(id), own = g.stats.armors.includes(id);
-        return this.itemRow(id, [`Reduz o dano em ${a.def}% · 🪙 ${a.cost}`, this.recipeLine(id)], own ? 'Já tem' : `Forjar (${a.cost})`, () => { if (g.craft(id)) render(); }, own || g.missingParts(id).length > 0); });
-      this.openModal(`⚒️ ${npc?.def.name || 'Ferreiro'}`, h('div', {},
-        h('p', { class: 'muted' }, '“Armas novas vão para o arsenal da sua cabana. Troque de arma lá.”'), this.coinsLine(),
-        h('h3', {}, 'Armas'), wrows, h('h3', {}, 'Armaduras'), arows),
+      if (npc?.def && g.workNpc === npc) {
+        if (!group) return this.workView(npc, '⚒️ Ferreiro', [h('p', { class: 'wcoins' }, `🪙 ${settings.infiniteMoney ? '∞' : g.inv.count('coin')}`),
+          ...groups.map(([id, name, list, m]) => this.wbtn({ img: m ? svgToDataUrl(ITEMS['p_' + m.id].svg) : null, icon: m ? '' : name.slice(0, 2), title: m ? name.slice(2) : name.slice(2),
+            lines: [`${list.filter(own).length} de ${list.length} feitos` + (m ? ` · troféus: ${g.inv.count('p_' + m.id)}` : '')], onClick: () => { group = id; render(); } })),
+          ...(known.length < MISSIONS.length ? [h('p', { class: 'wsec' }, 'Derrote mais chefes para ver os itens deles.')] : [])], () => this.openWork(npc));
+        const gr = groups.find(x => x[0] === group);
+        return this.workView(npc, gr[1], gr[2].map(id => this.wbtn({ img: svgToDataUrl(ITEMS[id].svg), title: ITEMS[id].name, lines: [ITEMS[id].kind === 'weapon' ? wLine(id) : aLine(id), this.recipeLine(id)],
+          check: own(id) ? true : null, disabled: own(id) || g.missingParts(id).length > 0, onClick: () => { if (g.craft(id)) render(); } })), () => { group = null; render(); });
+      }
+      const sections = groups.map(([id, name, list]) => [h('h3', {}, name), ...list.map(iid => this.itemRow(iid, [ITEMS[iid].kind === 'weapon' ? wLine(iid) : aLine(iid), this.recipeLine(iid)],
+        own(iid) ? 'Já tem' : 'Forjar', () => { if (g.craft(iid)) render(); }, own(iid) || g.missingParts(iid).length > 0))]);
+      this.openModal(`⚒️ ${npc?.def.name || 'Ferreiro'}`, h('div', {}, h('p', { class: 'muted' }, '“Armas e armaduras novas vão para o arsenal da sua casa.”'), this.coinsLine(), sections),
         [['Fechar', () => this.closeModal(), 'primary']]);
     };
     render();
@@ -1140,8 +1144,8 @@ export class UI {
       })], () => this.openWork(npc));
       const f = MISSION_FOLDERS.find(x => x.id === folder);
       return this.workView(npc, `${f.icon} ${f.name}`, MISSIONS.filter(m => m.folder === folder).map(m => this.wbtn({
-        icon: m.type === 'gather' ? '🌿' : '🏝️', title: m.name,
-        lines: [m.type === 'gather' ? `Colete ${settings.herbMissionCount} ervas` : m.desc, `🪙 ${Math.round(m.reward * settings.missionRewardMul / 100)} · ${done(m.id) ? 'toque para repetir' : 'toque para ir'}`],
+        icon: m.type === 'gather' ? '🌿' : m.type === 'hunt' ? '🎯' : '👑', title: m.name,
+        lines: [m.desc, `🪙 ${Math.round(m.reward * settings.missionRewardMul / 100)} · ${done(m.id) ? 'toque para repetir' : 'toque para ir'}`],
         check: done(m.id), onClick: () => { this.closeWork(); this.goMission(m.id); } })), () => this.openMissions(npc));
     }
     const title = `🗺️ Missões${npc?.def ? ' — ' + npc.def.name : ''}`;
@@ -1161,11 +1165,28 @@ export class UI {
     const ms = MISSIONS.filter(m => m.folder === folder);
     const rows = ms.map(m => h('div', { class: 'shoprow mission' + (done(m.id) ? ' done' : '') },
       h('span', { class: 'check' + (done(m.id) ? ' on' : '') }, done(m.id) ? '✓' : ''),
-      h('div', { class: 'si' }, h('b', {}, m.name), h('small', {}, m.type === 'gather' ? `${m.desc} Objetivo: ${settings.herbMissionCount} ervas.` : m.desc),
+      h('div', { class: 'si' }, h('b', {}, m.name), h('small', {}, m.desc),
         h('small', {}, `Recompensa: 🪙 ${Math.round(m.reward * settings.missionRewardMul / 100)}${done(m.id) ? ' · ✅ Concluída' : ''}`)),
       h('button', { class: 'btn primary', onclick: () => { this.closeModal(); g.endWork(); this.goMission(m.id); } }, done(m.id) ? '⛵ Repetir' : '⛵ Ir')));
     this.openModal(`${f.icon} ${f.name}`, h('div', {}, rows.length ? rows : h('p', { class: 'muted' }, 'Nenhuma missão nesta pasta ainda.')),
       [['← Pastas', () => this.openMissions(npc)], ['Fechar', () => this.closeModal(), 'primary']]);
+  }
+  // sala de testes: criar qualquer chefe, bicho ou NPC
+  openTestPanel() {
+    const g = this.game;
+    if (g.roomId !== 'sala_testes') return this.toast('Entre na sala de testes (Configurações → Testes).');
+    const b = (label, fn) => h('button', { class: 'btn', style: 'margin:3px', onclick: () => { fn(); this.toast(label + ' criado'); } }, label);
+    this.openModal('🧪 Sala de testes', h('div', {},
+      h('p', { class: 'muted' }, 'Os criados aparecem na sua frente. Chefes usam a IA completa (fuga, ataques escondidos, golpes).'),
+      h('h3', {}, 'Chefes'), h('div', {}, MISSIONS.filter(m => m.boss).map(m => b(m.boss.name, () => g.testSpawn('boss', m.id)))),
+      h('h3', {}, 'Bichos'), h('div', {}, Object.entries(MOB_TYPES).map(([k, d]) => b(d.name, () => g.testSpawn('mob', k)))),
+      h('h3', {}, 'Pessoas'), h('div', {}, b('Morador', () => g.testSpawn('npc')))),
+      [['🧹 Limpar tudo', () => { g.testClear(); this.toast('Sala limpa.'); }, 'danger'], ['Fechar', () => this.closeModal(), 'primary']]);
+  }
+  // emotes: toque para o personagem expressar
+  openEmotes() {
+    const g = this.game, list = ['👋', '😄', '😍', '❤️', '😂', '😮', '😢', '😠', '❗', '❓', '💤', '🎵', '👍', '💪', '🙏', '🔥'];
+    this.openModal('😀 Emotes', h('div', { class: 'emotes' }, list.map(e => h('button', { onclick: () => { this.closeModal(); g.doEmote(e); } }, e))), [['Fechar', () => this.closeModal()]]);
   }
   // ícones dos estados ativos (veneno, fogo, sono, paralisia) e das proteções dos remédios
   renderStatus() {
@@ -1195,13 +1216,21 @@ export class UI {
   openArsenal() {
     const g = this.game;
     g.emit('tutorial', 'weapons'); if (g.stats.armors.length) g.emit('tutorial', 'armor');
-    const rows = g.stats.arsenal.filter(id => ITEMS[id]).map(id => { const w = weaponStats(id), cur = g.inv.weapon === id;
-      return this.itemRow(id, w ? `Dano ${fmtNum(w.damage * settings.numScale)} · alcance ${w.range} · abertura ${w.arc}° · stamina ${w.stamina}${w.block ? ` · bloqueio ${w.block}%` : ''}` : ITEMS[id].desc,
-        cur ? 'Em uso' : 'Usar', () => { g.equipFromArsenal(id); this.openArsenal(); }, cur); });
-    const arm = g.stats.armors.filter(id => ITEMS[id]).map(id => { const cur = g.inv.armor === id;
-      return this.itemRow(id, `Reduz o dano em ${armorStats(id).def}%`, cur ? 'Tirar' : 'Vestir', () => { g.equipArmor(cur ? null : id); this.openArsenal(); }); });
+    // armas agrupadas: básicas e por chefe
+    let lastB = null;
+    const rows = g.stats.arsenal.filter(id => ITEMS[id]).sort((a, b) => (ITEMS[a].boss || '').localeCompare(ITEMS[b].boss || '')).flatMap(id => { const w = weaponStats(id), cur = g.inv.weapon === id;
+      const b = ITEMS[id].boss || '', head = b !== lastB ? [h('h4', {}, b ? '🏆 ' + MISSIONS.find(m => m.id === b)?.boss.name : 'Básicas')] : [];
+      lastB = b;
+      return [...head, this.itemRow(id, w ? `Dano ${fmtNum(w.damage * settings.numScale)} · alcance ${w.range} · abertura ${w.arc}° · stamina ${w.stamina}${w.block ? ` · bloqueio ${w.block}%` : ''}` : ITEMS[id].desc,
+        cur ? 'Em uso' : 'Usar', () => { g.equipFromArsenal(id); this.openArsenal(); }, cur)]; });
+    const arm = Object.keys(SLOTS).flatMap(slot => {
+      const list = g.stats.armors.filter(id => ITEMS[id] && (ITEMS[id].slot || 'torso') === slot);
+      if (!list.length) return [];
+      return [h('h4', {}, SLOTS[slot]), ...list.map(id => { const cur = g.inv[slotKey(slot)] === id;
+        return this.itemRow(id, `${SLOTS[slot]} · −${armorStats(id).def}% de dano`, cur ? 'Tirar' : 'Vestir', () => { g.equipArmor(cur ? null : id, slot); this.openArsenal(); }, false); })];
+    });
     this.openModal('🗡️ Arsenal', h('div', {}, h('p', { class: 'muted' }, 'Armas e armaduras são trocadas só aqui. Novas são feitas pelo ferreiro.'),
-      h('h3', {}, 'Armas'), rows, h('h3', {}, 'Armaduras'), arm.length ? arm : h('p', { class: 'muted' }, 'Nenhuma armadura ainda.')),
+      h('h3', {}, 'Armas'), rows, h('h3', {}, `Armaduras (proteção total ${g.armorDef()}%)`), arm.length ? arm : h('p', { class: 'muted' }, 'Nenhuma armadura ainda.')),
       [['Fechar', () => this.closeModal(), 'primary']]);
   }
   // ---------- ida e volta das missões (com o pássaro) ----------
@@ -1500,6 +1529,12 @@ export class UI {
         const dist = Math.round(Math.hypot(goal.av.x - g.player.x, goal.av.z - g.player.z));
         const dir = (() => { const dx = goal.av.x - g.player.x, dz = goal.av.z - g.player.z; return Math.abs(dz) > Math.abs(dx) ? (dz < 0 ? 'norte' : 'sul') : (dx < 0 ? 'oeste' : 'leste'); })();
         goalText = `Derrote ${goal.def.name} — ${dist} passos ao ${dir}`;
+      } else if (mDef.type === 'gather' || mDef.type === 'hunt') {
+        goalText = `${mDef.type === 'gather' ? 'Colete' : 'Derrote'} ${mDef.count} ${mDef.type === 'gather' ? ITEMS[mDef.item]?.name.toLowerCase() + 's' : mDef.target} — ${g.mission.got || 0}/${mDef.count}`;
+        // marca os alvos no mapa
+        c.strokeStyle = '#ffd84a'; c.lineWidth = 2;
+        if (mDef.type === 'gather') for (const o of Object.values(r.objects)) { if (o.t === mDef.obj && !g.destroyed?.has(o.id)) { c.beginPath(); c.arc(o.x * cell + cell / 2, o.z * cell + cell / 2, Math.max(4, cell), 0, Math.PI * 2); c.stroke(); } }
+        else for (const s of g.npcs.list.values()) if (!s.deadUntil && s.def.name === mDef.target) { c.beginPath(); c.arc(s.av.x * cell, s.av.z * cell, Math.max(4, cell), 0, Math.PI * 2); c.stroke(); }
       } else goalText = 'Chefe derrotado! Volte de pássaro.';
     }
     // você: seta na direção em que olha
@@ -1524,6 +1559,7 @@ export class UI {
         legend.length ? h('p', {}, h('b', {}, 'Lugares: '), [...new Set(legend.map(([i, n]) => i + ' ' + n))].join(' · ')) : null,
         g.mission ? h('p', {}, h('b', {}, 'Missão: '), (MISSIONS.find(m => m.id === g.mission.id)?.name || '') + (g.mission.got != null && MISSIONS.find(m => m.id === g.mission.id)?.type === 'gather' ? ` — ervas ${g.mission.got}/${settings.herbMissionCount}` : '')) : null)),
       [['Fechar', () => this.closeModal(), 'primary']]);
+    this.modal.classList.add('tapclose'); // tocar em qualquer lugar do mapa volta para o jogo
   }
 
   // ---------- layout da HUD ----------
@@ -1660,6 +1696,8 @@ export class UI {
     const tile = (icon, label, fn) => h('button', { class: 'mtile', onclick: () => { this.closeModal(); fn(); } }, h('span', {}, icon), label);
     const grid = h('div', { class: 'mgrid' },
       tile('👤', 'Personagem', () => this.openCustomizer(g.look, l => g.setLook(l), 'Seu personagem')),
+      tile('😀', 'Emotes', () => this.openEmotes()),
+      g.roomId === 'sala_testes' ? tile('🧪', 'Criar na sala', () => this.openTestPanel()) : null,
       tile('🔨', 'Construir', () => this.toggleBuild()),
       tile('🧑', 'NPCs', () => this.openNpcs()),
       tile('🚪', 'Cômodos', () => this.openRooms()),

@@ -6,7 +6,7 @@
 
 // direções da rampa: 1 = sobe para o norte (−z), 2 = leste (+x), 3 = sul (+z), 4 = oeste (−x)
 export const RAMP_DIRS = { 1: [0, -1], 2: [1, 0], 3: [0, 1], 4: [-1, 0] };
-export const MAX_LV = 6;
+export const MAX_LV = 16;
 export const WALL_MATS = { 1: 'Pedra', 2: 'Madeira', 3: 'Rocha', 4: 'Arenito', 5: 'Casa', 6: 'Telhado', 7: 'Casa com janela', 8: 'Madeira com janela', 9: 'Pedra com janela' };
 // conjuntos de sprites do tileset para cada material: folha da parede, topo de áreas largas, laje e rampa
 // (ids de entradas 'struct' ou de chão do tileset)

@@ -133,9 +133,10 @@ export class WorldView {
   // superfície para quem está na altura y (pode ser uma plataforma)
   surfaceAt(x, z, y) { return this.room?.lv || this.room?.plat ? surfaceAt(this.room, x, z, y) : 0; }
   // altura onde os objetos ficam: em cima da plataforma se houver, senão no chão
-  objY(x, z) {
+  // altura dos objetos: no chão; em cima da laje só os marcados (up) ou itens soltos
+  objY(x, z, up = true) {
     const r = this.room, g = this.heightAt(x, z);
-    if (!r?.plat) return g;
+    if (!r?.plat || !up) return g;
     const P = platHeight(r, Math.floor(x), Math.floor(z));
     return P > g ? P : g;
   }
@@ -306,7 +307,7 @@ export class WorldView {
     if (!e || !a || !a.mat) return false;
     const c = objCenter(o, e);
     const g = new THREE.Group();
-    const y = this.objY(c.x, c.z);
+    const y = this.objY(c.x, c.z, !!o.up);
     g.position.set(c.x, y, c.z);
     const m = new THREE.Mesh(a.geo, a.mat);
     m.frustumCulled = false;

@@ -52,7 +52,7 @@ A câmera é fixa. Portas só abrem tocando nelas.
   sprites (`STRUCT_SETS`). Paredes + laje formam casas e cavernas. Paredes de até `maxClimbLevels` níveis são
   escaladas andando contra elas; paredes na frente do jogador e tudo acima de uma laje sobre ele ficam transparentes.
 - **Missões** (`shared/missions.js`): 20 missões em pastas I–V (cada pasta abre com 4 missões da anterior), história em
-  capítulos e chefes do folclore. As ilhas (`shared/islands.js`, 80×70, 9 quadrantes) são geradas na hora e não vão para o save.
+  capítulos e chefes do folclore. As ilhas (`shared/islands.js`, 100×100, 16 quadrantes com arenas, caminhos e bifurcações) são geradas na hora e não vão para o save.
 - **Chefes**: autômato de pilha (patrulha → caça → foge → recupera), ataques escondidos (mergulho, toca, árvore) com sombra
   de aviso, áreas no chão, casco direcional, parte que cai e manqueira. Estados veneno/fogo/sono/paralisia com remédios.
 - **Dentro de casa**: ao ficar sob um teto cercado de paredes, zoom, o resto escurece e a parede sul e o teto somem.
