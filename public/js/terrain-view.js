@@ -138,7 +138,9 @@ export async function buildStructAtlas(world) {
   const tex = canvasTexture(c);
   // folhas finas, sem luz (como os outros sprites); ficam transparentes quando escondem o jogador
   const mat = curved(new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.3 }), { front: true, cut: true, struct: true });
-  structAtlas = { uv, mat }; structKey = key;
+  // vidro das janelas: azul translúcido nos buracos das folhas de janela
+  const glass = curved(new THREE.MeshBasicMaterial({ map: tex, color: settings.windowColor || '#8fc8e8', transparent: true, opacity: (settings.windowOpacity ?? 40) / 100, depthWrite: false, side: THREE.DoubleSide }), { front: true, cut: true, struct: true, glass: true });
+  structAtlas = { uv, mat, glass }; structKey = key;
   return structAtlas;
 }
 
@@ -146,7 +148,7 @@ export async function buildStructAtlas(world) {
 export function buildTerrainGroup(view) {
   const r = view.room, uv = view.atlas.uv, H = LH();
   const fallback = uv.values().next().value;
-  const base = new Geo(), st = new Geo();
+  const base = new Geo(), st = new Geo(), gl = new Geo();
   const group = new THREE.Group();
   for (let z = 0; z < r.h; z++) for (let x = 0; x < r.w; x++) {
     const t = uv.get(r.ground[z * r.w + x]) || fallback;
@@ -163,6 +165,8 @@ export function buildTerrainGroup(view) {
     const shade = k => col(k);
     const sideC = shade(0.86), topC = shade(1), rampC = shade(0.95), underC = shade(0.72);
     // folha em pé de (ax,az) a (bx,bz), do chão y0 até y1, em faixas de 1 nível; u0..u1 = parte da textura
+    // folhas com janela (vidro azul por cima dos buracos)
+    const winT = new Set(['sw_plaster_win', 'sw_wood_win', 'sw_stone_win', 'sw_plaster_big0', 'sw_plaster_big1', 'sw_wood_big0', 'sw_wood_big1', 'sw_stone_big0', 'sw_stone_big1'].map(id => A.uv.get(id)).filter(Boolean));
     const sheet = (ax, az, bx, bz, y0, y1, t0, uA = 0, uB = 1, tUp = t0, t1 = tUp) => {
       const N = [bz - az, 0, ax - bx];
       for (let y = y0; y < y1 - 0.001; y += H) {
@@ -170,6 +174,7 @@ export function buildTerrainGroup(view) {
         const ya = y, yb = Math.min(y1, y + H), f = (yb - ya) / H;
         const u = { u0: t.u0 + (t.u1 - t.u0) * uA, u1: t.u0 + (t.u1 - t.u0) * uB, v0: t.v1 - (t.v1 - t.v0) * f, v1: t.v1 };
         st.quadC([[ax, ya, az], [bx, ya, bz], [bx, yb, bz], [ax, yb, az]], N, u, sideC);
+        if (winT.has(t) && settings.windowGlass !== false) gl.quad([[ax, ya, az], [bx, ya, bz], [bx, yb, bz], [ax, yb, az]], N, u);
       }
     };
     for (let z = 0; z < r.h; z++) for (let x = 0; x < r.w; x++) {
@@ -226,6 +231,7 @@ export function buildTerrainGroup(view) {
   const add = m => { if (m) group.add(m); return m; };
   view.groundMesh0 = add(base.mesh(view.groundMat));
   if (A) add(st.mesh(A.mat));
+  if (A?.glass) { A.glass.color.set(settings.windowColor || '#8fc8e8'); A.glass.opacity = (settings.windowOpacity ?? 40) / 100; const m = add(gl.mesh(A.glass)); if (m) m.renderOrder = 2; }
   return group;
 }
 

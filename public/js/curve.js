@@ -109,8 +109,8 @@ const DARK_F = `
 `;
 
 export function curved(material, opts = {}) {
-  const front = !!opts.front, cut = !!opts.cut, obj = !!opts.obj, struct = !!opts.struct;
-  material.defines = { ...(material.defines || {}), ...(front ? { FADE_FRONT: '' } : {}), ...(cut ? { FADE_CUT: '' } : {}), ...(struct ? { STRUCT: '' } : {}), ...(obj ? { FADE_OBJ: '' } : {}) };
+  const front = !!opts.front, cut = !!opts.cut, obj = !!opts.obj, struct = !!opts.struct, glass = !!opts.glass;
+  material.defines = { ...(material.defines || {}), ...(front ? { FADE_FRONT: '' } : {}), ...(cut ? { FADE_CUT: '' } : {}), ...(struct ? { STRUCT: '' } : {}), ...(obj ? { FADE_OBJ: '' } : {}), ...(glass ? { GLASS: '' } : {}) };
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, curveUniforms, fadeUniforms);
     const proj = PROJECT.replace('cwWorld.xyz = curveBend(cwWorld.xyz);', 'vCwFlat = cwWorld.xyz;\ncwWorld.xyz = curveBend(cwWorld.xyz);') + 'vCwDepth = -mvPosition.z;\n';
@@ -121,8 +121,10 @@ export function curved(material, opts = {}) {
       .replace('#include <common>', '#include <common>\n' + FADE_F)
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\ncwFade();')
       .replace('#include <fog_fragment>', '#include <fog_fragment>\n' + DARK_F);
+    // vidro: usa o mesmo atlas das paredes, mas só aparece nos buracos (alfa 0) com a cor e opacidade do material
+    if (glass) shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', 'vec4 cwGlass = texture2D( map, vMapUv );\nif ( cwGlass.a > 0.5 ) discard;');
   };
-  material.customProgramCacheKey = () => 'curved' + (front ? 'F' : '') + (cut ? 'C' : '') + (obj ? 'O' : '') + (struct ? 'S' : '');
+  material.customProgramCacheKey = () => 'curved' + (front ? 'F' : '') + (cut ? 'C' : '') + (obj ? 'O' : '') + (struct ? 'S' : '') + (glass ? 'G' : '');
   return material;
 }
 

@@ -10,7 +10,7 @@ export { F as MOB_TYPES, BOSS as BOSS_BASE } from './islands.js';
 import { MISSIONS, MISSION_FOLDERS, tierOf } from './missions.js';
 export { MISSIONS, MISSION_FOLDERS, STORY, folderUnlocked, tierOf } from './missions.js';
 
-export const WORLD_VERSION = 13;
+export const WORLD_VERSION = 14;
 
 export function makeId(prefix = '') {
   // crypto.randomUUID não existe em contextos http (LAN), então usamos Math.random
@@ -67,7 +67,7 @@ export function sanitizeNpc(n) {
     respawn: num(n.respawn, 20, 0, 3600),
     hue: num(n.hue, 0, -180, 180),
     chargeDist: num(n.chargeDist, 0, 0, 30),
-    role: ['vendor', 'smith', 'quest', 'net'].includes(n.role) ? n.role : '',
+    role: ['vendor', 'smith', 'quest', 'net', 'tailor'].includes(n.role) ? n.role : '',
     mission: typeof n.mission === 'string' ? n.mission.slice(0, 24) : '',
     dialog: Array.isArray(n.dialog) ? n.dialog.map(l => String(l).slice(0, 200)).filter(Boolean).slice(0, 30) : [],
   };
@@ -394,6 +394,8 @@ export function normalizeWorld(w) {
   if ((w.version || 1) >= 9 && (w.version || 1) < 11) buildVillage({ createRoom, sanitizeNpc, makeId, canPlace, tilesetMap, mulberry32 }, out); // 0.42: vila mobiliada, NPCs trabalhando // 0.41: ilhas das missões são geradas na hora // 0.40: só as ilhas dos biomas (grandes, uma zona) e a ilha principal pequena com a vila
   // 0.49: as janelas da vila viram janelões de dois níveis (para ver os móveis de fora)
   if ((w.version || 1) < 13) for (const r of Object.values(out.rooms)) if (Array.isArray(r.wm)) r.wm = r.wm.map(v => v >= 7 && v <= 9 ? v + 3 : v);
+  // 0.50: costureira (loja de roupas) na vila
+  if ((w.version || 1) < 14) addTailor(out);
   out.rooms.main.outdoor = true;
   out.rooms.main.wall = null;
   return out;
@@ -562,6 +564,23 @@ function bigIslands(world) {
   const H = { createRoom, sanitizeNpc, makeId, canPlace, tilesetMap, mulberry32, linkZones };
   buildVillage(H, world);
   for (const k of Object.keys(world.rooms)) if (k.startsWith('isl_')) delete world.rooms[k];
+}
+// costureira: vende roupas, chapéus, óculos e acessórios. Fica num lugar livre perto da chegada da vila.
+export function addTailor(world) {
+  const main = world.rooms.main;
+  if (!main || Object.values(main.npcs).some(n => n.role === 'tailor')) return;
+  const ts = tilesetMap(world.tileset), occ = buildOccupancy(main, ts), W = main.w;
+  const sx = Math.floor(main.spawn?.x ?? W / 2), sz = Math.floor(main.spawn?.z ?? main.h / 2);
+  const free = (x, z) => x > 1 && z > 1 && x < W - 2 && z < main.h - 2 && !occ.has(x + ',' + z) && !(main.lv?.[z * W + x]) && !(main.plat?.[z * W + x])
+    && !['water', 'deepwater'].includes(main.ground[z * W + x]) && !Object.values(main.npcs).some(n => Math.hypot(n.x - x - 0.5, n.z - z - 0.5) < 1.5);
+  let spot = null;
+  for (let d = 3; d < 14 && !spot; d++) for (let a = 0; a < 16 && !spot; a++) { const x = Math.round(sx + Math.cos(a / 16 * Math.PI * 2) * d), z = Math.round(sz + Math.sin(a / 16 * Math.PI * 2) * d); if (free(x, z)) spot = [x + 0.5, z + 0.5]; }
+  spot ||= [sx + 0.5, sz + 0.5];
+  const s = sanitizeNpc({ id: makeId('n'), name: 'Rosa', role: 'tailor', behavior: 'idle', speed: 0, x: spot[0], z: spot[1],
+    look: { skin: '#c99872', head: 'oval', hair: 'bun', hairColor: '#8a8a88', eyes: 'lashes', mouth: 'smile', glasses: 'round', shirt: 'sweater', shirtColor: '#b06a9a', pants: 'skirt', pantsColor: '#2f6a8a', hat: 'none', accessory: 'necklace', voice: 'high' },
+    dialog: ['Roupa nova? Tenho camisas, calças, chapéus, óculos e acessórios!', 'Tudo costurado aqui na vila.'] });
+  s.work = 'counter';
+  main.npcs[s.id] = s;
 }
 export function addVerticality(world) {
   for (const r of Object.values(world.rooms)) {

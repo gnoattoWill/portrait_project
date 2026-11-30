@@ -1,8 +1,20 @@
 // Versão da build e histórico de mudanças (aparece em Configurações → Versão).
 // A cada build nova: aumentar VERSION e acrescentar uma entrada no topo do CHANGELOG.
-export const VERSION = '0.49';
+export const VERSION = '0.50';
 
 export const CHANGELOG = [
+  { v: '0.50', date: '2026-11-30', items: [
+    'Janelas e janelões com vidro azul transparente (cor e opacidade em Mundo).',
+    'Arma nova: luvas de boxe. Socos alternando as mãos; a outra mão fica em guarda. Números na aba Armas; o ferreiro faz.',
+    'Com a arma guardada, as mãos ficam em guarda de boxe na frente do queixo (Animações → Guarda).',
+    'Sentado, os braços não cruzam mais.',
+    'Braços com o mesmo traço do desenho do corpo, curva mais suave, e corpo desenhado em resolução maior (Tela → Resolução do desenho dos personagens).',
+    'Emotes viraram expressões faciais: 18 expressões (feliz, rindo, apaixonado, bravo, chorando, assustado, tonto...). Os NPCs também fazem caras enquanto trabalham e sorriem ao conversar.',
+    'Mais opções de personagem: 10 formatos de rosto, 17 cabelos, 10 olhos, 9 bocas e 5 barbas.',
+    'Roupas refeitas (a regata estava bugada): camiseta, regata, polo, camisa aberta, listrada, floral, moletom, suéter, camisa de time, jardineira e sem camisa; short, bermuda, calça e saia; chapéus, óculos e acessórios novos.',
+    'Roupas viraram itens: guarda-roupa no menu (Personagem e roupas) para trocar ou tirar peças.',
+    'Nova moradora: Rosa, a costureira, vende roupas, calças, chapéus, óculos e acessórios.',
+  ] },
   { v: '0.49', date: '2026-11-30', items: [
     'Braços: a mão da espada não fica mais solta do braço quando o personagem olha para o sul (a curvatura do mundo dobrava a mão, que fica mais perto da câmera, e o braço não).',
     'Braços em arco para cima (parábola côncava para baixo) virado para o sul e direto para leste ou oeste (Animações → Arco dos braços).',

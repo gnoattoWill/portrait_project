@@ -34,7 +34,7 @@ export function gearLook(look, inv) {
 }
 export const STATUS_ICON = { poison: '☠', fire: '🔥', sleep: '💤', paralysis: '⚡' };
 export const STATUS_NAME = { poison: 'envenenado', fire: 'queimando', sleep: 'dormindo', paralysis: 'paralisado' };
-import { loadLook, saveLook, normalizeLook, randomLook } from './character.js';
+import { loadLook, saveLook, normalizeLook, randomLook, EXPRESSIONS, CLOTH_SLOTS, clothOf } from './character.js';
 import { MISSIONS, MISSION_FOLDERS, folderUnlocked, missionStart, saveableWorld, testRoom, MOB_TYPES, BOSS_BASE, sanitizeNpc, applyOp, createDefaultWorld, normalizeWorld, makeId, canPlace, portalPoint, footprint, portalRoomOps, clone, objCenter } from '/shared/world.js';
 
 export class Game extends EventTarget {
@@ -133,7 +133,7 @@ export class Game extends EventTarget {
     av.setProfile('', l);
     const w = inv.weapon && ITEMS[inv.weapon]?.wtype ? inv.weapon : 'sword_shield', ws = weaponStats(w);
     av.weaponRanged = false;
-    av.setWeapon(weaponSvg(w), ws ? { len: ws.len, wid: ws.wid, offhand: ws.offhand, twoHanded: ws.twoHanded } : {});
+    av.setWeapon(weaponSvg(w), ws ? { len: ws.len, wid: ws.wid, offhand: ws.offhand, twoHanded: ws.twoHanded, gloves: ws.gloves, color: ITEMS[w].blade } : {});
     av.setVisible(true);
   }
   attractFrame(dt) {
@@ -268,6 +268,9 @@ export class Game extends EventTarget {
     if (!Array.isArray(this.stats.arsenal)) this.stats.arsenal = [];
     this.stats.arsenal = this.stats.arsenal.filter(id => ITEMS[id]?.wtype); // armas antigas foram removidas
     if (!Array.isArray(this.stats.armors)) this.stats.armors = [];
+    // guarda-roupa: peças de roupa que você tem (a que está vestida sempre entra)
+    if (!Array.isArray(this.stats.wardrobe)) this.stats.wardrobe = [];
+    this.addWorn(this.look);
     // armas e armaduras ficam só no arsenal (saem do inventário)
     for (const s of [...this.inv.slots]) {
       const k = ITEMS[s.id]?.kind;
@@ -355,6 +358,7 @@ export class Game extends EventTarget {
     this.input.layout(); // divisória/joystick sempre refletem as configurações
     if (k === 'renderScale' || k === '*') this.resize();
     if (k === 'spriteRes' || k === 'shadows' || k === '*') this.world && this.view.refreshTileset();
+    if (k === 'windowGlass' || k === 'windowColor' || k === 'windowOpacity') this.world && this.view.refreshTileset(); // refaz as paredes com o vidro novo
     if (k === 'showGrid') this.view.setGrid(this.build.active && settings.showGrid);
     if (k.startsWith?.('joystick') || k === '*') this.input.layoutJoystick();
     if ((k === 'playerName' || k === '*') && this.player) this.setLook(this.look);
@@ -945,8 +949,19 @@ export class Game extends EventTarget {
   // proteção somada de todas as peças vestidas (máx. 90%)
   armorDef() { return Math.min(90, (this.inv?.worn() || []).reduce((a, id) => a + (armorStats(id)?.def || 0), 0)); }
 
+  // guarda as peças vestidas no guarda-roupa (o que você escolheu ao criar o personagem também conta)
+  addWorn(look) {
+    const W = this.stats.wardrobe ||= [];
+    for (const slot of Object.keys(CLOTH_SLOTS)) if (look[slot] && look[slot] !== 'none') { const k = clothOf(look, slot); if (!W.includes(k)) W.push(k); }
+  }
+  buyCloth(key, price) {
+    if ((this.stats.wardrobe || []).includes(key)) return true;
+    if (!this.pay(price)) return false;
+    (this.stats.wardrobe ||= []).push(key); this.dirty = true; sound.play('pickup'); this.emit('inventory'); return true;
+  }
   setLook(look) {
     this.look = normalizeLook(look);
+    this.addWorn(this.look);
     this.dirty = true;
     saveLook(this.look);
     this.player?.setProfile(settings.playerName, this.effectiveLook());
@@ -1406,7 +1421,7 @@ export class Game extends EventTarget {
   updateWeapon() {
     if (this.player) this.player.weaponRanged = !!ITEMS[this.inv.weapon]?.ranged;
     const ws = this.inv.weapon ? weaponStats(this.inv.weapon) : null;
-    this.player?.setWeapon(this.inv.weapon ? weaponSvg(this.inv.weapon) : null, ws ? { len: ws.len, wid: ws.wid, offhand: ws.offhand, twoHanded: ws.twoHanded } : {});
+    this.player?.setWeapon(this.inv.weapon ? weaponSvg(this.inv.weapon) : null, ws ? { len: ws.len, wid: ws.wid, offhand: ws.offhand, twoHanded: ws.twoHanded, gloves: ws.gloves, color: ITEMS[this.inv.weapon].blade } : {});
   }
 
   // ---------------- arsenal, loja, ferreiro e missões ----------------
@@ -1614,6 +1629,7 @@ export class Game extends EventTarget {
   }
 
   startTalk(s) {
+    s?.av?.setExpression?.('happy', 3); // o NPC sorri ao começar a conversa
     const lines = s.def.dialog.length ? s.def.dialog : ['...'];
     this.goal = null;
     this.talk = { npc: s, i: 0, lines };
@@ -1734,7 +1750,7 @@ export class Game extends EventTarget {
     const dmg = (ws ? ws.damage : (settings.attackDamage + (weapon?.damage || 0)) * settings.playerDmgScale) * (settings.godMode ? settings.godDamage : 1);
     const bonus = style === 'spin' || style === 'slam' ? dmg * 0.5 : 0; // finalizador do combo bate mais forte
     // peso: armas grandes batem mais "pesado" (mais trava, tremor e empurrão)
-    this.hitWeight = { greatsword: 1.5, cleaver: 1.4, spear_shield: 1.15, sword_shield: 1, dual_swords: 0.8 }[this.inv.weapon] || 1;
+    this.hitWeight = { greatsword: 1.5, cleaver: 1.4, spear_shield: 1.15, sword_shield: 1, dual_swords: 0.8, boxing_gloves: 0.7 }[this.inv.weapon] || 1;
     const knock = (ws ? ws.knock : settings.knockback) * settings.hitKnockMul / 100;
     const doHit = () => {
       this.npcs.knock = knock;
@@ -1966,7 +1982,7 @@ export class Game extends EventTarget {
     const e = this.view.ts.get(o.t), c = objCenter(o, e), p = this.player;
     p.x = c.x; p.z = c.z + (pose === 'lie' ? 0 : 0.05); p.rot = 0; p.pose = pose;
     this.ctrl.vx = this.ctrl.vz = 0;
-    if (pose === 'lie') p.emote('💤');
+    if (pose === 'lie') p.setExpression('sleepy', 6);
   }
   // sala de testes: cria um chefe, bicho ou NPC perto do jogador
   testSpawn(kind, key) {
@@ -1995,8 +2011,8 @@ export class Game extends EventTarget {
     return n;
   }
   // emote do jogador (e para os outros no multijogador, pelo chat)
-  doEmote(icon) {
-    this.player.emote(icon); sound.play('ui');
+  doEmote(name) {
+    if (EXPRESSIONS[name]) this.player.setExpression(name); else this.player.emote(name); sound.play('ui');
     this.player.pose = null;
   }
 

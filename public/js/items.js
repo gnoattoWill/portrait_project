@@ -10,6 +10,7 @@ export const ITEMS = {
   spear_shield: { name: 'Lança e escudo', kind: 'weapon', wtype: 'spear_shield', motions: ['thrust', 'thrust'], blade: '#9aa4ac', edge: '#5e6a74', hilt: '#8a6a48', desc: 'Alcance longo em estocadas. O escudo pode bloquear.', svg: '' },
   cleaver: { name: 'Cutelo', kind: 'weapon', wtype: 'cleaver', motions: ['swing', 'swingBack'], blade: '#8a9098', edge: '#5e6a74', hilt: '#3a2a20', desc: 'Pesado, duas mãos. Varre uma área enorme.', svg: '' },
   greatsword: { name: 'Espadão', kind: 'weapon', wtype: 'greatsword', motions: ['swing', 'thrust'], blade: '#dfe3e6', edge: '#8a9098', hilt: '#3f8fa0', desc: 'Duas mãos. Muito alcance, golpe estreito.', svg: '' },
+  boxing_gloves: { name: 'Luvas de boxe', kind: 'weapon', wtype: 'gloves', motions: ['punch', 'punch'], blade: '#d0302a', edge: '#8a1e1a', hilt: '#f2ede2', desc: 'Socos rápidos alternando as mãos. Pouco alcance, muito ritmo.', svg: '' },
   armor_leather: { name: 'Armadura de couro', kind: 'armor', color: '#8a5a3c', desc: 'Reduz o dano recebido.', svg: '' },
   armor_iron: { name: 'Armadura de ferro', kind: 'armor', color: '#7a868e', desc: 'Reduz bastante o dano recebido.', svg: '' },
   helm_leather: { name: 'Gorro de couro', kind: 'armor', slot: 'head', mat: 'leather', color: '#8a5a3c', desc: 'Protege a cabeça.', svg: '' },
@@ -98,7 +99,13 @@ export function weaponSvg(id) {
   if (it.ranged) return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 96">
 <path d="M10 4q24 44 0 88" fill="none" stroke="#24323a" stroke-width="6" stroke-linecap="round"/><path d="M10 4q24 44 0 88" fill="none" stroke="#9a7650" stroke-width="3.5" stroke-linecap="round"/>
 <path d="M10 6v84" stroke="#e8e2d4" stroke-width="1.4"/><rect x="13" y="42" width="7" height="12" rx="2" fill="#6e5238" stroke="#24323a" stroke-width="1.6"/></svg>`;
+  if (it.wtype === 'gloves') return gloveSvg(it.blade, it.hilt, true);
   return bladeSvg(it);
+}
+// luva de boxe: pair = as duas (ícone); senão uma luva (vai na mão do personagem)
+export function gloveSvg(c = '#d0302a', cuff = '#f2ede2', pair = false) {
+  const K = '#24323a', one = (tx, r) => `<g transform="translate(${tx} 0) rotate(${r} 24 24)"><path d="M12 30q-4 -18 10 -22q14 -2 16 10q4 -2 5 4q1 8 -6 10q-2 8 -12 8q-11 0 -13 -10z" fill="${c}" stroke="${K}" stroke-width="2.2" stroke-linejoin="round"/><path d="M37 22q-5 2 -4 8" stroke="${K}" stroke-width="1.8" fill="none"/><path d="M18 14q6 -3 12 0" stroke="#fff" stroke-width="2" opacity=".45" fill="none" stroke-linecap="round"/><rect x="14" y="38" width="20" height="8" rx="2" fill="${cuff}" stroke="${K}" stroke-width="2"/></g>`;
+  return pair ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 64">${one(4, -12)}${one(44, 12)}</svg>` : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">${one(0, 0)}</svg>`;
 }
 
 // formas de cada tipo (todas desenhadas apontando para cima, cabo embaixo)
@@ -145,7 +152,7 @@ function partSvg(shape, c) {
   if (shape === 'hat') return s(`<path d="M10 34q0 -22 14 -24q14 2 14 24z" fill="${c}" ${O}/><rect x="6" y="32" width="36" height="6" rx="3" fill="${shade(c, 0.75)}" ${O}/>`);
   return s(`<circle cx="24" cy="24" r="15" fill="${c}" ${O}/><circle cx="19" cy="19" r="4" fill="#fff" opacity=".55"/>`);
 }
-const MOTIONS_OF = { sword_shield: ['swing', 'swingBack'], dual: ['swing', 'swingBack'], spear_shield: ['thrust', 'thrust'], cleaver: ['swing', 'swingBack'], greatsword: ['swing', 'thrust'] };
+const MOTIONS_OF = { gloves: ['punch', 'punch'], sword_shield: ['swing', 'swingBack'], dual: ['swing', 'swingBack'], spear_shield: ['thrust', 'thrust'], cleaver: ['swing', 'swingBack'], greatsword: ['swing', 'thrust'] };
 export const SLOTS = { head: 'Cabeça', torso: 'Tronco', hands: 'Mãos', legs: 'Pernas', feet: 'Pés' };
 export const SLOT_W = { torso: 1, legs: 0.6, head: 0.5, hands: 0.3, feet: 0.3 };
 const WEAPON_FORMS = [['sword_shield', 'Espada e escudo'], ['dual', 'Espadas duplas'], ['spear_shield', 'Lança e escudo'], ['cleaver', 'Cutelo'], ['greatsword', 'Espadão']];
@@ -185,6 +192,7 @@ export const WEAPON_TYPES = {
   spear_shield: { name: 'Lança e escudo', offhand: 'shield', len: 1.75, wid: 1 },
   cleaver: { name: 'Cutelo', twoHanded: true, len: 1.25, wid: 1.7 },
   greatsword: { name: 'Espadão', twoHanded: true, len: 1.5, wid: 1.15 },
+  gloves: { name: 'Luvas de boxe', gloves: true, len: 0.5, wid: 1 },
 };
 // números do tipo: dano, alcance, abertura (graus), stamina, intervalo, bloqueio (%) e preço
 export function weaponStats(id) {
@@ -206,6 +214,7 @@ export const RECIPES = {
   spear_shield: { spine: 3, tentacle: 2 },
   cleaver: { crown: 1, claw: 4 },
   greatsword: { ink: 1, spine: 3, claw: 2 },
+  boxing_gloves: { feather: 1, claw: 1 },
   armor_leather: { tentacle: 3, feather: 2 },
   armor_iron: { eye: 1, claw: 4, spine: 2 },
   helm_leather: { feather: 2, tentacle: 1 }, gloves_leather: { feather: 1, tentacle: 1 }, legs_leather: { tentacle: 2, feather: 1 }, boots_leather: { tentacle: 1, claw: 1 },
@@ -219,7 +228,7 @@ for (const gid of BOSS_GEAR) {
   Object.defineProperty(RECIPES, gid, { enumerable: true, get: () => ({ [pid]: n(), ...(settings.bossGearCommon > 0 ? { claw: settings.bossGearCommon } : {}) }) });
 }
 export const PART_IDS = ['claw', 'feather', 'tentacle', 'spine', 'crown', 'ink', 'eye', ...Object.keys(ITEMS).filter(id => id.startsWith('p_'))];
-export const BASIC_WEAPONS = ['sword_shield', 'dual_swords', 'spear_shield', 'cleaver', 'greatsword'];
+export const BASIC_WEAPONS = ['sword_shield', 'dual_swords', 'spear_shield', 'cleaver', 'greatsword', 'boxing_gloves'];
 export const BASIC_ARMORS = ['helm_leather', 'armor_leather', 'gloves_leather', 'legs_leather', 'boots_leather', 'helm_iron', 'armor_iron', 'gloves_iron', 'legs_iron', 'boots_iron'];
 export const WEAPON_IDS = Object.keys(ITEMS).filter(id => ITEMS[id].wtype);
 export const ARMOR_IDS = Object.keys(ITEMS).filter(id => ITEMS[id].kind === 'armor');

@@ -2,14 +2,15 @@
 import * as THREE from 'three';
 import { curved, bendPoint, unbendPoint, curveUniforms } from './curve.js';
 import { svgCanvas, canvasTexture, drawEntry, entryAspect, hueCanvas } from './textures.js';
-import { lookSvg, normalizeLook, handSvg, torsoShape, torsoKey } from './character.js';
+import { lookSvg, normalizeLook, handSvg, torsoShape, torsoKey, sleeveOf, EXPRESSIONS } from './character.js';
 import { shadowTexture } from './renderer.js';
 import { settings } from './settings.js';
-import { SHIELD_SVG } from './items.js';
+import { SHIELD_SVG, gloveSvg } from './items.js';
 
 const texCache = new Map();
 function avatarTextures(look, hue = 0) {
-  const key = JSON.stringify(normalizeLook(look)) + '|' + hue + '|' + torsoKey(); // o tronco vem das configurações
+  const R = Math.max(1, Math.min(3, +settings.charRes || 2)), TW = Math.round(128 * R), TH = Math.round(192 * R); // resolução do desenho do corpo
+  const key = JSON.stringify(normalizeLook(look)) + '|' + hue + '|' + torsoKey() + '|' + R; // o corpo vem das configurações
   const T = c => canvasTexture(hueCanvas(c, hue));
   if (texCache.has(key)) return texCache.get(key);
   // corpo sem rosto/mãos + rosto e mão como camadas separadas (seguem a arma)
@@ -19,15 +20,22 @@ function avatarTextures(look, hue = 0) {
   const P = normalizeLook(look);
   const dot = c => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7.5" fill="${c}"/></svg>`;
   set.ready = Promise.all([
-    ...[0, 1, 2].flatMap(f => [0, 1, 2, 3, 4].map(d => svgCanvas(lookSvg(look, f, d, 'body'), 128, 192).then(c => { set.dirs[d][f] = T(c); }))),
-    ...[0, 1, 2].flatMap(d => [['n', {}], ['blink', { blink: true }], ['talk', { talk: true }]].map(([k, o]) => svgCanvas(lookSvg(look, 0, d, 'face', o), 128, 192).then(c => { set.faces[d][k] = T(c); if (d === 0 && k === 'n') set.face = set.faces[0].n; }))),
+    ...[0, 1, 2].flatMap(f => [0, 1, 2, 3, 4].map(d => svgCanvas(lookSvg(look, f, d, 'body'), TW, TH).then(c => { set.dirs[d][f] = T(c); }))),
+    ...[0, 1, 2].flatMap(d => [['n', {}], ['blink', { blink: true }], ['talk', { talk: true }]].map(([k, o]) => svgCanvas(lookSvg(look, 0, d, 'face', o), TW, TH).then(c => { set.faces[d][k] = T(c); if (d === 0 && k === 'n') set.face = set.faces[0].n; }))),
     svgCanvas(dot(P.skin), 32, 32).then(c => { set.armSkin = T(c); }),
     svgCanvas(dot('#24323a'), 32, 32).then(c => { set.armLine = T(c); }),
     svgCanvas(dot(P.shirtColor), 32, 32).then(c => { set.armSleeve = T(c); }),
-    svgCanvas(lookSvg(look, 0, false, 'pain'), 128, 192).then(c => { set.pain = T(c); }),
-    svgCanvas(lookSvg(look, 0, false, 'dead'), 128, 192).then(c => { set.dead = T(c); }),
+    svgCanvas(lookSvg(look, 0, false, 'pain'), TW, TH).then(c => { set.pain = T(c); }),
+    svgCanvas(lookSvg(look, 0, false, 'dead'), TW, TH).then(c => { set.dead = T(c); }),
     svgCanvas(handSvg(look), 32, 32).then(c => { set.hand = T(c); }),
   ]);
+  // expressões: geradas na primeira vez que aparecem (3 direções × expressão)
+  set.exprs = {};
+  set.expr = (name, d) => {
+    const k = name + d;
+    if (!(k in set.exprs)) { set.exprs[k] = null; svgCanvas(lookSvg(look, 0, d, 'face', { expr: name }), TW, TH).then(c => { set.exprs[k] = T(c); }); }
+    return set.exprs[k];
+  };
   texCache.set(key, set);
   return set;
 }
@@ -66,13 +74,14 @@ function eyesSvg(svg, mode = 'blink') {
 
 const SPR_W = 0.95, SPR_H = 1.42;
 const _qz = new THREE.Quaternion(), _zAxis = new THREE.Vector3(0, 0, 1);
-const ARM_SEG = 10;
+const ARM_SEG = 28; // segmentos da curva do braço (suave como o desenho do corpo)
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Vector3(), _r = new THREE.Vector3(), _t = new THREE.Vector3(), _h = new THREE.Vector3(), _m = new THREE.Vector3(), _n = new THREE.Vector3(), _bs = new THREE.Vector3(), _bh = new THREE.Vector3();
 const HAND_Y = 0.66; // altura da mão que segura a arma
 const unitGeo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
 const shadowGeo = new THREE.PlaneGeometry(0.75, 0.5).rotateX(-Math.PI / 2);
 
 let slashTex = null;
+const gloveTex = new Map(); // svg da luva → Promise<textura>
 function slashTexture() {
   if (slashTex) return slashTex;
   slashTex = { tex: null };
@@ -161,11 +170,11 @@ export class Avatar {
   setProfile(name, look) {
     this.name = name; this.look = normalizeLook(look); this.kind = 'person';
     this.w = SPR_W; this.h = SPR_H;
-    this.tex = avatarTextures(this.look, this.hue); this._torso = torsoKey();
+    this.tex = avatarTextures(this.look, this.hue); this._torso = torsoKey() + settings.charRes;
     this.tex.ready.then(() => {
       this.applyTex(true);
       this.faceMat.map = this.tex.face; this.faceMat.needsUpdate = true;
-      this.handMat.map = this.tex.hand; this.handMat.needsUpdate = true;
+      if (!this.gloves) { this.handMat.map = this.tex.hand; this.handMat.needsUpdate = true; }
       this.armSkinMat.map = this.tex.armSkin; this.armSkinMat.needsUpdate = true;
       this.armSleeveMat.map = this.tex.armSleeve; this.armSleeveMat.needsUpdate = true;
     });
@@ -303,7 +312,9 @@ export class Avatar {
     // e ele aparece todo escuro — era o que acontecia de frente).
     const base = layer < 0 ? -0.03 : 0.03;
     const P = this.look ? new THREE.Color(this.look.shirtColor) : null, K = new THREE.Color('#24323a'), Sk = new THREE.Color(this.look?.gloves || this.look?.skin || '#e0b48e');
-    for (const [m, w, dz] of [[line, settings.armWidth * 1.45, base - 0.006], [fill, settings.armWidth, base + 0.006]]) {
+    // contorno com a mesma grossura do traço do desenho do corpo (1,6 de 64 da largura do sprite)
+    const stroke = 1.6 / 64 * (this.w || 0.95), sleeveL = sleeveOf(this.look?.shirt);
+    for (const [m, w, dz] of [[line, settings.armWidth + stroke * 2, base - 0.006], [fill, settings.armWidth, base + 0.006]]) {
       const pos = m.geometry.attributes.position.array, col = m.geometry.attributes.color.array;
       for (let i = 0; i <= ARM_SEG; i++) {
         const u = i / ARM_SEG, a = (1 - u) * (1 - u), b2 = 2 * (1 - u) * u, d = u * u;
@@ -313,13 +324,20 @@ export class Avatar {
         _n.set(ty * fwd.z - tz * fwd.y, tz * fwd.x - tx * fwd.z, tx * fwd.y - ty * fwd.x).normalize().multiplyScalar(w / 2);
         const ox = fwd.x * dz, oy = fwd.y * dz, oz = fwd.z * dz; // pos - fwd·dz: dz > 0 aproxima da câmera
         pos.set([px + _n.x - ox, py + _n.y - oy, pz + _n.z - oz, px - _n.x - ox, py - _n.y - oy, pz - _n.z - oz], i * 6);
-        const cc = m === line ? K : (u < 0.38 && P ? P : Sk);
+        const cc = m === line ? K : (u < sleeveL && P ? P : Sk);
         col.set([cc.r, cc.g, cc.b, cc.r, cc.g, cc.b], i * 6);
       }
       m.geometry.attributes.position.needsUpdate = true; m.geometry.attributes.color.needsUpdate = true;
     }
   }
   // emote: emoji grande em cima da cabeça + pulinho
+  // expressão facial por alguns segundos (no lugar do emote); bichos sem rosto ganham o emoji no balão
+  setExpression(name, secs = settings.emoteTime) {
+    if (!EXPRESSIONS[name]) return;
+    if (this.kind !== 'person') return this.emote(EXPRESSIONS[name].icon);
+    this.expr = name; this.exprUntil = performance.now() + secs * 1000; this.hopT = 0.3;
+    this.tex?.expr?.(name, 0);
+  }
   emote(icon) {
     this.hopT = 0.4;
     if (!this.bubble) return;
@@ -398,12 +416,28 @@ export class Avatar {
   setWeapon(svg, meta = {}) {
     this.wMeta = svg ? meta : {};
     this.setOffhand(svg ? meta.offhand : null);
+    this.setGloves(svg && meta.gloves ? meta.color || '#d0302a' : null);
+    if (svg && meta.gloves) svg = null; // luvas: sem malha de arma, as mãos viram as luvas
     if (!svg) { this.weapon.visible = false; this.weaponKey = null; return; }
     if (this.weaponKey === svg) return;
     this.weaponKey = svg;
     svgCanvas(svg, 64, 192).then(c => {
       if (this.weaponKey !== svg) return;
       this.weaponMat.map = canvasTexture(c); this.weaponMat.needsUpdate = true; this.weapon.visible = true;
+    });
+  }
+
+  // luvas de boxe: troca a textura das mãos (e elas ficam maiores)
+  setGloves(color) {
+    this.gloves = color;
+    const key = color || '';
+    if (this._gloveKey === key) return;
+    this._gloveKey = key;
+    if (!color) { if (this.tex?.hand) { this.handMat.map = this.tex.hand; this.handMat.needsUpdate = true; } return; }
+    const svg = gloveSvg(color);
+    (gloveTex.get(svg) || gloveTex.set(svg, svgCanvas(svg, 96, 96).then(c => canvasTexture(c))).get(svg)).then(t => {
+      if (this._gloveKey !== key) return;
+      this.handMat.map = t; this.handMat.needsUpdate = true;
     });
   }
 
@@ -468,7 +502,7 @@ export class Avatar {
   update(dt, camYaw, heightAt) {
     // py: altura controlada pela física (jogador); senão segue a superfície (chão ou plataforma)
     this.y = this.py != null ? this.py : heightAt ? heightAt(this.x, this.z, this.y) : 0;
-    if (this.kind === 'person' && this.look && this._torso !== torsoKey()) this.setProfile(this.name, this.look); // mudou o tronco nas configurações
+    if (this.kind === 'person' && this.look && this._torso !== torsoKey() + settings.charRes) this.setProfile(this.name, this.look); // mudou o tronco nas configurações
     const moving = this.speed > 0.2 || this.climbing;
     const running = this.speed > settings.animRunAt;
     const bob = moving ? Math.abs(Math.sin(this.walkT * Math.PI)) * (this.kind === 'creature' ? 0.12 : 0.06) * settings.animWalkBob / 100 * (running ? settings.animRunBob / 100 : 1) : 0;
@@ -592,6 +626,13 @@ export class Avatar {
       // mãos: a da arma segura o cabo; a outra balança do lado oposto
       const [h1, h2] = this.hands;
       h1.visible = h2.visible = true;
+      // guarda de boxe: which = 1 (mão da arma) / -1 (a outra); um pouco para a frente e na altura do queixo
+      const guard = (hm, which) => {
+        const fx = Math.sin(this.rot), fz = Math.cos(this.rot), dd = this._dd ?? 0, side2 = dd === 2;
+        const bounce = Math.sin(performance.now() / 260 + (which > 0 ? 0 : 1.6)) * 0.012 + (moving ? Math.sin(this.walkT * Math.PI * 2) * 0.012 : 0);
+        const lat = which * hw * (side2 ? 0.045 : 0.15), fwd = settings.guardForward;
+        hm.position.set(fx * fwd + lat, settings.guardHeight + bob + bounce + (which > 0 ? 0 : -0.03), fz * fwd + (side2 ? which * 0.03 : 0));
+      };
       const swingArm = moving ? Math.sin(this.walkT * Math.PI) * 0.05 * (running ? 1.8 : 1) : 0;
       if (this.climbing) {
         // escalando: mãos para cima, uma de cada vez
@@ -603,7 +644,7 @@ export class Avatar {
         const k = this.work === 'write' ? Math.sin(performance.now() / 120) * 0.04 : 0;
         h1.scale.setScalar(1); h2.scale.setScalar(1);
         const lap = this.pose === 'sit' ? 0.5 + settings.sitHeight : 0.36; // mãos no colo
-        h1.position.set(0.16 + k, lap, 0.08); h2.position.set(-0.16, lap, 0.08);
+        h1.position.set((0.16 + k) * hw, lap, 0.08); h2.position.set(-0.16 * hw, lap, 0.08); // cada mão do seu lado (antes cruzava os braços)
       } else if (!this.weaponKey && this.attackT > 0) {
         // soco: a mão avança na direção do golpe e volta; a outra fica perto do corpo
         const t0 = 1 - Math.max(0, this.attackT) / this.swingDur;
@@ -613,8 +654,13 @@ export class Avatar {
         const [hp, ho] = this.punchSide ? [h1, h2] : [h2, h1];
         hp.position.set(bx * r + px, HAND_Y - 0.06 + bob, bz * r + pz + 0.06);
         hp.scale.setScalar(1 + Math.sin(t0 * Math.PI) * 0.6);
-        ho.position.set(-side * 0.28 * (bz >= 0 ? 1 : -1), 0.52 + bob, 0.03);
+        if (this.gloves) guard(ho, ho === h1 ? 1 : -1); // a outra luva fica em guarda
+        else ho.position.set(-side * 0.28 * (bz >= 0 ? 1 : -1), 0.52 + bob, 0.03);
         ho.scale.setScalar(1);
+      } else if (((this.sheath && this.sheath !== 'hidden' && this.weaponKey && !(this.attackT > 0)) || this.gloves) && settings.guardPose && !this.climbing) {
+        // arma guardada (ou luvas): mãos fechadas em guarda, na frente do queixo, como no boxe
+        h1.scale.setScalar(1); h2.scale.setScalar(1);
+        guard(h1, 1); guard(h2, -1);
       } else if (this.weaponKey) {
         h1.scale.setScalar(1); h2.scale.setScalar(1);
         h1.position.set(gx, gy, this.facingBack ? Math.min(gz, 0) - 0.04 : gz + 0.03); // a mão segura a arma onde ela está
@@ -629,6 +675,7 @@ export class Avatar {
         h1.position.set(0.3 * hw, 0.5 + bob + swingArm + Math.sin(this.walkT * 2.2) * 0.015, 0.03);
         h2.position.set(-0.3 * hw, 0.5 + bob - swingArm - Math.sin(this.walkT * 2.2) * 0.015, 0.03);
       }
+      if (this.gloves) { const gs = (settings.w_gloves_size || 150) / 100; for (const hm of [h1, h2]) { hm.scale.multiplyScalar(gs); if (hm.position.x * Math.cos(camYaw) - hm.position.z * Math.sin(camYaw) < 0) hm.scale.x *= -1; } } // a luva da esquerda da tela é espelhada
       h1.rotation.y = h2.rotation.y = camYaw;
     }
     let sq = this.kind === 'creature' && moving ? 1 + Math.sin(this.walkT * Math.PI * 2) * 0.1 : 1 + bob * 0.6;
@@ -660,7 +707,9 @@ export class Avatar {
     if (this.blinkNow > 0) this.blinkNow -= dt;
     const now = performance.now(), talking = now < this.talkUntil && Math.floor(now / (settings.animMouthSpeed * 1000)) % 2 === 0;
     const fset = this.tex?.faces?.[Math.min(2, settings.animDirs ? this.dir8 : 0)];
-    const base = fset ? (this.blinkNow > 0 || this.pose === 'lie' ? fset.blink : talking ? fset.talk : fset.n) || this.tex.face : this.tex?.face;
+    let base = fset ? (this.blinkNow > 0 || this.pose === 'lie' ? fset.blink : talking ? fset.talk : fset.n) || this.tex.face : this.tex?.face;
+    if (this.expr && performance.now() > this.exprUntil) this.expr = null;
+    if (this.expr && this.tex?.expr && !talking) { const xd = this.tex.expr(this.expr, Math.min(2, settings.animDirs ? this.dir8 : 0)); if (xd) base = xd; }
     const fm = deadF && this.tex?.dead ? this.tex.dead : closed && this.tex?.pain ? this.tex.pain : base;
     if (fm && this.faceMat.map !== fm) { this.faceMat.map = fm; this.faceMat.needsUpdate = true; }
     if (this.spr?.tex && !this.corpse) { const sm = deadF && this.spr.dead ? this.spr.dead : (closed || this.blinkNow > 0) && this.spr.blink ? this.spr.blink : this.spr.tex; if (this.mat.map !== sm) { this.mat.map = sm; this.mat.needsUpdate = true; } }

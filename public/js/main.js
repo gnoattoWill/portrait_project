@@ -1,6 +1,7 @@
 import { loadSettings } from './settings.js';
 import { Game } from './game.js';
 import { UI } from './ui.js';
+import { lookSvg } from './character.js';
 import { startDefaultsSync } from './defaults-sync.js';
 
 // se algo impedir o jogo de iniciar, mostra o motivo na tela inicial em vez de ficar travado no título
@@ -30,4 +31,4 @@ try {
 addEventListener('beforeunload', () => { if (game && game.mode === 'local' && game.running && game.dirty) game.save(); });
 addEventListener('visibilitychange', () => { if (game && document.hidden && game.mode === 'local' && game.running && game.dirty) game.save(); });
 
-window.cw = { game, ui }; // depuração pelo console
+window.cw = { game, ui, lookSvg }; // depuração pelo console

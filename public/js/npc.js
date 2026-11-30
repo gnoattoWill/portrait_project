@@ -200,12 +200,12 @@ export class NpcManager {
         if (work) {
           av.rot = work === 'hammer' ? Math.PI / 2 : 0; av.speed = 0;
           if (work === 'hammer' && (s.workT = (s.workT || 0) - dt) <= 0) { s.workT = 1.1; av.attack(av.rot); if (toP < 9) sound.play('clank'); }
-          if (work === 'write' && Math.random() < dt * 0.06) av.emote('✍️');
-          if (work === 'counter' && Math.random() < dt * 0.04) av.emote(['🍎', '🧪', '🪙'][Math.floor(Math.random() * 3)]);
+          if (work === 'write' && Math.random() < dt * 0.06) av.setExpression(['serious', 'confused', 'whistle'][Math.floor(Math.random() * 3)], 2.5);
+          if (work === 'counter' && Math.random() < dt * 0.04) av.setExpression(['happy', 'whistle', 'wink'][Math.floor(Math.random() * 3)], 2.5);
           av.update(dt, g.camYaw, (x, z, y) => this.view.surfaceAt(x, z, y));
           continue;
         }
-        if (settings.npcEmotes && !busy && Math.random() < dt * 0.035) av.emote(['🎵', '😄', '👋', '💤', '❗', '😮'][Math.floor(Math.random() * 6)]);
+        if (settings.npcEmotes && !busy && Math.random() < dt * 0.035) av.setExpression(['happy', 'whistle', 'laugh', 'sleepy', 'surprised', 'wink', 'love', 'confused', 'smug', 'star', 'shy', 'serious'][Math.floor(Math.random() * 12)], 2.5);
       }
       // escalando uma parede: sobe colado nela e depois entra no topo
       if (s.climb) {

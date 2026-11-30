@@ -7,7 +7,7 @@ import { STRUCT_SETS } from '/shared/terrain.js';
 import { hashStr } from './renderer.js';
 import { DEFAULT_TILESET } from '/shared/tileset.js';
 import { makeId, clone, normalizeWorld, sanitizeEntry, NPC_BEHAVIORS, ROOM_KINDS, NPC_AI } from '/shared/world.js';
-import { LOOK_OPTIONS, DEFAULT_LOOK, lookSvg, normalizeLook, randomLook } from './character.js';
+import { LOOK_OPTIONS, DEFAULT_LOOK, lookSvg, normalizeLook, randomLook, EXPRESSIONS, CLOTH_SLOTS, parseCloth, wearCloth, clothKey, clothOf, CLOTH_REMOVABLE } from './character.js';
 import { ITEMS, WEAPON_IDS, ARMOR_IDS, weaponStats, armorStats, RECIPES, SLOTS, slotKey, GEAR_BY_BOSS, BASIC_WEAPONS, BASIC_ARMORS, ELEMENT_NAME } from './items.js';
 import { MISSIONS, MISSION_FOLDERS, STORY, folderUnlocked, MOB_TYPES } from '/shared/world.js';
 import { BirdScene, birdVisit } from './cutscene.js';
@@ -294,7 +294,7 @@ export class UI {
       rooms: () => this.openRooms(),
       tileset: () => this.openTileset(),
       settings: () => this.openSettings(),
-      character: () => this.openCustomizer(this.game.look, l => this.game.setLook(l), 'Seu personagem'),
+      character: () => this.openCustomizer(this.game.look, l => this.game.setLook(l), 'Seu personagem', { wardrobe: this.game.stats.wardrobe || [] }),
       npcs: () => this.openNpcs(),
       menu: () => this.openMenu(),
     };
@@ -817,7 +817,7 @@ export class UI {
       const sl = slots[this.invIdx], it = sl && (ITEMS[sl.id] || { name: sl.id, svg: '<svg xmlns="http://www.w3.org/2000/svg"/>' });
       const eq = sl && (g.inv.weapon === sl.id || g.inv.hat === sl.id || g.inv.armor === sl.id);
       el.replaceChildren(h('div', { class: 'isq' + (eq ? ' eq' : '') + (sl ? '' : ' empty') + (dir ? (dir > 0 ? ' down' : ' up') : ''), title: it ? it.name : 'Sem itens' },
-        it ? h('img', { src: svgToDataUrl(it.svg), alt: it.name, class: it.kind === 'weapon' && !['sword_shield', 'spear_shield', 'dual'].includes(it.wtype) ? 'tall' : '' }) : h('span', {}, '·'),
+        it ? h('img', { src: svgToDataUrl(it.svg), alt: it.name, class: it.kind === 'weapon' && !['sword_shield', 'spear_shield', 'dual', 'gloves'].includes(it.wtype) ? 'tall' : '' }) : h('span', {}, '·'),
         sl && sl.n > 1 ? h('b', {}, '×' + sl.n) : null));
       return;
     }
@@ -897,7 +897,7 @@ export class UI {
     const g = this.game, hidden = [g.player, g.titleAv].filter(a => a?.group.visible);
     hidden.forEach(a => a.setVisible(false));
     document.body.classList.add('customizing');
-    const HEAD = new Set(['hair', 'hairColor', 'eyes', 'mouth', 'glasses', 'beard', 'hat']);
+    const HEAD = new Set(['hair', 'hairColor', 'eyes', 'mouth', 'glasses', 'beard', 'hat', 'hatColor', 'head']);
     // miniatura do personagem com a opção (cabeça para cabelo/rosto/chapéu; corpo para roupa)
     const thumb = (k, v) => { const svg = lookSvg({ ...L, [k]: v }); return svgToDataUrl(HEAD.has(k) ? svg.replace('viewBox="0 0 64 96"', 'viewBox="6 2 52 54"') : svg); };
     const img = h('img', { alt: 'personagem' });
@@ -913,10 +913,10 @@ export class UI {
       if (!cat) {
         side.replaceChildren(
           h('div', { class: 'who' }, 'Personalizar', h('small', {}, 'Escolha o que mudar')),
-          h('div', { class: 'wlist' }, Object.entries(LOOK_OPTIONS).map(([k, o]) => this.wbtn({ icon: o.icon || '•', img: o.type === 'choice' && k !== 'voice' && k !== 'hand' ? thumb(k, L[k]) : null, title: o.label,
+          h('div', { class: 'wlist' }, Object.entries(LOOK_OPTIONS).filter(([k, o]) => !(opt.wardrobe && o.cloth && o.type === 'color')).map(([k, o]) => this.wbtn({ icon: o.icon || '•', img: o.type === 'choice' && k !== 'voice' && k !== 'hand' ? thumb(k, L[k]) : null, title: o.label,
             lines: [o.type === 'color' ? h('i', { class: 'cust-dot', style: `background:${L[k]}` }) : label(k)], onClick: () => { cat = k; draw(); } }))),
           h('div', { class: 'cust-actions' },
-            h('button', { onclick: () => { L = normalizeLook({ ...randomLook(), voice: L.voice }); draw(); } }, h('span', {}, '🎲'), 'Aleatório'),
+            h('button', { onclick: () => { const R = randomLook(); if (opt.wardrobe) for (const k of Object.keys(LOOK_OPTIONS)) if (LOOK_OPTIONS[k].cloth) R[k] = L[k]; L = normalizeLook({ ...R, voice: L.voice, hand: L.hand }); draw(); } }, h('span', {}, '🎲'), 'Aleatório'),
             opt.create ? h('button', { onclick: async () => { const n = await this.prompt('Nome do personagem:', settings.playerName); if (n) { setSetting('playerName', n.slice(0, 20)); panel.querySelector('.cust-name').textContent = n.slice(0, 20); } } }, h('span', {}, '✏️'), 'Nome') : null,
             h('button', { onclick: close }, h('span', {}, '✕'), opt.create ? 'Voltar' : 'Cancelar'),
             h('button', { class: 'primary', onclick: () => { close(); onSave(L); } }, h('span', {}, '✔'), opt.create ? 'Começar!' : 'Salvar')));
@@ -928,6 +928,15 @@ export class UI {
       if (o.type === 'color') body = h('div', { class: 'cust-swatches' },
         ...o.swatches.map(c => h('button', { class: 'swatch' + (L[cat] === c ? ' on' : ''), style: `background:${c}`, title: c, onclick: () => { L[cat] = c; draw(); } })),
         h('input', { type: 'color', value: L[cat], title: 'Outra cor', oninput: e => { L[cat] = e.target.value; img.src = svgToDataUrl(lookSvg(L, 0, showBack)); }, onchange: () => draw() }));
+      else if (opt.wardrobe && o.cloth) { // roupas do guarda-roupa (itens que você tem) + tirar a peça
+        const keys = [...new Set([clothOf(L, cat), ...opt.wardrobe])].map(parseCloth).filter(c => c && c.slot === cat);
+        const cur = clothOf(L, cat);
+        body = h('div', { class: 'wlist' }, [
+          ...(CLOTH_REMOVABLE[cat] ? [this.wbtn({ icon: '🚫', title: CLOTH_REMOVABLE[cat], check: L[cat] === 'none', onClick: () => { L[cat] = 'none'; draw(); } })] : []),
+          ...keys.map(c => { const k = clothKey(c.slot, c.style, c.color), Lw = wearCloth(L, k);
+            return this.wbtn({ img: svgToDataUrl(HEAD.has(cat) ? lookSvg(Lw).replace('viewBox="0 0 64 96"', 'viewBox="6 2 52 54"') : lookSvg(Lw)), title: o.options.find(x => x[0] === c.style)[1], lines: c.color ? [h('i', { class: 'cust-dot', style: `background:${c.color}` })] : [], check: L[cat] !== 'none' && cur === k, onClick: () => { L = normalizeLook(Lw); draw(); } }); }),
+          h('p', { class: 'muted' }, 'Mais roupas na loja da costureira.')]);
+      }
       else body = h('div', { class: 'wlist' }, o.options.map(([v, l]) => this.wbtn({ icon: cat === 'voice' ? '🔊' : cat === 'hand' ? (v === 'left' ? '🫲' : '🫱') : '', img: cat === 'voice' || cat === 'hand' ? null : thumb(cat, v), title: l, check: L[cat] === v,
         onClick: () => { L[cat] = v; if (cat === 'voice') sound.voice('Olá! Tudo bem por aqui?', v); draw(); } })));
       side.replaceChildren(h('div', { class: 'who' }, (o.icon || '') + ' ' + o.label, h('small', {}, cat === 'voice' ? 'Toque para ouvir' : 'Toque para escolher')), body, back);
@@ -1171,6 +1180,32 @@ export class UI {
     this.openModal(`${f.icon} ${f.name}`, h('div', {}, rows.length ? rows : h('p', { class: 'muted' }, 'Nenhuma missão nesta pasta ainda.')),
       [['← Pastas', () => this.openMissions(npc)], ['Fechar', () => this.closeModal(), 'primary']]);
   }
+  // costureira: compra de roupas (parte → estilo → cor). Comprou, vai para o guarda-roupa; dá para vestir na hora.
+  openClothes(npc, slot = null, style = null) {
+    const g = this.game, W = () => g.stats.wardrobe || [], price = sl => Math.round(settings.clothesPrice * ({ shirt: 1, pants: 1, hat: 0.8, glasses: 0.9, accessory: 0.7 }[sl] || 1));
+    const back = () => style ? this.openClothes(npc, slot) : slot ? this.openClothes(npc) : this.openWork(npc);
+    const coins = h('p', { class: 'wcoins' }, `🪙 ${settings.infiniteMoney ? '∞' : g.inv.count('coin')}`);
+    const pic = (L, head) => svgToDataUrl(head ? lookSvg(L).replace('viewBox="0 0 64 96"', 'viewBox="6 2 52 54"') : lookSvg(L));
+    const HEADS = new Set(['hat', 'glasses']);
+    const buy = key => {
+      const owned = W().includes(key);
+      if (!owned && !g.buyCloth(key, price(slot))) return;
+      g.setLook(wearCloth(g.look, key));
+      this.toast(owned ? 'Vestiu.' : `Comprou e vestiu: ${LOOK_OPTIONS[slot].options.find(x => x[0] === parseCloth(key).style)[1]}.`);
+      npc?.av?.setExpression?.('happy', 2.5);
+      this.openClothes(npc, slot, style);
+    };
+    if (!slot) return this.workView(npc, '👗 Loja de roupas', [coins,
+      this.wbtn({ icon: '🪞', title: 'Meu guarda-roupa', lines: [`${W().length} peças · trocar e tirar roupas`], onClick: () => { this.closeWork(true); this.openCustomizer(g.look, l => g.setLook(l), 'Seu personagem', { wardrobe: W() }); } }),
+      ...Object.entries(CLOTH_SLOTS).map(([k, c]) => this.wbtn({ icon: LOOK_OPTIONS[k].icon, title: c.name, lines: [`a partir de 🪙 ${price(k)}`], onClick: () => this.openClothes(npc, k) }))], () => this.openWork(npc));
+    const o = LOOK_OPTIONS[slot], colorK = CLOTH_SLOTS[slot].color;
+    if (!style) return this.workView(npc, `${o.icon} ${CLOTH_SLOTS[slot].name}`, [coins,
+      ...o.options.filter(([v]) => v !== 'none').map(([v, l]) => this.wbtn({ img: pic({ ...g.look, [slot]: v }, HEADS.has(slot)), title: l, lines: [`🪙 ${price(slot)}` + (colorK ? ' · várias cores' : '')],
+        check: W().some(k => k.startsWith(`${slot}|${v}|`)), onClick: () => colorK ? this.openClothes(npc, slot, v) : buy(clothKey(slot, v)) }))], back);
+    const name = o.options.find(x => x[0] === style)[1];
+    return this.workView(npc, `${o.icon} ${name}`, [coins, ...LOOK_OPTIONS[colorK].swatches.map(c => { const key = clothKey(slot, style, c), owned = W().includes(key);
+      return this.wbtn({ img: pic(wearCloth(g.look, key), HEADS.has(slot)), title: owned ? 'Vestir' : `Comprar (🪙 ${price(slot)})`, lines: [h('i', { class: 'cust-dot', style: `background:${c}` }), owned ? ' já é sua' : ''], check: clothOf(g.look, slot) === key, onClick: () => buy(key) }); })], back);
+  }
   // sala de testes: criar qualquer chefe, bicho ou NPC
   openTestPanel() {
     const g = this.game;
@@ -1184,10 +1219,11 @@ export class UI {
       [['🧹 Chefes', () => this.toast(`${g.testClear('boss')} chefes removidos.`)], ['🧹 Bichos', () => this.toast(`${g.testClear('mob')} bichos removidos.`)], ['🧹 NPCs', () => this.toast(`${g.testClear('npc')} NPCs removidos.`)],
        ['🧹 Tudo', () => { g.testClear(); this.toast('Sala limpa.'); }, 'danger'], ['Fechar', () => this.closeModal(), 'primary']]);
   }
-  // emotes: toque para o personagem expressar
+  // expressões faciais (no lugar dos emotes): o rosto do personagem muda por alguns segundos
   openEmotes() {
-    const g = this.game, list = ['👋', '😄', '😍', '❤️', '😂', '😮', '😢', '😠', '❗', '❓', '💤', '🎵', '👍', '💪', '🙏', '🔥'];
-    this.openModal('😀 Emotes', h('div', { class: 'emotes' }, list.map(e => h('button', { onclick: () => { this.closeModal(); g.doEmote(e); } }, e))), [['Fechar', () => this.closeModal()]]);
+    const g = this.game, L = g.look;
+    const face = k => svgToDataUrl(lookSvg(L, 0, 0, 'full', { expr: k }).replace('viewBox="0 0 64 96"', 'viewBox="10 10 44 44"'));
+    this.openModal('😊 Expressões', h('div', { class: 'exprs' }, Object.entries(EXPRESSIONS).map(([k, x]) => h('button', { class: 'expr', onclick: () => { this.closeModal(); g.doEmote(k); } }, h('img', { src: face(k), alt: '' }), h('small', {}, x.name)))), [['Fechar', () => this.closeModal()]]);
   }
   // ícones dos estados ativos (veneno, fogo, sono, paralisia) e das proteções dos remédios
   renderStatus() {
@@ -1325,7 +1361,7 @@ export class UI {
     const g = this.game; if (!s) return;
     this.closeWork(true);
     document.body.classList.add('working');
-    const R = { vendor: ['🛒', 'Loja', 'Vendedora', () => this.openShop(s)], smith: ['⚒️', 'Ferreiro', 'Ferreiro', () => this.openSmith(s)], quest: ['🗺️', 'Missões', 'Capitã', () => this.openMissions(s)], net: ['🌐', 'Multijogador local', 'Rede local', () => this.openNet(s)] }[s.def.role];
+    const R = { vendor: ['🛒', 'Loja', 'Vendedora', () => this.openShop(s)], smith: ['⚒️', 'Ferreiro', 'Ferreiro', () => this.openSmith(s)], quest: ['🗺️', 'Missões', 'Capitã', () => this.openMissions(s)], net: ['🌐', 'Multijogador local', 'Rede local', () => this.openNet(s)], tailor: ['👗', 'Loja de roupas', 'Costureira', () => this.openClothes(s)] }[s.def.role];
     const panel = h('div', { id: 'workpanel' },
       h('div', { class: 'who' }, s.def.name, h('small', {}, R ? R[2] : '')),
       R ? h('button', { class: 'primary', onclick: () => R[3]() }, h('span', {}, R[0]), R[1]) : null,
@@ -1697,8 +1733,8 @@ export class UI {
     const online = g.mode === 'online';
     const tile = (icon, label, fn) => h('button', { class: 'mtile', onclick: () => { this.closeModal(); fn(); } }, h('span', {}, icon), label);
     const grid = h('div', { class: 'mgrid' },
-      tile('👤', 'Personagem', () => this.openCustomizer(g.look, l => g.setLook(l), 'Seu personagem')),
-      tile('😀', 'Emotes', () => this.openEmotes()),
+      tile('👤', 'Personagem e roupas', () => this.openCustomizer(g.look, l => g.setLook(l), 'Seu personagem', { wardrobe: g.stats.wardrobe || [] })),
+      tile('😊', 'Expressões', () => this.openEmotes()),
       tile('⚡', settings.godMode ? 'God mode: LIGADO' : 'God mode: desligado', () => { setSetting('godMode', !settings.godMode); this.toast(settings.godMode ? 'God mode ligado' : 'God mode desligado'); this.closeModal(); }),
       g.roomId === 'sala_testes' ? tile('🧪', 'Criar na sala', () => this.openTestPanel()) : null,
       tile('🔨', 'Construir', () => this.toggleBuild()),
