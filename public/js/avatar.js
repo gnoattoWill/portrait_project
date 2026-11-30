@@ -233,24 +233,29 @@ export class Avatar {
 
   flash() { this.flashT = 0.18; }
   // um braço: curva do ombro (na borda do corpo) até a mão, caindo um pouco no meio (cotovelo)
-  updateArm(arm, hm, show, bob) {
-    const [line, fill] = arm;
-    line.visible = fill.visible = !!show && hm.visible;
-    if (!line.visible) return;
+  // pontos de ancoragem: ombro direito/esquerdo (borda do corpo) e mão direita/esquerda (sem o "puxão" para a câmera)
+  computeAnchors(bob, hs) {
     const c = Avatar.camPos, q = Avatar.camQuat;
-    if (!c || !q) return;
-    const gp = this.group.position;
-    const fwd = _v1.set(0, 0, -1).applyQuaternion(q), right = _v2.set(1, 0, 0).applyQuaternion(q), up = _v3.set(0, 1, 0).applyQuaternion(q);
-    // mão desfeita do "puxão" para a câmera: volta ao plano do corpo pelo mesmo raio de visão
-    const sy = 0.6 + bob - (this.pose === 'sit' || this.work === 'write' ? this.h * 0.16 : 0);
-    const S = _s.set(0, sy, 0);
+    if (!c || !q) return null;
+    const gp = this.group.position, A = this.anchors || (this.anchors = { shoulderR: new THREE.Vector3(), shoulderL: new THREE.Vector3(), handR: new THREE.Vector3(), handL: new THREE.Vector3() });
+    const fwd = _v1.set(0, 0, -1).applyQuaternion(q), right = _v2.set(1, 0, 0).applyQuaternion(q);
+    const sy = settings.armShoulderY + bob - (this.pose === 'sit' || this.work === 'write' ? this.h * 0.16 : 0);
+    const sx = settings.armShoulderX * this.w / SPR_W;
+    // a mão direita é a da arma (lado hs); de costas o desenho é espelhado e os lados trocam na tela
+    A.shoulderR.set(0, sy, 0).addScaledVector(right, sx * hs);
+    A.shoulderL.set(0, sy, 0).addScaledVector(right, -sx * hs);
     const camL = _c.set(c.x - gp.x, c.y - gp.y, c.z - gp.z);
-    const ray = _r.copy(hm.position).sub(camL), den = ray.dot(fwd);
-    const t = den !== 0 ? _t.copy(S).sub(camL).dot(fwd) / den : 1;
-    const H = _h.copy(camL).addScaledVector(ray, t);
-    // ombro: borda de cima do corpinho, do lado em que a mão aparece na tela
-    const side = H.dot(right) >= 0 ? 1 : -1;
-    S.addScaledVector(right, side * 0.16 * this.w / SPR_W);
+    const unpull = (hm, out) => { const ray = _r.copy(hm.position).sub(camL), den = ray.dot(fwd); const t = den !== 0 ? _t.copy(A.shoulderR).sub(camL).dot(fwd) / den : 1; return out.copy(camL).addScaledVector(ray, t); };
+    unpull(this.hands[0], A.handR); unpull(this.hands[1], A.handL);
+    return A;
+  }
+  // um braço: parábola do ombro até a mão, caindo um pouco no meio (cotovelo)
+  updateArm(arm, S, H, show) {
+    const [line, fill] = arm;
+    line.visible = fill.visible = !!show;
+    if (!show) return;
+    const q = Avatar.camQuat;
+    const fwd = _v1.set(0, 0, -1).applyQuaternion(q), up = _v3.set(0, 1, 0).applyQuaternion(q);
     // ponto de controle: no meio, caído para baixo (parábola)
     const C = _m.copy(S).add(H).multiplyScalar(0.5).addScaledVector(up, -settings.armSag);
     const toCam = this.facingBack ? 0.03 : -0.03; // na frente do corpo (de costas, atrás)
@@ -575,9 +580,19 @@ export class Avatar {
         h2.position.set(-0.3 * hs, 0.5 + bob - swingArm - Math.sin(this.walkT * 2.2) * 0.015, 0.03);
       }
       h1.rotation.y = h2.rotation.y = camYaw;
-      // braços: parábola do ombro até a mão
+      // braços: parábola ligando ombro direito → mão direita e ombro esquerdo → mão esquerda
       const showArms = settings.animArms && !this.fallen && this.pose !== 'lie' && this.look;
-      this.arms.forEach((arm, i) => this.updateArm(arm, this.hands[i], showArms, bob));
+      const A = this.computeAnchors(bob, hs);
+      if (A) {
+        this.updateArm(this.arms[0], A.shoulderR, A.handR, showArms && this.hands[0].visible);
+        this.updateArm(this.arms[1], A.shoulderL, A.handL, showArms && this.hands[1].visible);
+        // marcadores dos pontos de ancoragem (para ajustar)
+        if (settings.showAnchors && !this.anchorDots) {
+          const g = new THREE.CircleGeometry(0.035, 10);
+          this.anchorDots = ['#d8453a', '#3f8fa0', '#f08a3a', '#4fb6c2'].map(col => { const m = new THREE.Mesh(g, curved(new THREE.MeshBasicMaterial({ color: col, depthTest: false }))); m.renderOrder = 9; m.frustumCulled = false; this.group.add(m); return m; });
+        }
+        if (this.anchorDots) [A.shoulderR, A.shoulderL, A.handR, A.handL].forEach((v, i) => { const d = this.anchorDots[i]; d.visible = !!settings.showAnchors; d.position.copy(v); d.quaternion.copy(Avatar.camQuat); });
+      }
     } else if (this.arms) for (const arm of this.arms) for (const m of arm) m.visible = false;
     let sq = this.kind === 'creature' && moving ? 1 + Math.sin(this.walkT * Math.PI * 2) * 0.1 : 1 + bob * 0.6;
     // parado: respira; golpe: amassa e estica

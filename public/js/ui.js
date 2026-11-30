@@ -1181,7 +1181,8 @@ export class UI {
       h('h3', {}, 'Chefes'), h('div', {}, MISSIONS.filter(m => m.boss).map(m => b(m.boss.name, () => g.testSpawn('boss', m.id)))),
       h('h3', {}, 'Bichos'), h('div', {}, Object.entries(MOB_TYPES).map(([k, d]) => b(d.name, () => g.testSpawn('mob', k)))),
       h('h3', {}, 'Pessoas'), h('div', {}, b('Morador', () => g.testSpawn('npc')))),
-      [['🧹 Limpar tudo', () => { g.testClear(); this.toast('Sala limpa.'); }, 'danger'], ['Fechar', () => this.closeModal(), 'primary']]);
+      [['🧹 Chefes', () => this.toast(`${g.testClear('boss')} chefes removidos.`)], ['🧹 Bichos', () => this.toast(`${g.testClear('mob')} bichos removidos.`)], ['🧹 NPCs', () => this.toast(`${g.testClear('npc')} NPCs removidos.`)],
+       ['🧹 Tudo', () => { g.testClear(); this.toast('Sala limpa.'); }, 'danger'], ['Fechar', () => this.closeModal(), 'primary']]);
   }
   // emotes: toque para o personagem expressar
   openEmotes() {
@@ -1681,6 +1682,7 @@ export class UI {
       h('p', { class: 'ver' }, `Build atual: ${VERSION}`),
       CHANGELOG.map(c => h('section', {}, h('h4', {}, c.v.startsWith('antes') ? c.v[0].toUpperCase() + c.v.slice(1) : `Build ${c.v}`, c.date ? h('small', {}, ' · ' + c.date.split('-').reverse().join('/')) : null), h('ul', {}, c.items.map(t => h('li', {}, t))))));
     if (it.type === 'note') return h('p', { class: 'muted', style: 'margin:4px 0;font-size:12px' }, it.label);
+    if (it.type === 'info') return h('p', { class: 'muted', style: 'margin:2px 0 6px' }, it.label);
     if (it.type === 'action') return h('button', { class: 'btn', style: 'margin:3px 4px 3px 0', onclick: () => it.action === 'npcColors' ? this.openNpcColors() : it.action === 'hudEdit' ? this.hudEdit() : it.action === 'hudReset' ? (setSetting('hudLayout', ''), this.toast('Layout da HUD restaurado.')) : it.action === 'buildOpen' ? (this.closeModal(), this.game.running ? (this.game.build.active || this.toggleBuild()) : this.toast('Entre em um mundo primeiro.')) : this.game.runAction(it.action) }, it.label);
     if (it.type === 'bool') return h('label', { class: 'field inline' }, it.label, h('input', { type: 'checkbox', checked: !!v, onchange: e => setSetting(it.key, e.target.checked) }));
     if (it.type === 'color') return h('label', { class: 'field inline' }, it.label, h('input', { type: 'color', value: v, oninput: e => setSetting(it.key, e.target.value) }));

@@ -1,6 +1,8 @@
 // Variáveis de jogabilidade ajustáveis pelo menu de configurações.
 // Cada definição gera automaticamente um controle na interface.
 
+import { MISSIONS } from '/shared/missions.js';
+
 // abas = categorias (cat); dentro de cada aba, seções (group)
 export const SETTINGS_DEF = [
   { cat: 'Jogador', group: 'Jogador', items: [
@@ -445,6 +447,9 @@ export const SETTINGS_DEF = [
     { key: 'animArms', label: 'Braços em curva do ombro até a mão', type: 'bool', def: false },
     { key: 'armWidth', label: 'Grossura dos braços', type: 'range', min: 0.02, max: 0.15, step: 0.005, def: 0.06, unit: 'u' },
     { key: 'armSag', label: 'Curva dos braços (cotovelo)', type: 'range', min: -0.2, max: 0.3, step: 0.01, def: 0.08, unit: 'u' },
+    { key: 'armShoulderX', label: 'Ponto do ombro: distância do centro', type: 'range', min: 0, max: 0.4, step: 0.005, def: 0.16, unit: 'u' },
+    { key: 'armShoulderY', label: 'Ponto do ombro: altura', type: 'range', min: 0.2, max: 1.2, step: 0.01, def: 0.6, unit: 'u' },
+    { key: 'showAnchors', label: 'Mostrar os pontos de ancoragem (ombros e mãos)', type: 'bool', def: false },
   ] },
   { cat: 'Animações', group: 'Andar e correr', items: [
     { key: 'animFrameRate', label: 'Velocidade dos passos (%)', type: 'range', min: 20, max: 300, step: 10, def: 100 },
@@ -560,6 +565,38 @@ export const SETTINGS_DEF = [
     { key: 'netRate', label: 'Atualizações de rede por segundo', type: 'range', min: 2, max: 30, step: 1, def: 12 },
   ] },
 ];
+// ---------- aba Chefes: habilidades e variáveis de cada chefe, com opção de personalizar ----------
+const SPECIAL_OPTS = [['', 'Nenhum'], ['diver', 'Mergulha na água rasa'], ['digger', 'Cava e surge do chão'], ['jumper', 'Pula nas árvores e cai em cima']];
+const HAZARD_OPTS = [['', 'Nenhuma'], ['poison', 'Poça de veneno'], ['fire', 'Rastro de fogo'], ['hole', 'Buraco que deixa lento'], ['sleep', 'Névoa de sono']];
+const STATUS_OPTS = [['', 'Nenhum'], ['poison', 'Veneno'], ['fire', 'Fogo'], ['sleep', 'Sono'], ['paralysis', 'Paralisia']];
+const SHELL_OPTS = [['', 'Nenhum'], ['back', 'Costas (golpe por trás quase não dói)'], ['front', 'Frente (golpe pela frente quase não dói)']];
+const optName = (opts, v) => (opts.find(o => o[0] === (v || '')) || opts[0])[1];
+for (const m of MISSIONS) {
+  const b = m.boss;
+  if (!b) continue;
+  const k = key => `boss_${m.id}_${key}`;
+  SETTINGS_DEF.push({ cat: 'Chefes', group: `${b.name} — ${m.name} (pasta ${m.folder})`, items: [
+    { key: k('info'), type: 'info', label: `Habilidades: ataque escondido: ${optName(SPECIAL_OPTS, b.special)} · área no chão: ${optName(HAZARD_OPTS, b.hazard)} · efeito do golpe: ${optName(STATUS_OPTS, b.status)} · casco: ${optName(SHELL_OPTS, b.shell)} · solta: ${b.part?.name || '—'}.` },
+    { key: k('custom'), label: 'Usar os valores personalizados abaixo', type: 'bool', def: false },
+    { key: k('hp'), label: 'Vida (% da vida base dos chefes)', type: 'range', min: 10, max: 500, step: 5, def: 100 },
+    { key: k('dmg'), label: 'Dano', type: 'range', min: 0, max: 20, step: 0.5, def: b.damage },
+    { key: k('speed'), label: 'Velocidade', type: 'range', min: 0.2, max: 6, step: 0.1, def: b.speed },
+    { key: k('scale'), label: 'Tamanho', type: 'range', min: 0.5, max: 4, step: 0.1, def: b.scale || 1 },
+    { key: k('aggro'), label: 'Distância em que vê você', type: 'range', min: 3, max: 30, step: 0.5, def: 9, unit: 'u' },
+    { key: k('reach'), label: 'Alcance dos golpes', type: 'range', min: 0.5, max: 5, step: 0.1, def: 1.9, unit: 'u' },
+    { key: k('special'), label: 'Ataque escondido', type: 'select', def: b.special || '', options: SPECIAL_OPTS },
+    { key: k('hazard'), label: 'Área no chão', type: 'select', def: b.hazard || '', options: HAZARD_OPTS },
+    { key: k('status'), label: 'Efeito do golpe', type: 'select', def: b.status || '', options: STATUS_OPTS },
+    { key: k('shell'), label: 'Casco', type: 'select', def: b.shell || '', options: SHELL_OPTS },
+  ] });
+}
+// valores personalizados de um chefe (ou null se não estiver personalizando)
+export function bossCustom(id) {
+  const g = key => settings[`boss_${id}_${key}`];
+  if (!g('custom')) return null;
+  return { hpMul: g('hp') / 100, damage: g('dmg'), speed: g('speed'), scale: g('scale'), aggro: g('aggro'), reach: g('reach'), special: g('special'), hazard: g('hazard'), status: g('status'), shell: g('shell') };
+}
+
 export const SETTINGS_CATS = [...new Set(SETTINGS_DEF.map(g => g.cat))];
 
 const KEY = 'cw.settings';

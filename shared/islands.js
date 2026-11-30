@@ -5,6 +5,7 @@ import { ensureTerrain, house, lvAt, rampAt } from './terrain.js';
 // ---------- biomas ----------
 // inner(n, n2): chão do interior (n, n2 = ruídos 0..1); objs: [id, peso]; wall: material das montanhas
 const BIOMES = {
+  teste: { path: 'wood', inner: () => 'checker', ponds: true, objs: [['tree', 3], ['bush', 1]], water: [], wall: 1, density: 0.006 },
   praia: { path: 'sand', inner: (n) => n > 0.42 ? 'grass' : 'sand', objs: [['tree', 4], ['fruittree', 1], ['bush', 3], ['rock', 2]], wall: 3, density: 0.03 },
   amazon: { path: 'redearth', inner: (n, n2) => n2 > 0.8 ? 'grass' : 'jungle', river: true, objs: [['jtree', 6], ['samauma', 1], ['fern', 5], ['bromelia', 3], ['bush', 1]], water: ['vitoria'], wall: 3, density: 0.075 },
   caatinga: { path: 'sand', inner: (n) => n > 0.62 ? 'sand' : 'dryearth', objs: [['mandacaru', 4], ['xiquexique', 4], ['drybush', 4], ['juazeiro', 1], ['rock', 3]], wall: 4, density: 0.04 },
@@ -313,9 +314,9 @@ export function buildMissionRoom(H, world, m, tier = 1, opt = {}) {
   for (const [k, n] of foes) for (let i = 0; i < n; i++) { const q = others[(fi++ * 7) % others.length]; const [x, z] = arenaSpot(q); foe(r, scaled(F[k] || F.crab), { x, z }); }
   for (const [k, n] of m.high || []) for (let i = 0; i < n; i++) { const [x, z] = foeSpot(r, rnd, null, true); foe(r, scaled(F[k] || F.crab), { x, z, radius: 1.5 }); }
   if (m.boss) {
-    const b = m.boss, [bx, bz] = r.quads[A.lairQ];
+    const b = { ...m.boss, ...(opt.bossOverride || {}) }, [bx, bz] = r.quads[A.lairQ];
     const boss = foe(r, { ...BOSS, ...b, hp: Math.round(b.hp * hpMul), damage: b.damage + dmgAdd }, { x: bx, z: bz, mission: m.id, respawn: 0, radius: 99 });
-    Object.assign(boss, { tierMul: hpMul, special: b.special || '', hazard: b.hazard || '', status: b.status || '', shell: b.shell || '', partShape: b.part?.shape || '', partId: 'p_' + m.id });
+    Object.assign(boss, { tierMul: hpMul, hpMul: b.hpMul || 1, special: b.special || '', hazard: b.hazard || '', status: b.status || '', shell: b.shell || '', partShape: b.part?.shape || '', partId: 'p_' + m.id });
   }
   // missão de coleta: muitos itens para pegar pelas arenas
   const gatherObj = m.type === 'gather' ? (m.obj || 'herbplant') : 'herbplant', gatherN = m.type === 'gather' ? Math.ceil((m.count || 10) * 1.6) : 8;
@@ -417,23 +418,11 @@ export function buildVillage(H, world) {
 
 // sala de testes: chão branco quadriculado, no molde de uma sala de missão (montanhas, água, árvores)
 export function buildTestRoom(H, world) {
-  const W = 44, Hh = 44, r = H.createRoom({ id: 'sala_testes', name: 'Sala de testes', w: W, h: Hh, floor: 'checker', outdoor: true });
-  ensureTerrain(r);
-  const ts = H.tilesetMap(world.tileset);
-  for (let z = 0; z < Hh; z++) for (let x = 0; x < W; x++) {
-    const k = z * W + x, edge = Math.min(x, z, W - 1 - x, Hh - 1 - z);
-    r.ground[k] = ts.has('checker') ? 'checker' : 'sand';
-    if (edge < 2) { r.lv[k] = 6 + (1 - edge) * 2; r.wm[k] = 1; }
-  }
-  // um morro em degraus, uma poça de água rasa e algumas árvores (para testar escalada, mergulho e pulo)
-  for (let L = 1; L <= 6; L++) for (let z = 6 + L; z < 16 - L / 2; z++) for (let x = 6 + L; x < 18 - L / 2; x++) { const k = z * W + x; r.lv[k] = Math.max(r.lv[k], L); r.wm[k] = 1; }
-  for (let z = 28; z < 36; z++) for (let x = 28; x < 38; x++) r.ground[z * W + x] = 'water';
-  for (const [x, z] of [[30, 10], [34, 12], [10, 30], [14, 34], [36, 20]]) { const o = { id: H.makeId('o'), t: 'tree', x, z }; if (H.canPlace(r, o, ts)) r.objects[o.id] = o; }
-  r.quads = [];
-  for (let qz = 0; qz < 4; qz++) for (let qx = 0; qx < 4; qx++) r.quads.push([Math.min(W - 4, Math.max(4, (qx + 0.5) * W / 4)), Math.min(Hh - 4, Math.max(4, (qz + 0.5) * Hh / 4))]);
-  r.spawn = { x: W / 2, z: Hh - 6 };
+  // mesmo molde das ilhas das missões: 16 quadrantes de arena ligados por quadrantes de caminho,
+  // com montanhas entre eles — chão branco quadriculado nas arenas e deque nos caminhos
+  const A = arenaMap(H, world, 'sala_testes', 'Sala de testes', { W: 64, Hh: 64, seed: 7, biome: 'teste' });
+  const r = A.r;
   r.temp = true;
-  world.rooms[r.id] = r;
   return r;
 }
 

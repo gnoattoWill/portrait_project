@@ -1,8 +1,15 @@
 // Versão da build e histórico de mudanças (aparece em Configurações → Versão).
 // A cada build nova: aumentar VERSION e acrescentar uma entrada no topo do CHANGELOG.
-export const VERSION = '0.45';
+export const VERSION = '0.46';
 
 export const CHANGELOG = [
+  { v: '0.46', date: '2026-11-30', items: [
+    'Pontos de ancoragem nos personagens: ombro direito, ombro esquerdo, mão direita e mão esquerda. Os braços são parábolas ligando cada ombro à sua mão. Dá para ajustar a posição dos ombros e mostrar os pontos (Animações).',
+    'Aba nova "Chefes" nas configurações: cada chefe com suas habilidades e variáveis (vida, dano, velocidade, tamanho, visão, alcance, ataque escondido, área no chão, efeito e casco), com a opção de personalizar cada um.',
+    'Os pedaços que caem do chefe vão direto para o inventário.',
+    'Sala de testes no molde das missões: quadrantes de arena (piso quadriculado) ligados por quadrantes de caminho (deque), com montanhas entre eles.',
+    'Botões para limpar só os chefes, só os bichos, só os NPCs ou tudo da sala de testes.',
+  ] },
   { v: '0.45', date: '2026-11-30', items: [
     'Personagem centralizado na colisão: o voo do god mode deixava ele flutuando acima do chão; agora só sobe por cima de paredes.',
     'Braços novos: uma curva (parábola) do ombro até a mão, com contorno, manga na cor da roupa e mão na cor da pele. Grossura e curva ajustáveis em Animações.',

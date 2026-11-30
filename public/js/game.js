@@ -6,7 +6,7 @@ import { WorldView } from './renderer.js';
 import { Avatar, PlayerController } from './avatar.js';
 import { Input } from './input.js';
 import { Net } from './net.js';
-import { settings, onSettings, setSetting, shownNum } from './settings.js';
+import { settings, onSettings, setSetting, shownNum, bossCustom } from './settings.js';
 import { saveGame } from './storage.js';
 import { NpcManager, Pickups, Projectiles } from './npc.js';
 import { InkLayer } from './ink.js';
@@ -1488,7 +1488,7 @@ export class Game extends EventTarget {
     // a ilha é gerada de novo a cada ida (as antigas saem da memória)
     for (const k of Object.keys(this.world.rooms)) if (k.startsWith('isl_') && k !== this.roomId) delete this.world.rooms[k];
     this.destroyed?.clear(); this.objHp?.clear(); this.clearHazards();
-    const m = MISSIONS.find(m => m.id === id), r = m && missionStart(this.world, m, { tierHp: settings.tierHpMul / 100, tierDmg: settings.tierDmgAdd });
+    const m = MISSIONS.find(m => m.id === id), r = m && missionStart(this.world, m, { tierHp: settings.tierHpMul / 100, tierDmg: settings.tierDmgAdd, bossOverride: bossCustom(m.id) });
     if (!r) return this.toast('Essa ilha não existe neste mundo.');
     // a ilha volta completa: todos os inimigos e o chefe renascem
     for (const room of Object.values(this.world.rooms)) if (room.id === r.id || room.id.startsWith(r.id + '_') || Object.values(room.npcs).some(n => n.mission === id))
@@ -1949,8 +1949,8 @@ export class Game extends EventTarget {
     const p = this.player, x = p.x + (Math.random() - 0.5) * 3, z = p.z - 5;
     let def;
     if (kind === 'boss') {
-      const m = MISSIONS.find(mm => mm.id === key), b = m.boss;
-      def = { ...BOSS_BASE, ...b, x, z, mission: 'test', respawn: 0, radius: 99, hostile: true, attackable: true, special: b.special || '', hazard: b.hazard || '', status: b.status || '', shell: b.shell || '', partShape: b.part?.shape || '', partId: 'p_' + m.id, tierMul: 1 };
+      const m = MISSIONS.find(mm => mm.id === key), b = { ...m.boss, ...(bossCustom(m.id) || {}) };
+      def = { ...BOSS_BASE, ...b, x, z, mission: 'test', respawn: 0, radius: 99, hostile: true, attackable: true, special: b.special || '', hazard: b.hazard || '', status: b.status || '', shell: b.shell || '', partShape: b.part?.shape || '', partId: 'p_' + m.id, tierMul: 1, hpMul: b.hpMul || 1 };
     } else if (kind === 'mob') def = { ...MOB_TYPES[key], x, z, behavior: 'wander', radius: 3, hostile: true, attackable: true, respawn: 0 };
     else def = { name: 'Morador', sprite: 'person', look: randomLook(), x, z, behavior: 'wander', radius: 3, dialog: ['Oi! Estou só testando.'] };
     const s = sanitizeNpc({ id: makeId('n'), ...def });
@@ -1958,7 +1958,17 @@ export class Game extends EventTarget {
     this.room.npcs[s.id] = s;
     this.npcs.spawn(s);
   }
-  testClear() { if (this.roomId !== 'sala_testes') return; this.room.npcs = {}; this.npcs.setRoom(this.room); this.clearHazards(); }
+  // limpar da sala de testes: 'boss', 'mob', 'npc' ou tudo
+  testClear(kind = null) {
+    if (this.roomId !== 'sala_testes') return 0;
+    let n = 0;
+    for (const [id, d] of Object.entries(this.room.npcs)) {
+      const k = d.boss ? 'boss' : d.hostile ? 'mob' : 'npc';
+      if (!kind || kind === k) { delete this.room.npcs[id]; n++; }
+    }
+    this.npcs.setRoom(this.room); if (!kind || kind === 'boss') this.clearHazards();
+    return n;
+  }
   // emote do jogador (e para os outros no multijogador, pelo chat)
   doEmote(icon) {
     this.player.emote(icon); sound.play('ui');

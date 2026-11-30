@@ -457,7 +457,7 @@ export class NpcManager {
   bossBreak(s) {
     const g = this.game, { def, av } = s;
     s.partDropped = true;
-    if (def.partId && ITEMS[def.partId]) g.pickups.drop(def.partId, av.x + 0.8, av.z + 0.4);
+    if (def.partId && ITEMS[def.partId]) g.gainItem(def.partId, 1, av.x, av.z); // vai direto para o inventário
     g.floatText(av.x, av.z, 'uma parte caiu!', 'alert', av.h + 0.5); sound.play('crash'); g.hitFeedback(1.4, false);
     if (def.sprite === 'person') { const l = { ...(def.look || {}), hat: 'none' }; av.setProfile(def.name, l); return; }
     const e = g.view.ts.get(def.sprite);
