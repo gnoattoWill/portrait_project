@@ -1,4 +1,5 @@
 import { settings } from './settings.js';
+import { MISSIONS, tierOf } from '/shared/missions.js';
 // Itens do inventário. kind: 'food' (cura), 'weapon' (equipável), 'material', 'hat' (muda chapéu).
 const s = (body, vb = '0 0 48 48') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}">${body}</svg>`;
 
@@ -30,6 +31,11 @@ export const ITEMS = {
     svg: s('<path d="M18 6h12v8q10 6 10 16q0 12 -16 12q-16 0 -16 -12q0 -10 10 -16z" fill="#4a2a5e" stroke="#24323a" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 30q10 -6 20 0" stroke="#9a6aba" stroke-width="2.4" fill="none"/>') },
   eye: { name: 'Olho do Polvo Gigante', kind: 'part', rare: true, desc: 'Brilha no escuro. Troféu do chefe da caverna.',
     svg: s('<circle cx="24" cy="24" r="17" fill="#ffd27a" stroke="#24323a" stroke-width="1.8" stroke-linejoin="round"/><circle cx="24" cy="25" r="7" fill="#24323a"/><circle cx="21" cy="21" r="2.4" fill="#fff"/>') },
+  // ---- remédios: curam o estado e protegem dele por um tempo ----
+  antidote: { name: 'Antídoto', kind: 'food', cure: 'poison', desc: 'Cura o veneno e protege dele por um tempo.', svg: '' },
+  burnheal: { name: 'Pomada de babosa', kind: 'food', cure: 'fire', desc: 'Apaga a queimadura e protege do fogo por um tempo.', svg: '' },
+  wakeup: { name: 'Chá desperta', kind: 'food', cure: 'sleep', desc: 'Acorda e protege do sono por um tempo.', svg: '' },
+  antipara: { name: 'Tônico de guaraná', kind: 'food', cure: 'paralysis', desc: 'Tira a paralisia e protege dela por um tempo.', svg: '' },
   coin: { name: 'Moeda', kind: 'money', desc: 'Dinheiro para a vendedora e o ferreiro.',
     svg: s('<circle cx="24" cy="24" r="17" fill="#e0a83a" stroke="#24323a" stroke-width="1.8"/><circle cx="24" cy="24" r="11.5" fill="none" stroke="#b8822a" stroke-width="2"/><path d="M24 16v16M20 20h7a3 3 0 0 1 0 6h-6" stroke="#8a5a1a" stroke-width="2.4" fill="none" stroke-linecap="round"/>') },
 };
@@ -103,6 +109,36 @@ function weaponIcon(id) {
 // ícone das armaduras: coletinho na cor do material
 function armorIcon(c) { return s(`<path d="M14 8l6 -2q4 6 8 0l6 2l8 8l-5 7l-3 -2v22h-20v-22l-3 2l-5 -7z" fill="${c}" stroke="#24323a" stroke-width="1.8" stroke-linejoin="round"/><path d="M18 24h12M18 31h12" stroke="#24323a" stroke-width="1.2" opacity=".5"/>`); }
 
+// ---- remédios: frasquinhos coloridos ----
+const CURE_COLOR = { antidote: '#6ac04a', burnheal: '#7ac0a0', wakeup: '#8a5a34', antipara: '#e0a83a' };
+for (const [id, c] of Object.entries(CURE_COLOR)) ITEMS[id].svg = s(`<path d="M19 8h10v7q9 5 9 15q0 11 -14 11q-14 0 -14 -11q0 -10 9 -15z" fill="${c}" stroke="#24323a" stroke-width="1.8" stroke-linejoin="round"/><rect x="17" y="4" width="14" height="5" rx="1.5" fill="#8a6a48" stroke="#24323a" stroke-width="1.6"/><path d="M16 28q8 -4 16 0" stroke="#fff" stroke-width="2" opacity=".6" fill="none"/>`);
+// ---- troféus e equipamentos dos chefes (um de cada por missão) ----
+export const ELEMENT_NAME = { poison: 'veneno', fire: 'fogo', sleep: 'sono', paralysis: 'paralisia' };
+const shade = (hex, f) => { const n = parseInt(hex.slice(1), 16), c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(v => Math.max(0, Math.min(255, Math.round(v * f)))); return '#' + ((1 << 24) | (c[0] << 16) | (c[1] << 8) | c[2]).toString(16).slice(1); };
+function partSvg(shape, c) {
+  const K = '#24323a', O = `stroke="${K}" stroke-width="1.8" stroke-linejoin="round"`;
+  if (shape === 'fang') return s(`<path d="M14 8q10 -4 20 0q-2 22 -10 34q-8 -12 -10 -34z" fill="#f2ede2" ${O}/><path d="M14 8q10 -4 20 0v6q-10 -3 -20 0z" fill="${c}" ${O}/>`);
+  if (shape === 'scale') return s(`<path d="M24 6q16 6 16 20q0 14 -16 18q-16 -4 -16 -18q0 -14 16 -20z" fill="${c}" ${O}/><path d="M16 22q8 -6 16 0M18 31q6 -4 12 0" stroke="${shade(c, 0.7)}" stroke-width="2" fill="none"/>`);
+  if (shape === 'feather') return s(`<path d="M10 40q4 -26 28 -32q-2 22 -28 32z" fill="${c}" ${O}/><path d="M10 40l24 -28" stroke="${shade(c, 0.6)}" stroke-width="1.8"/>`);
+  if (shape === 'horn') return s(`<path d="M12 42q-2 -22 14 -34q10 -6 12 0q-14 8 -14 34z" fill="${c}" ${O}/><path d="M18 30l6 -2M20 22l6 -2" stroke="${shade(c, 0.6)}" stroke-width="1.6"/>`);
+  if (shape === 'hat') return s(`<path d="M10 34q0 -22 14 -24q14 2 14 24z" fill="${c}" ${O}/><rect x="6" y="32" width="36" height="6" rx="3" fill="${shade(c, 0.75)}" ${O}/>`);
+  return s(`<circle cx="24" cy="24" r="15" fill="${c}" ${O}/><circle cx="19" cy="19" r="4" fill="#fff" opacity=".55"/>`);
+}
+const WTYPE_OF = { sword_shield: 'sword_shield', dual_swords: 'dual', spear_shield: 'spear_shield', cleaver: 'cleaver', greatsword: 'greatsword' };
+const MOTIONS_OF = { sword_shield: ['swing', 'swingBack'], dual: ['swing', 'swingBack'], spear_shield: ['thrust', 'thrust'], cleaver: ['swing', 'swingBack'], greatsword: ['swing', 'thrust'] };
+export const BOSS_GEAR = [];
+for (const m of MISSIONS) {
+  const b = m.boss, tier = tierOf(m);
+  if (!b?.part) continue;
+  ITEMS['p_' + m.id] = { name: b.part.name, kind: 'part', rare: true, desc: `Troféu do chefe ${b.name} (${m.name}).`, svg: partSvg(b.part.shape, b.part.color) };
+  const gid = 'g_' + m.id, gr = b.gear;
+  if (gr?.weapon) {
+    const wt = WTYPE_OF[gr.weapon] || 'sword_shield';
+    ITEMS[gid] = { name: gr.name, kind: 'weapon', wtype: wt, gear: true, tier, element: gr.element || '', motions: MOTIONS_OF[wt], blade: gr.color, edge: shade(gr.color, 0.65), hilt: '#3a2a20',
+      desc: `Feita com ${b.part.name}. Pasta ${m.folder}.` + (gr.element ? ` Golpes podem causar ${ELEMENT_NAME[gr.element]}.` : ''), svg: '' };
+  } else if (gr?.armor) ITEMS[gid] = { name: gr.name, kind: 'armor', color: gr.armor, gear: true, tier, desc: `Feita com ${b.part.name}. Pasta ${m.folder}.`, svg: '' };
+  if (ITEMS[gid]) BOSS_GEAR.push(gid);
+}
 for (const id of Object.keys(ITEMS)) {
   const it = ITEMS[id];
   if (it.kind === 'weapon') { it.svg = weaponSvg(id); it.icon = weaponIcon(id); if (it.wtype === 'sword_shield' || it.wtype === 'spear_shield' || it.wtype === 'dual') it.svg = it.icon; it.hand = weaponSvg(id); }
@@ -122,7 +158,8 @@ export function weaponStats(id) {
   const t = ITEMS[id]?.wtype;
   if (!t) return null;
   const g = k => settings['w_' + t + '_' + k];
-  return { type: t, ...WEAPON_TYPES[t], damage: g('dmg'), range: g('range'), arc: g('arc'), stamina: g('stam'), cooldown: g('cd'), block: g('block') || 0, cost: g('cost'), lunge: g('lunge'), knock: g('knock'), hit: g('hit') || 0,
+  const it = ITEMS[id], gm = it.gear ? settings.bossGearDmg / 100 * (1 + (it.tier - 1) * settings.bossGearTierDmg / 100) : 1;
+  return { type: t, ...WEAPON_TYPES[t], element: it.element || '', gear: !!it.gear, damage: +(g('dmg') * gm).toFixed(2), range: g('range'), arc: g('arc'), stamina: g('stam'), cooldown: g('cd'), block: g('block') || 0, cost: it.gear ? settings.bossGearCost * it.tier : g('cost'), lunge: g('lunge'), knock: g('knock'), hit: g('hit') || 0,
     // a lâmina tem o tamanho do alcance: da mão (≈0,42 do corpo no golpe) até a ponta
     len: Math.max(0.5, (g('range') - 0.42) / 0.62) * (g('size') || 100) / 100 };
 }
@@ -139,11 +176,18 @@ export const RECIPES = {
   armor_leather: { tentacle: 3, feather: 2 },
   armor_iron: { eye: 1, claw: 4, spine: 2 },
 };
-export const PART_IDS = ['claw', 'feather', 'tentacle', 'spine', 'crown', 'ink', 'eye'];
+// equipamentos dos chefes: o troféu do chefe + partes comuns (quantidades nas configurações)
+for (const gid of BOSS_GEAR) {
+  const pid = 'p_' + gid.slice(2);
+  Object.defineProperty(RECIPES, gid, { enumerable: true, get: () => ({ [pid]: settings.bossGearParts, ...(settings.bossGearCommon > 0 ? { claw: settings.bossGearCommon } : {}) }) });
+}
+export const PART_IDS = ['claw', 'feather', 'tentacle', 'spine', 'crown', 'ink', 'eye', ...Object.keys(ITEMS).filter(id => id.startsWith('p_'))];
 export const WEAPON_IDS = Object.keys(ITEMS).filter(id => ITEMS[id].wtype);
-export const ARMOR_IDS = ['armor_leather', 'armor_iron'];
+export const ARMOR_IDS = ['armor_leather', 'armor_iron', ...BOSS_GEAR.filter(id => ITEMS[id].kind === 'armor')];
 export function armorStats(id) {
   if (id === 'armor_leather') return { def: settings.armorLeatherDef, cost: settings.armorLeatherCost };
   if (id === 'armor_iron') return { def: settings.armorIronDef, cost: settings.armorIronCost };
+  const it = ITEMS[id];
+  if (it?.gear && it.kind === 'armor') return { def: Math.min(90, settings.bossGearDef + (it.tier - 1) * settings.bossGearDefTier), cost: settings.bossGearCost * it.tier };
   return null;
 }

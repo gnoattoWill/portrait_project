@@ -5,9 +5,11 @@
 
 import { DEFAULT_TILESET, TILESET_VERSION, RETIRED_IDS, GROUND_REMAP, tilesetMap } from './tileset.js';
 import { sanitizeTerrain, resizeTerrain, applyTerrainOp, plateau, bridge, house, ensureTerrain } from './terrain.js';
-import { buildMissionIslands, buildVillage } from './islands.js';
+import { buildMissionRoom, buildVillage } from './islands.js';
+import { MISSIONS, MISSION_FOLDERS, tierOf } from './missions.js';
+export { MISSIONS, MISSION_FOLDERS, STORY, folderUnlocked, tierOf } from './missions.js';
 
-export const WORLD_VERSION = 9;
+export const WORLD_VERSION = 10;
 
 export function makeId(prefix = '') {
   // crypto.randomUUID não existe em contextos http (LAN), então usamos Math.random
@@ -70,6 +72,7 @@ export function sanitizeNpc(n) {
   };
   if (n.look && typeof n.look === 'object') out.look = { ...n.look };
   if (Number(n.scale) && Number(n.scale) !== 1) out.scale = Math.max(0.3, Math.min(4, Number(n.scale)));
+  for (const k of ['special', 'hazard', 'status', 'shell', 'partShape', 'partId']) if (typeof n[k] === 'string' && n[k]) out[k] = n[k].slice(0, 24);
   return out;
 }
 
@@ -316,6 +319,7 @@ export function sanitizeEntry(e) {
   if (!out.svg && !out.sheet) return null;
   if (out.cat === 'ground') {
     out.walk = e.walk !== false;
+    if (e.slow) out.slow = true; // água rasa: anda devagar
     out.height = 0; // mapa sempre plano
     out.side = typeof e.side === 'string' ? e.side : '#7a5a3a';
   } else if (out.cat === 'struct') {
@@ -339,6 +343,9 @@ function normalizeRoom(r) {
   if (r.spawn) room.spawn = { x: +r.spawn.x || room.w / 2, z: +r.spawn.z || room.h / 2 };
   if (r.npcs) for (const n of Object.values(r.npcs)) { const s = sanitizeNpc(n); if (s) room.npcs[s.id] = s; }
   sanitizeTerrain(room, r); // níveis, rampas, plataformas e detalhes
+  if (Array.isArray(r.quads)) room.quads = r.quads.filter(q => Array.isArray(q) && q.length === 2).map(q => [+q[0], +q[1]]).slice(0, 9);
+  if (r.temp) room.temp = true;
+  if (typeof r.mission === 'string') room.mission = r.mission.slice(0, 24);
   return room;
 }
 
@@ -377,7 +384,8 @@ export function normalizeWorld(w) {
   if ((w.version || 1) < 5) ensureHub(out); // ilha das ervas e NPC da rede
   if ((w.version || 1) < 6) addVerticality(out); // cavernas com níveis e casa de pedra
   else if ((w.version || 1) < 7) hubHouse(out); // 0.36 → estruturas de polígonos simples (casa de pedra)
-  if ((w.version || 1) < 9) bigIslands(out); // 0.40: só as ilhas dos biomas (grandes, uma zona) e a ilha principal pequena com a vila
+  if ((w.version || 1) < 9) bigIslands(out);
+  for (const k of Object.keys(out.rooms)) if (k.startsWith('isl_') && (w.version || 1) < 10) delete out.rooms[k]; // 0.41: ilhas das missões são geradas na hora // 0.40: só as ilhas dos biomas (grandes, uma zona) e a ilha principal pequena com a vila
   out.rooms.main.outdoor = true;
   out.rooms.main.wall = null;
   return out;
@@ -385,19 +393,9 @@ export function normalizeWorld(w) {
 
 // ---------- Hub e missões ----------
 // Missões: ir a outra ilha (ou à caverna) e derrotar o chefe. Repetíveis.
-export const MISSIONS = [
-  { id: 'caatinga', folder: 'easy', name: 'Sertão da Caatinga', desc: 'Calangos e escorpiões no sertão seco, entre mandacarus. Derrote o Escorpião-rei na toca.', room: 'isl_caatinga', reward: 40 },
-  { id: 'amazon', folder: 'medium', name: 'Selva Amazônica', desc: 'Jararacas e onças na mata fechada, entre samaúmas e rios. Derrote a Onça-pintada.', room: 'isl_amazon', reward: 55 },
-  { id: 'cerrado', folder: 'medium', name: 'Cerrado', desc: 'Lobos-guará e calangos entre ipês, buritis e cupinzeiros. Derrote o Tamanduá-bandeira.', room: 'isl_cerrado', reward: 55 },
-  { id: 'pantanal', folder: 'hard', name: 'Pantanal', desc: 'Jacarés nas lagoas e brejos com tuiuiús. Derrote o Jacaré-açu.', room: 'isl_pantanal', reward: 75 },
-];
 
-// pastas de missões (por dificuldade + suprimentos)
-export const MISSION_FOLDERS = [
-  { id: 'easy', name: 'Missões fáceis', icon: '🟢' },
-  { id: 'medium', name: 'Missões médias', icon: '🟡' },
-  { id: 'hard', name: 'Missões difíceis', icon: '🔴' },
-];
+
+
 
 // ilha simples: mar em volta, areia, um pouco de grama e coqueiros
 function makeIsland(world, id, name, W, H, seed) {
@@ -554,8 +552,8 @@ function linkZones(world, a, b, ax, az, bx, bz) {
 // ilhas das missões grandes (montanhas, cavernas, biomas) e a ilha principal maior com a vila
 function bigIslands(world) {
   const H = { createRoom, sanitizeNpc, makeId, canPlace, tilesetMap, mulberry32, linkZones };
-  buildMissionIslands(H, world);
   buildVillage(H, world);
+  for (const k of Object.keys(world.rooms)) if (k.startsWith('isl_')) delete world.rooms[k];
 }
 export function addVerticality(world) {
   for (const r of Object.values(world.rooms)) {
@@ -579,9 +577,16 @@ function hubHouse(world) {
 }
 
 // sala onde a missão começa (ilha ou entrada da caverna)
-export function missionStart(world, m) {
-  if (m.room === 'cave') return Object.values(world.rooms).find(r => r.kind === 'cave' && r.name === 'Caverna') || Object.values(world.rooms).find(r => Object.values(r.npcs).some(n => n.mission === 'cave'));
-  return world.rooms[m.room];
+export function missionStart(world, m, opt = {}) {
+  const id = 'isl_' + m.id;
+  if (!world.rooms[id]) buildMissionRoom({ createRoom, sanitizeNpc, makeId, canPlace, tilesetMap, mulberry32 }, world, m, tierOf(m), opt);
+  return world.rooms[id];
+}
+// salas temporárias (ilhas das missões) não vão para o save
+export function saveableWorld(world) {
+  const rooms = {};
+  for (const [k, r] of Object.entries(world.rooms)) if (!r.temp && !k.startsWith('isl_')) rooms[k] = r;
+  return { ...world, rooms };
 }
 
 // ---------- Mundo padrão: ilha de praia ----------

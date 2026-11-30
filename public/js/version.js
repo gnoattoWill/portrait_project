@@ -1,8 +1,21 @@
 // Versão da build e histórico de mudanças (aparece em Configurações → Versão).
 // A cada build nova: aumentar VERSION e acrescentar uma entrada no topo do CHANGELOG.
-export const VERSION = '0.40';
+export const VERSION = '0.41';
 
 export const CHANGELOG = [
+  { v: '0.41', date: '2026-11-30', items: [
+    'Tela inicial: a câmera fica parada onde o jogo começa, com o seu personagem; é só tocar para jogar. Tudo o mais foi para o botão Opções, incluindo ajustar a câmera do menu (zoom, inclinação, giro, altura, posição e campo de visão).',
+    'Personalização com miniatura de cada opção, o personagem à esquerda e o cenário 3D do jogo ao fundo.',
+    'Missões em pastas I a V (20 missões); cada pasta abre depois de completar 4 missões da anterior. História em capítulos que avança com as missões (Missões → História).',
+    'Chefes novos, vários do folclore: Sapo-cururu, Tatu-canastra, Macaco-prego, Cágado, Poraquê, Saci, Curupira, Boto, Boitatá, Iara, Cuca, Lobisomem, Mula-sem-cabeça, Mapinguari, Caipora e Boiuna.',
+    'IA dos chefes com pilha de objetivos: patrulham os 9 quadrantes da ilha, caçam, fogem para outro quadrante depois de apanhar e voltam a atacar. Com pouca vida uma parte cai (aparece no sprite e o troféu fica no chão); com muito pouca, mancam e respiram pesado.',
+    'Ataques escondidos com sombra de aviso: chefes que mergulham na água rasa, que cavam e surgem do chão, e que pulam nas árvores e caem em cima. Áreas no chão: poça de veneno, rastro de fogo, buraco que deixa lento e névoa de sono.',
+    'Chefes com casco: golpes de um lado do corpo quase não doem (o Cágado atrás, o Curupira na frente).',
+    'Estados: veneno, fogo, sono e paralisia, com remédios na Marta que curam e protegem por um tempo. A água rasa agora dá para andar (devagar) e apaga o fogo.',
+    'Troféus e equipamentos de todos os chefes no ferreiro (armas com efeito de veneno, fogo, sono ou paralisia) e configurações para regular dano, proteção e preço.',
+    'Árvores, plantas e pedras podem ser destruídas pelo jogador e pelos chefes, e voltam a crescer.',
+    'Ilhas das missões são geradas na hora e não ocupam mais espaço no save. Dá para escalar paredes bem mais altas. Opções para esconder a barra de vida dos inimigos e dos chefes.',
+  ] },
   { v: '0.40', date: '2026-11-30', items: [
     'Tela de título nova: seu personagem aparece na ilha com a arma e a armadura do save, e "Toque para jogar" pulsando. Deslize para os lados para trocar de save; no fim há uma folha em branco para criar um jogo novo.',
     'Personalização em tela cheia: personagem à esquerda e opções à direita (como a conversa com NPCs), com novos cabelos, olhos, bocas, óculos, barba, estampas, chapéus, acessórios e mais cores.',

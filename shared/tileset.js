@@ -8,7 +8,7 @@
 //  objetos: w,h (tamanho em unidades do mundo), solid, flat (deitado no chão),
 //           fw,fd (pegada em tiles: largura x profundidade)
 
-export const TILESET_VERSION = 17;
+export const TILESET_VERSION = 18;
 
 const L = '#24323a'; // traço
 const O = `stroke="${L}" stroke-width="1.8" stroke-linejoin="round"`;
@@ -32,7 +32,7 @@ export const DEFAULT_TILESET = [
     svg: g('<path d="M8 20l2 -5l2 5M30 40l2 -5l2 5M46 14l2 -5l2 5M52 48l2 -5l2 5M16 52l2 -5l2 5" stroke="#5e8a46" stroke-width="1.4" fill="none"/>', '#79a85a') },
   { id: 'path', name: 'Deque de madeira', cat: 'ground', walk: true, side: '#5e4632',
     svg: g('<rect y="0" width="64" height="15" fill="#a88560"/><rect y="16" width="64" height="15" fill="#9c7b56"/><rect y="32" width="64" height="15" fill="#a88560"/><rect y="48" width="64" height="16" fill="#9c7b56"/>' + dots('#5e4632', [[4, 7], [60, 7], [4, 23], [60, 23], [4, 39], [60, 39], [4, 56], [60, 56]], 1), '#6e5238') },
-  { id: 'water', name: 'Água rasa', cat: 'ground', walk: false, side: '#2a8a9a',
+  { id: 'water', name: 'Água rasa', cat: 'ground', walk: true, slow: true, side: '#2a8a9a',
     svg: g('<path d="M6 20q5 -3 10 0t10 0M34 44q5 -3 10 0t10 0" stroke="#bfeef0" stroke-width="1.6" fill="none" opacity=".8"/>', '#4fb6c2') },
   { id: 'deepwater', name: 'Mar', cat: 'ground', walk: false, side: '#1a5a74',
     svg: g('<path d="M10 30q5 -3 10 0t10 0" stroke="#7fc6d6" stroke-width="1.4" fill="none" opacity=".7"/>', '#2b7c98') },
@@ -182,6 +182,20 @@ export const DEFAULT_TILESET = [
   { id: 'urchin', name: 'Ouriço', cat: 'creature', w: 0.75, h: 0.6,
     svg: S('0 0 60 48', Array.from({ length: 13 }, (_, i) => { const a = Math.PI + i / 12 * Math.PI; return `<path d="M30 34L${30 + Math.cos(a) * 28} ${34 + Math.sin(a) * 30}" stroke="#2a2440" stroke-width="2.4"/>`; }).join('') + `<ellipse cx="30" cy="36" rx="18" ry="12" fill="#3e3460" ${O}/><circle cx="24" cy="34" r="2" fill="#ffd27a"/><circle cx="36" cy="34" r="2" fill="#ffd27a"/>`) },
   // animais dos biomas
+  { id: 'frog', name: 'Sapo', cat: 'creature', w: 1.0, h: 0.8,
+    svg: S('0 0 72 56', `<path d="M8 50q-6 -2 -4 -10l10 2M64 50q6 -2 4 -10l-10 2" fill="#5e7a3a" ${O}/><ellipse cx="36" cy="38" rx="26" ry="16" fill="#7a9a4a" ${O}/><ellipse cx="36" cy="44" rx="16" ry="8" fill="#d8d0a0"/><circle cx="22" cy="20" r="8" fill="#7a9a4a" ${O}/><circle cx="50" cy="20" r="8" fill="#7a9a4a" ${O}/><circle cx="22" cy="19" r="4" fill="#f2d060" ${O}/><circle cx="50" cy="19" r="4" fill="#f2d060" ${O}/><path d="M20 19h4M48 19h4" stroke="${L}" stroke-width="2"/><path d="M24 34q12 6 24 0" stroke="${L}" stroke-width="2" fill="none"/>` + [[16, 36], [56, 34], [30, 28], [44, 30]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.4" fill="#5e7a3a"/>`).join('')) },
+  { id: 'armadillo', name: 'Tatu', cat: 'creature', w: 1.3, h: 0.75,
+    svg: S('0 0 84 48', `<path d="M8 34l-6 4l8 2" fill="#8a7a64" ${O}/><path d="M22 46v-8M34 46v-8M54 46v-8M64 46v-8" stroke="${L}" stroke-width="5" stroke-linecap="round"/><path d="M10 38q0 -32 34 -32q30 0 30 32z" fill="#a8977f" ${O}/><path d="M24 12q-2 14 0 26M36 8q-2 16 0 30M48 8q2 16 0 30M60 12q2 14 0 26" stroke="#7a6a54" stroke-width="2.4" fill="none"/><path d="M70 30q10 -4 12 4q-4 6 -12 4z" fill="#c4b08a" ${O}/><path d="M72 22l2 -8l4 8" fill="#c4b08a" ${O}/><circle cx="76" cy="31" r="1.5" fill="${L}"/>`) },
+  { id: 'monkey', name: 'Macaco', cat: 'creature', w: 1.0, h: 1.1,
+    svg: S('0 0 64 72', `<path d="M48 54q16 -2 12 -22" stroke="#7a5034" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M22 70v-12M38 70v-12" stroke="${L}" stroke-width="6" stroke-linecap="round"/><ellipse cx="30" cy="48" rx="15" ry="16" fill="#8a5a3a" ${O}/><path d="M16 44l-10 10M44 44l10 -2" stroke="#8a5a3a" stroke-width="6" stroke-linecap="round"/><circle cx="30" cy="22" r="15" fill="#8a5a3a" ${O}/><circle cx="14" cy="22" r="5" fill="#c4946a" ${O}/><circle cx="46" cy="22" r="5" fill="#c4946a" ${O}/><ellipse cx="30" cy="26" rx="10" ry="8" fill="#e0b48e" ${O}/><circle cx="25" cy="20" r="2" fill="${L}"/><circle cx="35" cy="20" r="2" fill="${L}"/><path d="M26 30q4 3 8 0" stroke="${L}" stroke-width="1.6" fill="none"/><path d="M18 10q12 -8 24 0" stroke="#5e3c28" stroke-width="4" fill="none"/>`) },
+  { id: 'eel', name: 'Poraquê', cat: 'creature', w: 1.6, h: 0.7,
+    svg: S('0 0 100 44', `<path d="M6 26q14 -16 30 0t30 0t28 -6" stroke="${L}" stroke-width="15" fill="none" stroke-linecap="round"/><path d="M6 26q14 -16 30 0t30 0t28 -6" stroke="#4e5e6a" stroke-width="11" fill="none" stroke-linecap="round"/><path d="M8 30q14 -10 28 2t30 0" stroke="#e0b060" stroke-width="3" fill="none"/><circle cx="90" cy="18" r="2" fill="#f2d060"/><path d="M30 8l-4 -6l8 2zM56 34l6 6l-8 -2zM70 8l-2 -7l6 4z" fill="#f2e040" ${O}/>`) },
+  { id: 'dolphin', name: 'Boto', cat: 'creature', w: 1.8, h: 0.9,
+    svg: S('0 0 110 56', `<path d="M8 30q2 -10 14 -8l-6 -12q12 2 16 14" fill="#e890a8" ${O}/><path d="M18 34q20 -26 56 -20q20 4 30 16q-8 4 -20 2q-10 14 -40 14q-20 0 -26 -12z" fill="#f0a8bc" ${O}/><path d="M52 16l6 -12l8 14z" fill="#e890a8" ${O}/><path d="M28 40q24 8 48 -4" stroke="#fde0e8" stroke-width="4" fill="none"/><circle cx="84" cy="24" r="2.2" fill="${L}"/><path d="M58 40l4 10l6 -8z" fill="#e890a8" ${O}/>`) },
+  { id: 'mula', name: 'Mula-sem-cabeça', cat: 'creature', w: 1.9, h: 1.5,
+    svg: S('0 0 100 80', `<path d="M14 40q-10 4 -10 18" stroke="#3a2a20" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M24 78v-24M36 78v-24M64 78v-24M76 78v-24" stroke="${L}" stroke-width="7" stroke-linecap="round"/><path d="M24 78v-24M36 78v-24M64 78v-24M76 78v-24" stroke="#5e4632" stroke-width="4" stroke-linecap="round"/><ellipse cx="50" cy="46" rx="34" ry="14" fill="#6e5238" ${O}/><path d="M72 40l12 -18h8l-4 22z" fill="#6e5238" ${O}/><path d="M86 22q-6 -12 2 -20q2 8 8 4q-2 8 4 10q-6 10 -14 6z" fill="#f08a3a" ${O}/><path d="M88 20q0 -8 4 -10q0 6 4 6q-2 6 -8 4z" fill="#f2d060"/><path d="M28 34h36" stroke="#4e3a28" stroke-width="2"/>`) },
+  { id: 'mapinguari', name: 'Mapinguari', cat: 'creature', w: 2.0, h: 2.4,
+    svg: S('0 0 80 96', `<path d="M24 94v-16M56 94v-16" stroke="${L}" stroke-width="10" stroke-linecap="round"/><path d="M24 94v-16M56 94v-16" stroke="#5e3c28" stroke-width="7" stroke-linecap="round"/><path d="M10 80q-6 -40 10 -56q20 -18 40 0q16 16 10 56z" fill="#6a4a32" ${O}/><path d="M12 50l-10 22M68 50l10 22" stroke="#6a4a32" stroke-width="9" stroke-linecap="round"/><path d="M4 72l-2 6M8 74l0 6M76 72l2 6M72 74l0 6" stroke="${L}" stroke-width="2.4"/><circle cx="40" cy="30" r="9" fill="#f2d060" ${O}/><circle cx="40" cy="31" r="4" fill="${L}"/><path d="M26 54q14 14 28 0q-4 10 -14 10q-10 0 -14 -10z" fill="#3a2a20" ${O}/><path d="M30 56l3 5l3 -5l4 5l4 -5l3 5l3 -5" stroke="#f2ede2" stroke-width="2" fill="none"/>` + [[22, 40], [56, 44], [30, 72], [52, 70]].map(([x, y]) => `<path d="M${x} ${y}l4 6" stroke="#4e3624" stroke-width="2"/>`).join('')) },
   { id: 'snake', name: 'Jararaca', cat: 'creature', w: 1.1, h: 0.55,
     svg: S('0 0 80 40', `<path d="M6 30q10 -14 22 -2t22 0t20 -10" stroke="${L}" stroke-width="11" fill="none" stroke-linecap="round"/><path d="M6 30q10 -14 22 -2t22 0t20 -10" stroke="#8a7a4a" stroke-width="8" fill="none" stroke-linecap="round"/><path d="M16 22l4 4M30 30l4 -2M44 28l4 -4M58 22l3 -4" stroke="#5e4a2e" stroke-width="3"/><ellipse cx="72" cy="16" rx="7" ry="5" fill="#8a7a4a" ${O}/><circle cx="74" cy="14" r="1.4" fill="${L}"/><path d="M79 17l5 1l-4 2" stroke="#d0614a" stroke-width="1.4" fill="none"/>`) },
   { id: 'jaguar', name: 'Onça-pintada', cat: 'creature', w: 1.8, h: 1.1,

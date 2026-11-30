@@ -1,0 +1,166 @@
+// Missões, pastas de dificuldade (I a V), chefes e a história. Usado pelo cliente e pelo servidor.
+// Cada pasta só abre depois de completar ao menos 4 missões da anterior (ajustável).
+// As ilhas das missões são geradas na hora (a partir da semente) e não ficam no save.
+
+export const MISSION_FOLDERS = [
+  { id: 'I', name: 'Pasta I — Biomas', icon: 'Ⅰ', tier: 1 },
+  { id: 'II', name: 'Pasta II — Bichos grandes', icon: 'Ⅱ', tier: 2 },
+  { id: 'III', name: 'Pasta III — Lendas da mata', icon: 'Ⅲ', tier: 3 },
+  { id: 'IV', name: 'Pasta IV — Assombrações', icon: 'Ⅳ', tier: 4 },
+  { id: 'V', name: 'Pasta V — Os antigos', icon: 'Ⅴ', tier: 5 },
+];
+
+// special: ataque escondido (diver: mergulha na água; digger: cava; jumper: pula nas árvores)
+// hazard: área no chão (poison, fire, hole, sleep); status: efeito do golpe; shell: lado com dano reduzido
+// part: troféu que cai quando a vida fica baixa (shape: fang, scale, feather, horn, orb, hat)
+// gear: equipamento feito com o troféu (weapon: tipo de arma; armor: cor)
+export const MISSIONS = [
+  // ---------- I ----------
+  { id: 'caatinga', folder: 'I', name: 'Sertão da Caatinga', biome: 'caatinga', seed: 53, reward: 40,
+    desc: 'Calangos e escorpiões no sertão seco, entre mandacarus. Derrote o Escorpião-rei.',
+    foes: [['lizard', 9], ['scorpion', 6]], high: [['scorpion', 3], ['lizard', 3]],
+    boss: { name: 'Escorpião-rei', sprite: 'scorpion', hp: 30, damage: 2, hue: 30, speed: 1.3, scale: 2.2, hazard: 'poison', status: 'poison',
+      part: { name: 'Ferrão do Escorpião-rei', shape: 'fang', color: '#a86a3a' }, gear: { name: 'Lâmina-ferrão', weapon: 'sword_shield', color: '#a86a3a', element: 'poison' } },
+    story: 'O sertão voltou a respirar. Nas pedras quentes, você achou um desenho antigo: um mapa com mais ilhas além do horizonte.' },
+  { id: 'amazon', folder: 'I', name: 'Selva Amazônica', biome: 'amazon', seed: 41, reward: 55,
+    desc: 'Jararacas e onças na mata fechada, entre samaúmas e rios. Derrote a Onça-pintada.',
+    foes: [['snake', 9], ['jaguar', 4]], high: [['jaguar', 3], ['snake', 3]],
+    boss: { name: 'Onça-pintada', sprite: 'jaguar', hp: 40, damage: 2, speed: 2, scale: 1.5, special: 'jumper',
+      part: { name: 'Presa da Onça', shape: 'fang', color: '#e0a83a' }, gear: { name: 'Garras pintadas', weapon: 'dual_swords', color: '#e0a83a' } },
+    story: 'A onça fugiu para dentro da mata. A Capitã Iara diz que os bichos estão inquietos: algo acordou nas ilhas.' },
+  { id: 'cerrado', folder: 'I', name: 'Cerrado', biome: 'cerrado', seed: 79, reward: 55,
+    desc: 'Lobos-guará e calangos entre ipês, buritis e cupinzeiros. Derrote o Tamanduá-bandeira.',
+    foes: [['wolf', 8], ['lizard', 6], ['snake', 2]], high: [['wolf', 3], ['lizard', 3]],
+    boss: { name: 'Tamanduá-bandeira', sprite: 'anteater', hp: 42, damage: 3, speed: 1.4, scale: 1.4, hazard: 'hole',
+      part: { name: 'Unha do Tamanduá', shape: 'horn', color: '#5e4a3a' }, gear: { name: 'Couraça de cerdas', armor: '#5e4a3a' } },
+    story: 'Os cupinzeiros estavam cheios de marcas de unhas enormes. Alguém está cavando túneis entre as ilhas.' },
+  { id: 'pantanal', folder: 'I', name: 'Pantanal', biome: 'pantanal', seed: 67, reward: 75,
+    desc: 'Jacarés nas lagoas e brejos com tuiuiús. Derrote o Jacaré-açu.',
+    foes: [['caiman', 8], ['snake', 4], ['gull', 3]], high: [['gull', 3], ['snake', 3]],
+    boss: { name: 'Jacaré-açu', sprite: 'caiman', hp: 45, damage: 3, hue: -20, speed: 1.1, scale: 1.8, special: 'diver',
+      part: { name: 'Escama do Jacaré-açu', shape: 'scale', color: '#5e7a4a' }, gear: { name: 'Escamadura', armor: '#5e7a4a' } },
+    story: 'Com os quatro biomas em paz, o mapa antigo se revelou: há bichos gigantes guardando as próximas ilhas.' },
+  // ---------- II ----------
+  { id: 'sapo', folder: 'II', name: 'Lagoa do Sapo-cururu', biome: 'pantanal', seed: 101, reward: 80,
+    desc: 'Um sapo enorme cospe poças de veneno no brejo.',
+    foes: [['caiman', 6], ['frogling', 8]], high: [['gull', 4]],
+    boss: { name: 'Sapo-cururu', sprite: 'frog', hp: 55, damage: 3, speed: 1.3, scale: 1.8, hazard: 'poison', status: 'poison',
+      part: { name: 'Glândula do Cururu', shape: 'orb', color: '#6a8a3e' }, gear: { name: 'Lança peçonhenta', weapon: 'spear_shield', color: '#6a8a3e', element: 'poison' } },
+    story: 'Na barriga da lagoa, uma pedra com um olho pintado. "Os antigos voltaram", disse a Capitã.' },
+  { id: 'tatu', folder: 'II', name: 'Toca do Tatu-canastra', biome: 'cerrado', seed: 113, reward: 80,
+    desc: 'Um tatu gigante cava túneis e surge de surpresa. O casco protege as costas.',
+    foes: [['wolf', 6], ['armadillo', 6]], high: [['lizard', 4]],
+    boss: { name: 'Tatu-canastra', sprite: 'armadillo', hp: 60, damage: 3, speed: 1.4, scale: 1.9, special: 'digger', shell: 'back', hazard: 'hole',
+      part: { name: 'Placa do Tatu-canastra', shape: 'scale', color: '#8a7a64' }, gear: { name: 'Armadura de placas', armor: '#8a7a64' } },
+    story: 'Os túneis do tatu levavam a todas as ilhas. Dentro deles, desenhos de criaturas que ninguém aqui conhecia.' },
+  { id: 'macaco', folder: 'II', name: 'Copa dos Macacos', biome: 'amazon', seed: 127, reward: 85,
+    desc: 'Um macaco-prego enorme pula nas árvores e desce em cima de você.',
+    foes: [['snake', 6], ['monkey', 8]], high: [['monkey', 4]],
+    boss: { name: 'Macaco-prego gigante', sprite: 'monkey', hp: 55, damage: 3, speed: 2.2, scale: 1.8, special: 'jumper',
+      part: { name: 'Pelo dourado', shape: 'feather', color: '#b07a4a' }, gear: { name: 'Bastão de cipó', weapon: 'greatsword', color: '#b07a4a' } },
+    story: 'O macaco deixou cair um colar de sementes. Na ponta, um dente de fogo ainda quente.' },
+  { id: 'cagado', folder: 'II', name: 'Praia do Cágado', biome: 'praia', seed: 139, reward: 90,
+    desc: 'Um cágado gigante com casco duríssimo: bata de frente!',
+    foes: [['crab', 8], ['urchin', 5], ['gull', 3]], high: [['gull', 4]],
+    boss: { name: 'Cágado-gigante', sprite: 'bunny', hp: 70, damage: 3, speed: 0.9, scale: 2.4, shell: 'back', hazard: 'hole',
+      part: { name: 'Casco do Cágado', shape: 'scale', color: '#6a7a4a' }, gear: { name: 'Escudo-casco', weapon: 'sword_shield', color: '#6a7a4a' } },
+    story: 'Quatro bichos gigantes vencidos. A Capitã abriu a gaveta trancada: "agora vêm as lendas".' },
+  // ---------- III ----------
+  { id: 'poraque', folder: 'III', name: 'Rio do Poraquê', biome: 'amazon', seed: 151, reward: 100,
+    desc: 'O peixe-elétrico mergulha nos rios e paralisa quem estiver na água.',
+    foes: [['snake', 8], ['monkey', 5]], high: [['monkey', 4]],
+    boss: { name: 'Poraquê', sprite: 'eel', hp: 60, damage: 3, speed: 1.6, scale: 1.9, special: 'diver', status: 'paralysis',
+      part: { name: 'Faísca do Poraquê', shape: 'orb', color: '#e0d040' }, gear: { name: 'Espadão-raio', weapon: 'greatsword', color: '#e0d040', element: 'paralysis' } },
+    story: 'O rio parou de faiscar. Na margem, pegadas pequenas e viradas para trás.' },
+  { id: 'saci', folder: 'III', name: 'Redemoinho do Saci', biome: 'cerrado', seed: 163, reward: 100,
+    desc: 'O Saci-pererê pula de árvore em árvore e faz você cochilar. Derrube o gorro dele!',
+    foes: [['wolf', 7], ['lizard', 7]], high: [['wolf', 4]],
+    boss: { name: 'Saci-pererê', sprite: 'person', look: { skin: '#5e3c28', hair: 'bald', hat: 'beanie', shirtColor: '#d0614a', pantsColor: '#d0614a', shirt: 'tank', eyes: 'happy', mouth: 'grin' },
+      hp: 55, damage: 2, speed: 2.6, scale: 1.3, special: 'jumper', hazard: 'sleep', status: 'sleep',
+      part: { name: 'Gorro do Saci', shape: 'hat', color: '#d0614a' }, gear: { name: 'Gorro vermelho', armor: '#d0614a' } },
+    story: 'Sem o gorro, o Saci contou um segredo: o Curupira protege a mata e não gosta de visitas.' },
+  { id: 'curupira', folder: 'III', name: 'Mata do Curupira', biome: 'amazon', seed: 177, reward: 110,
+    desc: 'O Curupira tem os pés virados para trás: golpes de frente quase não doem.',
+    foes: [['jaguar', 5], ['monkey', 7]], high: [['monkey', 4]],
+    boss: { name: 'Curupira', sprite: 'person', look: { skin: '#c99872', hair: 'curly', hairColor: '#d0502a', shirt: 'open', shirtColor: '#5e8f4c', pantsColor: '#5e8f4c', eyes: 'big', mouth: 'flat', hat: 'flower' },
+      hp: 65, damage: 3, speed: 2.4, scale: 1.4, special: 'jumper', shell: 'front',
+      part: { name: 'Cabelo de fogo', shape: 'feather', color: '#d0502a' }, gear: { name: 'Cutelo da mata', weapon: 'cleaver', color: '#5e8f4c' } },
+    story: 'O Curupira apontou para o rio: "o boto está levando pescadores para o fundo".' },
+  { id: 'boto', folder: 'III', name: 'Remanso do Boto', biome: 'pantanal', seed: 189, reward: 115,
+    desc: 'O Boto-cor-de-rosa mergulha nas lagoas e canta uma música que dá sono.',
+    foes: [['caiman', 6], ['frogling', 6]], high: [['gull', 4]],
+    boss: { name: 'Boto-cor-de-rosa', sprite: 'dolphin', hp: 70, damage: 3, speed: 1.8, scale: 1.8, special: 'diver', hazard: 'sleep', status: 'sleep',
+      part: { name: 'Pérola do Boto', shape: 'orb', color: '#f0a0b8' }, gear: { name: 'Manto rosado', armor: '#e890a8' } },
+    story: 'As lendas da mata estão em paz. Mas à noite, luzes de fogo correm pelos campos.' },
+  // ---------- IV ----------
+  { id: 'boitata', folder: 'IV', name: 'Campo do Boitatá', biome: 'cerrado', seed: 201, reward: 130,
+    desc: 'A cobra de fogo deixa rastros em chamas. Leve pomada contra queimadura!',
+    foes: [['wolf', 8], ['snake', 6]], high: [['wolf', 4]],
+    boss: { name: 'Boitatá', sprite: 'snake', hp: 80, damage: 4, hue: 150, speed: 2, scale: 2.6, hazard: 'fire', status: 'fire', special: 'digger',
+      part: { name: 'Olho de fogo', shape: 'orb', color: '#f08a3a' }, gear: { name: 'Espada flamejante', weapon: 'sword_shield', color: '#f08a3a', element: 'fire' } },
+    story: 'Do Boitatá sobrou só uma brasa. A Capitã guardou-a num pote: "ela aponta para a lagoa da Iara".' },
+  { id: 'iara', folder: 'IV', name: 'Lagoa da Iara', biome: 'pantanal', seed: 213, reward: 135,
+    desc: 'A Iara canta na água e faz dormir. Fique longe da lagoa ou leve chá desperta.',
+    foes: [['caiman', 7], ['frogling', 6]], high: [['gull', 4]],
+    boss: { name: 'Iara', sprite: 'person', look: { skin: '#e0b48e', hair: 'long', hairColor: '#3f8a6a', shirt: 'tank', shirtColor: '#3f8fa0', pantsColor: '#2f6a8a', hat: 'flower', eyes: 'sleepy', accessory: 'shells' },
+      hp: 75, damage: 3, speed: 1.8, scale: 1.4, special: 'diver', hazard: 'sleep', status: 'sleep',
+      part: { name: 'Flor da Iara', shape: 'hat', color: '#f28aa8' }, gear: { name: 'Lança das águas', weapon: 'spear_shield', color: '#3f8a6a', element: 'sleep' } },
+    story: 'A Iara parou de cantar e chorou: "a Cuca roubou o sono das crianças da vila".' },
+  { id: 'cuca', folder: 'IV', name: 'Gruta da Cuca', biome: 'caatinga', seed: 225, reward: 140,
+    desc: 'A Cuca abre buracos que prendem e joga pó de sono.',
+    foes: [['scorpion', 8], ['lizard', 6]], high: [['scorpion', 4]],
+    boss: { name: 'Cuca', sprite: 'caiman', hp: 85, damage: 4, hue: 60, speed: 1.3, scale: 2.2, hazard: 'hole', status: 'sleep', special: 'digger',
+      part: { name: 'Caldeirão da Cuca', shape: 'orb', color: '#8a6aba' }, gear: { name: 'Couraça da bruxa', armor: '#6a4a8a' } },
+    story: 'Com a Cuca vencida, a vila dormiu bem. Mas um uivo cortou a lua cheia.' },
+  { id: 'lobisomem', folder: 'IV', name: 'Lua do Lobisomem', biome: 'caatinga', seed: 237, reward: 145,
+    desc: 'Rápido, salta de cima das árvores secas. Prepare-se para sangrar... e para correr.',
+    foes: [['wolf', 9], ['scorpion', 5]], high: [['wolf', 5]],
+    boss: { name: 'Lobisomem', sprite: 'wolf', hp: 90, damage: 4, hue: 200, speed: 2.8, scale: 2.1, special: 'jumper', status: 'poison',
+      part: { name: 'Garra do Lobisomem', shape: 'horn', color: '#4e4a5e' }, gear: { name: 'Espadas uivantes', weapon: 'dual_swords', color: '#4e4a5e', element: 'poison' } },
+    story: 'As assombrações sumiram. O mapa antigo mostra agora a última página: os antigos guardiões das ilhas.' },
+  // ---------- V ----------
+  { id: 'mula', folder: 'V', name: 'Estrada da Mula-sem-cabeça', biome: 'caatinga', seed: 251, reward: 170,
+    desc: 'Corre soltando fogo pelo pescoço e deixa rastro de chamas.',
+    foes: [['scorpion', 8], ['wolf', 6]], high: [['wolf', 5]],
+    boss: { name: 'Mula-sem-cabeça', sprite: 'mula', hp: 100, damage: 4, speed: 2.6, scale: 1.9, hazard: 'fire', status: 'fire',
+      part: { name: 'Ferradura em brasa', shape: 'horn', color: '#e0614a' }, gear: { name: 'Cutelo em brasa', weapon: 'cleaver', color: '#e0614a', element: 'fire' } },
+    story: 'A ferradura esfriou e virou ouro. Na mata mais funda, algo enorme se mexeu.' },
+  { id: 'mapinguari', folder: 'V', name: 'Floresta do Mapinguari', biome: 'amazon', seed: 263, reward: 180,
+    desc: 'Gigante de um olho só, cava e surge do chão. Por trás é peludo e mole; pela frente, duro como pedra.',
+    foes: [['jaguar', 6], ['monkey', 8]], high: [['monkey', 5]],
+    boss: { name: 'Mapinguari', sprite: 'mapinguari', hp: 120, damage: 5, speed: 1.3, scale: 2, special: 'digger', shell: 'front', hazard: 'hole',
+      part: { name: 'Olho do Mapinguari', shape: 'orb', color: '#c4553e' }, gear: { name: 'Couraça do gigante', armor: '#6a4a32' } },
+    story: 'Sem o gigante, a mata ficou em silêncio. Só a Caipora ainda corre entre as árvores.' },
+  { id: 'caipora', folder: 'V', name: 'Trilha da Caipora', biome: 'cerrado', seed: 277, reward: 185,
+    desc: 'A dona dos bichos pula nas árvores e paralisa com assobios.',
+    foes: [['wolf', 8], ['armadillo', 6]], high: [['wolf', 5]],
+    boss: { name: 'Caipora', sprite: 'person', look: { skin: '#a8744e', hair: 'afro', hairColor: '#d0502a', shirt: 'hawaii', shirtColor: '#5e8f4c', pantsColor: '#5e4632', hat: 'bandana', eyes: 'big', mouth: 'grin' },
+      hp: 110, damage: 4, speed: 2.6, scale: 1.4, special: 'jumper', status: 'paralysis', hazard: 'sleep',
+      part: { name: 'Bandana da Caipora', shape: 'hat', color: '#5e8f4c' }, gear: { name: 'Espadão da Caipora', weapon: 'greatsword', color: '#5e8f4c', element: 'paralysis' } },
+    story: 'A Caipora fez as pazes: "falta só a Boiuna, a mãe de todos os rios".' },
+  { id: 'boiuna', folder: 'V', name: 'Rio da Boiuna', biome: 'pantanal', seed: 289, reward: 220,
+    desc: 'A Cobra-grande mergulha nas lagoas e cospe veneno. A última lenda.',
+    foes: [['caiman', 9], ['frogling', 6]], high: [['gull', 5]],
+    boss: { name: 'Boiuna', sprite: 'snake', hp: 150, damage: 5, hue: -110, speed: 1.6, scale: 3.2, special: 'diver', hazard: 'poison', status: 'poison',
+      part: { name: 'Coração da Boiuna', shape: 'orb', color: '#3f6a8a' }, gear: { name: 'Armadura da Boiuna', armor: '#2f4a6a' } },
+    story: 'A Boiuna voltou a dormir no fundo do rio. Todas as ilhas estão em paz — e a vila agora conta a sua história.' },
+];
+
+// história: abertura de cada pasta (aparece quando ela abre)
+export const STORY = {
+  I: { title: 'Capítulo I — O mapa da Capitã', text: 'A Capitã Iara guarda um mapa velho com quatro ilhas desenhadas. "Os bichos de lá estão bravos", ela diz. "Alguém precisa ir ver."' },
+  II: { title: 'Capítulo II — Bichos gigantes', text: 'O mapa revelou ilhas novas, guardadas por bichos do tamanho de casas. A Capitã acha que eles fogem de alguma coisa.' },
+  III: { title: 'Capítulo III — Lendas da mata', text: 'Pegadas viradas para trás, redemoinhos que riem, músicas no rio. As lendas que os mais velhos contavam são verdade.' },
+  IV: { title: 'Capítulo IV — Assombrações', text: 'Fogo correndo pelos campos, canto na lagoa, gargalhada na gruta, uivo na lua. As assombrações acordaram.' },
+  V: { title: 'Capítulo V — Os antigos', text: 'A última página do mapa mostra os guardiões mais antigos das ilhas. Depois deles, a paz — ou nada.' },
+};
+
+// pasta aberta? (a primeira sempre; as outras pedem `need` missões da anterior)
+export function folderUnlocked(folderId, doneMissions = {}, need = 4) {
+  const i = MISSION_FOLDERS.findIndex(f => f.id === folderId);
+  if (i <= 0) return true;
+  const prev = MISSION_FOLDERS[i - 1].id;
+  const n = MISSIONS.filter(m => m.folder === prev && doneMissions[m.id]).length;
+  return n >= Math.min(need, MISSIONS.filter(m => m.folder === prev).length) && folderUnlocked(prev, doneMissions, need);
+}
+export const tierOf = m => MISSION_FOLDERS.find(f => f.id === m.folder)?.tier || 1;

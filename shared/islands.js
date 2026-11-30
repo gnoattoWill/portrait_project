@@ -64,6 +64,8 @@ export function mountain(r, cx, cz, rx, rz, levels, mat, seed = 1, ramps = true)
 // caverna: paredes de rocha com teto de pedra, chão de rocha e entrada ao sul
 export function caveRoom(r, x0, z0, w, h, mat = 3) {
   house(r, x0, z0, w, h, 2, [x0 + Math.floor(w / 2), z0 + h - 1], mat, 1);
+  // entrada larga (3 células) para os chefes passarem
+  if (w >= 9) for (const dx of [-1, 1]) { const i = (z0 + h - 1) * r.w + x0 + Math.floor(w / 2) + dx; r.lv[i] = 0; r.wm[i] = 0; r.plat[i] = 2; r.pm[i] = 1; }
   for (let z = z0; z < z0 + h; z++) for (let x = x0; x < x0 + w; x++) if (x >= 0 && z >= 0 && x < r.w && z < r.h) r.ground[z * r.w + x] = 'rock';
   // chão de rocha também na frente da entrada
   const dx = x0 + Math.floor(w / 2);
@@ -173,46 +175,55 @@ const F = {
   octo: { name: 'Polvo', sprite: 'octopus', speed: 1.2, ai: 'ranged', hp: 4, damage: 1, aggro: 8, projSpeed: 6, projDamage: 1, fireRate: 2 },
   urchin: { name: 'Ouriço', sprite: 'urchin', behavior: 'idle', radius: 0, speed: 0, ai: 'ranged', hp: 2, damage: 1, aggro: 6, projSpeed: 5, fireRate: 2.6 },
   gull: { name: 'Gaivota', sprite: 'bat', radius: 5, speed: 2.4, ai: 'melee', hp: 2, damage: 1, windup: 0.3 },
-  snake: { name: 'Jararaca', sprite: 'snake', speed: 1.6, ai: 'charger', hp: 3, damage: 1, windup: 0.5 },
+  snake: { name: 'Jararaca', sprite: 'snake', speed: 1.6, ai: 'charger', hp: 3, damage: 1, windup: 0.5, status: 'poison' },
   jaguar: { name: 'Onça jovem', sprite: 'jaguar', speed: 2.2, ai: 'melee', hp: 5, damage: 1, scale: 0.75 },
   lizard: { name: 'Calango', sprite: 'lizard', speed: 2.6, ai: 'melee', hp: 2, damage: 1, windup: 0.3 },
-  scorpion: { name: 'Escorpião', sprite: 'scorpion', speed: 1.3, ai: 'melee', hp: 4, damage: 1, reach: 1.1 },
+  scorpion: { name: 'Escorpião', sprite: 'scorpion', speed: 1.3, ai: 'melee', hp: 4, damage: 1, reach: 1.1, status: 'poison' },
   caiman: { name: 'Jacaré', sprite: 'caiman', speed: 1.1, ai: 'charger', hp: 6, damage: 2, windup: 0.8 },
   wolf: { name: 'Lobo-guará', sprite: 'wolf', speed: 2.4, ai: 'melee', hp: 4, damage: 1 },
+  frogling: { name: 'Sapinho', sprite: 'frog', speed: 1.6, ai: 'ranged', hp: 3, damage: 1, aggro: 7, projSpeed: 5, projDamage: 1, fireRate: 2.4, scale: 0.6, status: 'poison' },
+  armadillo: { name: 'Tatu-bola', sprite: 'armadillo', speed: 2.2, ai: 'charger', hp: 5, damage: 1, windup: 0.6, scale: 0.7 },
+  monkey: { name: 'Macaco', sprite: 'monkey', speed: 2.6, ai: 'melee', hp: 3, damage: 1, windup: 0.3, scale: 0.75 },
 };
 const BOSS = { behavior: 'idle', radius: 2, ai: 'boss', boss: true, aggro: 9, reach: 1.9, windup: 0.75, projSpeed: 6, projDamage: 1, fireRate: 2.2 };
-export const ISLAND_SPECS = [
-  { id: 'amazon', room: 'isl_amazon', name: 'Selva Amazônica', biome: 'amazon', seed: 41, foes: [['snake', 9], ['jaguar', 4]], high: [['jaguar', 3], ['snake', 3]],
-    boss: { name: 'Onça-pintada', sprite: 'jaguar', hp: 40, damage: 2, speed: 2, scale: 1.5 } },
-  { id: 'caatinga', room: 'isl_caatinga', name: 'Sertão da Caatinga', biome: 'caatinga', seed: 53, foes: [['lizard', 9], ['scorpion', 6]], high: [['scorpion', 3], ['lizard', 3]],
-    boss: { name: 'Escorpião-rei', sprite: 'scorpion', hp: 30, damage: 2, hue: 30, speed: 1.3, scale: 2.2 } },
-  { id: 'pantanal', room: 'isl_pantanal', name: 'Pantanal', biome: 'pantanal', seed: 67, foes: [['caiman', 8], ['snake', 4], ['gull', 3]], high: [['gull', 3], ['snake', 3]],
-    boss: { name: 'Jacaré-açu', sprite: 'caiman', hp: 45, damage: 3, hue: -20, speed: 1.1, scale: 1.8 } },
-  { id: 'cerrado', room: 'isl_cerrado', name: 'Cerrado', biome: 'cerrado', seed: 79, foes: [['wolf', 8], ['lizard', 6], ['snake', 2]], high: [['wolf', 3], ['lizard', 3]],
-    boss: { name: 'Tamanduá-bandeira', sprite: 'anteater', hp: 42, damage: 3, speed: 1.4, scale: 1.4 } },
-];
-
-export function buildMissionIslands(H, world) {
-  const foe = (room, def, extra = {}) => { const s = H.sanitizeNpc({ id: H.makeId('n'), behavior: 'wander', radius: 3, hostile: true, attackable: true, respawn: 0, ...def, ...extra }); room.npcs[s.id] = s; };
+// gera a ilha de uma missão (na hora; não fica no save). tier escala vida, dano e quantidade.
+export function buildMissionRoom(H, world, m, tier = 1, opt = {}) {
+  const foe = (room, def, extra = {}) => { const s = H.sanitizeNpc({ id: H.makeId('n'), behavior: 'wander', radius: 3, hostile: true, attackable: true, respawn: 0, ...def, ...extra }); if (def.status) s.status = def.status; room.npcs[s.id] = s; return s; };
   const ts = H.tilesetMap(world.tileset);
-  for (const k of Object.keys(world.rooms)) if (k.startsWith('isl_')) delete world.rooms[k]; // ilhas antigas saem
-  for (const sp of ISLAND_SPECS) {
-    const A = bigZone(H, world, sp.room, sp.name, { W: 80, Hh: 70, seed: sp.seed, biome: sp.biome, layout: 'big' });
-    const r = A.r, rnd = H.mulberry32(sp.seed * 13);
-    for (const [k, n] of sp.foes) for (let i = 0; i < n; i++) { const [x, z] = foeSpot(r, rnd); foe(r, F[k], { x, z }); }
-    // em cima das montanhas e das torres (só se chega escalando)
-    for (const [k, n] of sp.high) for (let i = 0; i < n; i++) { const [x, z] = foeSpot(r, rnd, null, true); foe(r, F[k], { x, z, radius: 1.5 }); }
-    A.towers.forEach(([x, z], i) => foe(r, F[sp.high[i % sp.high.length][0]], { x: x + 0.5, z: z + 0.5, radius: 0.6 }));
-    const c = A.cave.inner;
-    foe(r, { ...BOSS, ...sp.boss }, { x: (c[0] + c[2]) / 2 + 0.5, z: c[1] + 2.5, mission: sp.id, respawn: 0 });
-    for (let i = 0; i < 2; i++) { const [x, z] = foeSpot(r, rnd, c); foe(r, F[sp.foes[0][0]], { x, z, radius: 1 }); }
-    // ervas medicinais (a Marta faz poções com elas)
-    if (ts.has('herbplant')) for (let i = 0, n = 0; i < 600 && n < 8; i++) {
-      const [x, z] = foeSpot(r, rnd);
-      const o = { id: H.makeId('o'), t: 'herbplant', x: Math.floor(x), z: Math.floor(z) };
-      if (H.canPlace(r, o, ts)) { r.objects[o.id] = o; n++; }
-    }
+  const hpMul = 1 + (tier - 1) * (opt.tierHp ?? 0.35), dmgAdd = Math.floor((tier - 1) * (opt.tierDmg ?? 0.5));
+  const scaled = d => ({ ...d, hp: Math.round(d.hp * hpMul), damage: d.damage + dmgAdd });
+  const A = bigZone(H, world, 'isl_' + m.id, m.name, { W: 80, Hh: 70, seed: m.seed, biome: m.biome, layout: 'big' });
+  const r = A.r, rnd = H.mulberry32(m.seed * 13);
+  r.mission = m.id; r.temp = true;
+  for (const [k, n] of m.foes) for (let i = 0; i < n; i++) { const [x, z] = foeSpot(r, rnd); foe(r, scaled(F[k] || F.crab), { x, z }); }
+  for (const [k, n] of m.high) for (let i = 0; i < n; i++) { const [x, z] = foeSpot(r, rnd, null, true); foe(r, scaled(F[k] || F.crab), { x, z, radius: 1.5 }); }
+  A.towers.forEach(([x, z], i) => foe(r, scaled(F[m.high[i % m.high.length][0]] || F.gull), { x: x + 0.5, z: z + 0.5, radius: 0.6 }));
+  const c = A.cave.inner, b = m.boss;
+  const boss = foe(r, { ...BOSS, ...b, hp: Math.round(b.hp * hpMul), damage: b.damage + dmgAdd }, { x: (c[0] + c[2]) / 2 + 0.5, z: c[1] + 2.5, mission: m.id, respawn: 0, radius: 99 });
+  // dados extras do chefe (não passam pelo sanitize de NPC)
+  Object.assign(boss, { special: b.special || '', hazard: b.hazard || '', status: b.status || '', shell: b.shell || '', partShape: b.part?.shape || '', partId: 'p_' + m.id });
+  for (let i = 0; i < 2; i++) { const [x, z] = foeSpot(r, rnd, c); foe(r, scaled(F[m.foes[0][0]] || F.crab), { x, z, radius: 1 }); }
+  if (ts.has('herbplant')) for (let i = 0, n = 0; i < 600 && n < 8; i++) {
+    const [x, z] = foeSpot(r, rnd);
+    const o = { id: H.makeId('o'), t: 'herbplant', x: Math.floor(x), z: Math.floor(z) };
+    if (H.canPlace(r, o, ts)) { r.objects[o.id] = o; n++; }
   }
+  // quadrantes (3×3) para o chefe andar entre eles: o centro andável de cada um
+  r.quads = [];
+  for (let qz = 0; qz < 3; qz++) for (let qx = 0; qx < 3; qx++) {
+    const cx = Math.floor((qx + 0.5) * r.w / 3), cz = Math.floor((qz + 0.5) * r.h / 3);
+    let best = null;
+    for (let d = 0; d < 14 && !best; d++) for (let dz = -d; dz <= d && !best; dz++) for (let dx = -d; dx <= d; dx++) {
+      const x = cx + dx, z = cz + dz, k = z * r.w + x;
+      if (x < 3 || z < 3 || x >= r.w - 3 || z >= r.h - 3) continue;
+      const g = r.ground[k];
+      if (g === 'deepwater' || r.lv[k] || r.plat[k]) continue;
+      best = [x + 0.5, z + 0.5]; break;
+    }
+    r.quads.push(best || [cx + 0.5, cz + 0.5]);
+  }
+  world.rooms[r.id] = r;
+  return r;
 }
 
 // ---------- ilha principal: pequena, com uma vila orgânica ----------

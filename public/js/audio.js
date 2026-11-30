@@ -136,6 +136,10 @@ export class Sound {
       case 'drop': this.tone(NOTE(67), t, 0.08, { type: 'triangle', vol: 0.12 }); this.tone(NOTE(60), t + 0.06, 0.12, { type: 'triangle', vol: 0.12 }); break;
       case 'equip': this.hiss(t, 0.05, { vol: 0.2, freq: 4000, q: 4 }); this.tone(NOTE(84), t + 0.03, 0.1, { type: 'triangle', vol: 0.1 }); break;
       case 'alert': this.tone(NOTE(81), t, 0.07, { type: 'square', vol: 0.07, filter: 2500 }); this.tone(NOTE(88), t + 0.06, 0.1, { type: 'square', vol: 0.07, filter: 2500 }); break;
+      case 'breath': this.hiss(t, 0.55, { vol: 0.09, type: 'bandpass', freq: 650, q: 0.7 }); this.hiss(t + 0.7, 0.4, { vol: 0.06, type: 'bandpass', freq: 520, q: 0.7 }); break;
+      case 'crash': this.hiss(t, 0.35, { vol: 0.25, type: 'lowpass', freq: 900 }); this.tone(110, t, 0.25, { type: 'square', vol: 0.12, slide: 0.5, filter: 700 }); break;
+      case 'dig': this.hiss(t, 0.5, { vol: 0.18, type: 'lowpass', freq: 300 }); break;
+      case 'splash': this.hiss(t, 0.45, { vol: 0.22, type: 'highpass', freq: 1500 }); break;
       case 'roar': this.tone(70, t, 0.9, { type: 'sawtooth', vol: 0.25, slide: 0.6, filter: 500, attack: 0.08 }); this.hiss(t, 0.8, { vol: 0.15, type: 'lowpass', freq: 400 }); break;
       case 'step': if (settings.stepSounds) this.hiss(t, 0.06, { vol: 0.05 * k, type: 'lowpass', freq: r(500, 800) }); break;
       case 'door': this.hiss(t, 0.45, { vol: 0.15, freq: 400, sweep: 3, q: 0.8, attack: 0.1 }); break;

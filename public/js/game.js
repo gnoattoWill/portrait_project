@@ -1,6 +1,6 @@
 // Núcleo do jogo: cena, laço principal, câmera, cômodos, construção, rede e salvamento.
 import * as THREE from 'three';
-import { curveUniforms, fadeUniforms, pickGround, bendPoint } from './curve.js';
+import { curveUniforms, fadeUniforms, pickGround, bendPoint, curved } from './curve.js';
 import { platAt } from '/shared/terrain.js';
 import { WorldView } from './renderer.js';
 import { Avatar, PlayerController } from './avatar.js';
@@ -18,8 +18,12 @@ import { scheduleWorldPush, pushWorld } from './world-sync.js';
 // mundo padrão embutido no build (o save do dono, lido do banco do artifact)
 const BUILT_WORLD = globalThis.__DEFAULT_WORLD__ || null;
 const builtWorld = () => BUILT_WORLD?.world ? normalizeWorld(clone(BUILT_WORLD.world)) : null;
+const NO_BREAK = new Set(['sign', 'weaponrack', 'stall', 'anvil', 'lamp', 'herbplant', 'bed', 'chair', 'table', 'dummy']);
+const OBJ_HP = { tree: 6, fruittree: 6, bush: 2, rock: 9, samauma: 14, jtree: 6, fern: 2, bromelia: 1, mandacaru: 4, xiquexique: 2, drybush: 2, juazeiro: 6, caranda: 6, tuiuiu: 1, cupim: 5, pequi: 6, ipe: 6, buriti: 6 };
+export const STATUS_ICON = { poison: '☠', fire: '🔥', sleep: '💤', paralysis: '⚡' };
+export const STATUS_NAME = { poison: 'envenenado', fire: 'queimando', sleep: 'dormindo', paralysis: 'paralisado' };
 import { loadLook, saveLook, normalizeLook } from './character.js';
-import { MISSIONS, missionStart, applyOp, createDefaultWorld, normalizeWorld, makeId, canPlace, portalPoint, footprint, portalRoomOps, clone, objCenter } from '/shared/world.js';
+import { MISSIONS, MISSION_FOLDERS, folderUnlocked, missionStart, saveableWorld, applyOp, createDefaultWorld, normalizeWorld, makeId, canPlace, portalPoint, footprint, portalRoomOps, clone, objCenter } from '/shared/world.js';
 
 export class Game extends EventTarget {
   constructor(canvas) {
@@ -99,8 +103,6 @@ export class Game extends EventTarget {
     this.applyLook();
     // personagem do save escolhido, parado na ilha
     if (!this.titleAv) this.titleAv = new Avatar(this.scene, { name: '', look: this.look, labels: this.labels });
-    const r = world.rooms.main;
-    this.titleAv.x = r.spawn.x; this.titleAv.z = r.spawn.z - 1; this.titleAv.rot = 0;
     this.setTitleCharacter(this._titleChar === undefined ? { inv: null } : this._titleChar);
   }
   // tela de título: mostra o personagem com a arma/armadura do save (null = espaço para save novo)
@@ -108,6 +110,11 @@ export class Game extends EventTarget {
     this._titleChar = info;
     const av = this.titleAv;
     if (!av) return;
+    // fica onde o jogador começaria (posição salva na vila, ou a chegada)
+    const r = this.world?.rooms.main;
+    const pos = info?.pos && r && info.pos.x > 0 && info.pos.x < r.w && info.pos.z > 0 && info.pos.z < r.h ? info.pos : r ? r.spawn : { x: 0, z: 0 };
+    av.x = pos.x; av.z = pos.z;
+    this._titlePos = pos;
     if (!info) { av.setVisible(false); return; }
     const inv = info.inv || { weapon: 'sword_shield' };
     const l = { ...this.look };
@@ -123,18 +130,17 @@ export class Game extends EventTarget {
     const A = this.attract, r = this.world?.rooms.main;
     if (!r) { this.renderer.render(this.scene, this.camera); return; }
     A.t += dt;
-    const av = this.titleAv;
-    if (av && av.group.visible !== false && this._titleChar) {
-      // câmera perto do personagem, balançando devagar de um lado para o outro
-      const yaw = Math.sin(A.t * 0.25) * 0.35, pitch = THREE.MathUtils.degToRad(24), dist = 6.4;
-      const hy = this.view.heightAt(av.x, av.z);
-      const tx = av.x, tz = av.z, ty = hy + 0.9;
+    // câmera parada onde o jogo começa (ajustável nas opções da tela inicial)
+    const av = this.titleAv, pos = this._titlePos || r.spawn;
+    {
+      const yaw = THREE.MathUtils.degToRad(settings.menuCamYaw), pitch = THREE.MathUtils.degToRad(settings.menuCamPitch), dist = settings.menuCamDist;
+      const hy = this.view.heightAt(pos.x, pos.z), ty = hy + settings.menuCamHeight;
+      const tx = pos.x - Math.sin(yaw) * settings.menuCamShift, tz = pos.z - Math.cos(yaw) * settings.menuCamShift;
       this.camera.position.set(tx + Math.sin(yaw) * Math.cos(pitch) * dist, ty + Math.sin(pitch) * dist, tz + Math.cos(yaw) * Math.cos(pitch) * dist);
-      this.camera.lookAt(tx, ty - 0.1, tz);
-      Avatar.camPos = this.camera.position; Avatar.camQuat = this.camera.quaternion;
+      this.camera.lookAt(tx, ty, tz);
+      if (this.camera.fov !== settings.menuCamFov) { this.camera.fov = settings.menuCamFov; this.camera.updateProjectionMatrix(); }
       curveUniforms.uCurveCenter.value.set(tx, 0, tz);
-      av.rot = yaw + Math.sin(A.t * 0.7) * 0.15; av.speed = 0;
-      av.update(dt, yaw, (x, z) => this.view.heightAt(x, z));
+      if (av && av.group.visible) { av.rot = yaw; av.speed = 0; av.update(dt, yaw, (x, z) => this.view.heightAt(x, z)); }
       this.view.update(yaw, dt);
       this.view.animateWater(this.clock.elapsedTime);
       this.renderer.render(this.scene, this.camera);
@@ -283,6 +289,7 @@ export class Game extends EventTarget {
     await this.view.setRoom(roomId);
     const r = this.view.room;
     this.npcs.setRoom(r);
+    this.regrowObjects(true); this.clearHazards();
     this.setLock(null); if (this.talk) this.endTalk(); this.endWork();
     this.projectiles?.clear();
     this.player.x = clamp(x, 0.3, r.w - 0.3); this.player.z = clamp(z, 0.3, r.h - 0.3);
@@ -422,7 +429,9 @@ export class Game extends EventTarget {
 
   // ---------------- salvamento ----------------
   snapshot() {
-    return { world: this.world, player: { room: this.roomId, x: this.player.x, z: this.player.z, rot: this.player.rot, inv: this.inv.toJSON(), hp: this.hp, hpMax: settings.playerMaxHp, stats: this.stats }, savedAt: Date.now() };
+    // ilhas das missões não vão para o save: quem salva no meio de uma missão volta para a vila
+    const temp = this.room?.temp || this.roomId.startsWith('isl_');
+    return { world: saveableWorld(this.world), player: { room: temp ? 'main' : this.roomId, x: temp ? undefined : this.player.x, z: temp ? undefined : this.player.z, rot: this.player.rot, inv: this.inv.toJSON(), hp: this.hp, hpMax: settings.playerMaxHp, stats: this.stats }, savedAt: Date.now() };
   }
   save() {
     if (!this.world) return;
@@ -781,6 +790,9 @@ export class Game extends EventTarget {
     let move = inp.getMove();
     if (this.workNpc && move.mag > 0.35) this.endWork(); // andar sai da conversa de trabalho
     if (this.talk || this.dead || this.cutscene) move = { x: 0, y: 0, mag: 0 };
+    move = this.statusFrame(dt, move);
+    move = this.hazardFrame(dt, move);
+    if ((this._regrowT = (this._regrowT || 0) - dt) <= 0) { this._regrowT = 1; this.regrowObjects(); }
     if (this.lockTarget()) move.mag *= settings.lockStrafe / 100;
     if (this.player?.attackT > 0) move.mag *= 1 - settings.swingSlow / 100; // o golpe pesa: anda mais devagar golpeando
     this.ctrl.step(this.player, dt, move, this.camYaw, this.view);
@@ -909,6 +921,8 @@ export class Game extends EventTarget {
   // ---------------- toque: ataque, mira travada e interação ----------------
   attackTap() {
     if (this.dead) return;
+    if (this.status?.sleep) { this.status.sleep.t -= settings.sleepTapWake; this.floatText(this.player.x, this.player.z, 'acorda!', 'miss', this.player.h); return; }
+    if (this.frozen) return;
     const t = this.lockTarget();
     this.attack(t ? Math.atan2(t.av.x - this.player.x, t.av.z - this.player.z) : undefined);
   }
@@ -975,6 +989,7 @@ export class Game extends EventTarget {
       if (d <= R) out.push({ kind: 'item', ref: it, d: d - 0.3, x: it.x, z: it.z, label: `Pegar: ${ITEMS[it.id]?.name || it.id}`, act: () => this.pickups.take(it) });
     }
     for (const o of Object.values(this.room.objects)) {
+      if (this.destroyed?.has(o.id)) continue;
       const en = this.view.ts.get(o.t);
       if (!en) continue;
       if (en.cat === 'portal') {
@@ -1024,6 +1039,7 @@ export class Game extends EventTarget {
     }
     for (const it of this.pickups.items) if (it.room === this.roomId) consider('item', it, it.x, it.z, 0.6, 0.6);
     for (const o of Object.values(this.room.objects)) {
+      if (this.destroyed?.has(o.id)) continue;
       const en = this.view.ts.get(o.t);
       if (!en || en.flat) continue;
       const c = objCenter(o, en);
@@ -1436,7 +1452,10 @@ export class Game extends EventTarget {
     sound.play('equip'); this.emit('inventory'); return true;
   }
   async startMission(id) {
-    const m = MISSIONS.find(m => m.id === id), r = m && missionStart(this.world, m);
+    // a ilha é gerada de novo a cada ida (as antigas saem da memória)
+    for (const k of Object.keys(this.world.rooms)) if (k.startsWith('isl_') && k !== this.roomId) delete this.world.rooms[k];
+    this.destroyed?.clear(); this.objHp?.clear(); this.clearHazards();
+    const m = MISSIONS.find(m => m.id === id), r = m && missionStart(this.world, m, { tierHp: settings.tierHpMul / 100, tierDmg: settings.tierDmgAdd });
     if (!r) return this.toast('Essa ilha não existe neste mundo.');
     // a ilha volta completa: todos os inimigos e o chefe renascem
     for (const room of Object.values(this.world.rooms)) if (room.id === r.id || room.id.startsWith(r.id + '_') || Object.values(room.npcs).some(n => n.mission === id))
@@ -1475,13 +1494,15 @@ export class Game extends EventTarget {
     const m = MISSIONS.find(m => m.id === id);
     if (!m) return;
     const reward = Math.round(m.reward * settings.missionRewardMul / 100);
+    const openBefore = MISSION_FOLDERS.filter(f => folderUnlocked(f.id, this.stats.missions, settings.unlockCount)).map(f => f.id);
     this.stats.missions[id] = (this.stats.missions[id] || 0) + 1;
+    const unlocked = MISSION_FOLDERS.find(f => !openBefore.includes(f.id) && folderUnlocked(f.id, this.stats.missions, settings.unlockCount))?.id || null;
     if (reward > 0) this.inv.add('coin', reward);
     const ms = this.mission?.id === id ? this.mission : { loot: {}, kills: {}, coins: 0 };
     this.lastLoot = ms.loot;
     this.mission = null; this.dirty = true;
     sound.play('heal'); this.emit('inventory');
-    this.emit('missiondone', { m, reward, times: this.stats.missions[id], loot: { ...ms.loot }, kills: { ...ms.kills }, coins: ms.coins || 0 });
+    this.emit('missiondone', { m, reward, unlocked, times: this.stats.missions[id], loot: { ...ms.loot }, kills: { ...ms.kills }, coins: ms.coins || 0 });
   }
   async returnHub() {
     const r = this.world.rooms.main;
@@ -1580,7 +1601,7 @@ export class Game extends EventTarget {
     const el = this.bossEl ||= document.getElementById('bossbar');
     if (!el) return;
     let boss = null;
-    if (settings.bossBar) for (const s of this.npcs.list.values()) if (s.def.boss && !s.deadUntil && s.combatT > 0) { boss = s; break; }
+    if (settings.bossBar && settings.bossHpBars !== false) for (const s of this.npcs.list.values()) if (s.def.boss && !s.deadUntil && s.combatT > 0) { boss = s; break; }
     if (!boss) { if (!el.hidden) el.hidden = true; return; }
     if (el.hidden) el.hidden = false;
     // só mexe no DOM quando algo mudou (evita recalcular layout a cada quadro)
@@ -1654,11 +1675,102 @@ export class Game extends EventTarget {
     const o = id && this.room.objects[id];
     if (!o) return;
     this.view.shake(id);
+    const ws = this.inv.weapon ? weaponStats(this.inv.weapon) : null;
+    if (this.damageObject(id, (ws ? ws.damage : settings.attackDamage) * (this.hitWeight || 1))) return;
     if ((this.objHitCd.get(id) || 0) > now) return;
     const table = { fruittree: [['coin', 0.35]], tree: [['coin', 0.15]], rock: [['coin', 0.2]] }[o.t];
     if (!table) return;
     this.objHitCd.set(id, now + 2500);
     for (const [item, ch] of table) if (Math.random() < ch) { this.pickups.drop(item, o.x + 0.5, o.z + 1.1); break; }
+  }
+
+  // ---------- objetos destrutíveis (jogador e chefes) ----------
+  isDestructible(o) {
+    const e = o && this.view.ts.get(o.t);
+    return !!(settings.objDestructible && e && e.cat === 'object' && !e.flat && !o.link && !NO_BREAK.has(o.t));
+  }
+  // devolve true se o objeto foi destruído
+  damageObject(id, dmg, byBoss = false) {
+    const o = this.room?.objects[id];
+    if (!o || !this.isDestructible(o) || this.destroyed?.has(id)) return false;
+    const e = this.view.ts.get(o.t);
+    this.objHp ||= new Map();
+    const max = Math.max(1, Math.round((OBJ_HP[o.t] ?? (2 + e.w * e.h)) * settings.objHpMul / 100));
+    const hp = (this.objHp.get(id) ?? max) - dmg;
+    this.view.shake(id);
+    if (hp > 0) { this.objHp.set(id, hp); return false; }
+    this.objHp.delete(id);
+    this.destroyed ||= new Map();
+    this.destroyed.set(id, { room: this.roomId, until: performance.now() + settings.objRegrow * 1000 });
+    this.view.removeObj(id);
+    sound.play('crash');
+    this.floatText(o.x + 0.5, o.z + 0.5, byBoss ? 'CRASH!' : 'Crack!', 'dmg', 1.2);
+    if (!byBoss && Math.random() < 0.25) this.pickups.drop('coin', o.x + 0.5, o.z + 1.1);
+    return true;
+  }
+  smashArea(x, z, rad, dmg) {
+    if (!settings.objDestructible || !this.room) return;
+    for (let dz = -Math.ceil(rad); dz <= Math.ceil(rad); dz++) for (let dx = -Math.ceil(rad); dx <= Math.ceil(rad); dx++) {
+      const cx = Math.floor(x) + dx, cz = Math.floor(z) + dz;
+      if (Math.hypot(cx + 0.5 - x, cz + 0.5 - z) > rad + 0.5) continue;
+      const id = this.view.occ.get(cx + ',' + cz);
+      if (id) this.damageObject(id, dmg, true);
+    }
+  }
+  // objetos voltam a crescer; ao entrar numa sala, os ainda destruídos somem de novo
+  regrowObjects(force = false) {
+    if (!this.destroyed?.size) return;
+    const now = performance.now();
+    for (const [id, d] of this.destroyed) {
+      if (d.room !== this.roomId) continue;
+      if (now >= d.until) { this.destroyed.delete(id); const o = this.room.objects[id]; if (o) this.view.addObj(o); }
+      else if (force) this.view.removeObj(id);
+    }
+  }
+
+  // ---------- áreas no chão (veneno, fogo, buraco, sono) e sombras de aviso ----------
+  addHazard(type, x, z, r, life) {
+    this.hazards ||= new Set();
+    const col = { poison: 0x6ac04a, fire: 0xf08a3a, hole: 0x4a3a2a, sleep: 0xb8a8e8 }[type] || 0xffffff;
+    const geo = new THREE.CircleGeometry(r, 28).rotateX(-Math.PI / 2);
+    const mat = curved(new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: type === 'hole' ? 0.8 : 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+    const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 3;
+    mesh.position.set(x, this.view.heightAt(x, z) + 0.03, z);
+    this.scene.add(mesh);
+    this.hazards.add({ type, x, z, r, t: life, life, mesh, room: this.roomId });
+  }
+  addWarning(x, z, r, time, then = null) {
+    this.warnings ||= new Set();
+    const mat = this.view.shadowMat.clone(); mat.opacity = 0.9;
+    const mesh = new THREE.Mesh(this.view.shadowGeo, mat); mesh.frustumCulled = false; mesh.renderOrder = 4;
+    mesh.position.set(x, this.view.heightAt(x, z) + 0.04, z);
+    this.scene.add(mesh);
+    this.warnings.add({ x, z, r, t: 0, time, mesh, then });
+  }
+  clearHazards() {
+    for (const h of this.hazards || []) { this.scene.remove(h.mesh); h.mesh.geometry.dispose(); h.mesh.material.dispose(); }
+    for (const w of this.warnings || []) { this.scene.remove(w.mesh); w.mesh.material.dispose(); }
+    this.hazards?.clear(); this.warnings?.clear();
+  }
+  hazardFrame(dt, move) {
+    const p = this.player;
+    for (const w of this.warnings || []) {
+      w.t += dt;
+      const k = Math.min(1, w.t / Math.max(0.05, w.time));
+      const sc = w.r * 2 * (0.35 + 0.65 * k);
+      w.mesh.scale.set(sc, 1, sc); w.mesh.material.opacity = 0.5 + 0.45 * k;
+      if (w.t >= w.time) { this.scene.remove(w.mesh); w.mesh.material.dispose(); this.warnings.delete(w); w.then?.(); }
+    }
+    for (const h of this.hazards || []) {
+      h.t -= dt;
+      h.mesh.material.opacity = Math.min(h.type === 'hole' ? 0.8 : 0.55, h.t) * (h.type === 'fire' ? 0.8 + Math.sin(performance.now() / 90) * 0.2 : 1);
+      if (h.t <= 0 || h.room !== this.roomId) { this.scene.remove(h.mesh); h.mesh.geometry.dispose(); h.mesh.material.dispose(); this.hazards.delete(h); continue; }
+      if (Math.hypot(p.x - h.x, p.z - h.z) > h.r || (p.y || 0) > 0.6 || this.dead) continue;
+      if (h.type === 'hole') move = { ...move, mag: move.mag * settings.holeSlow / 100 };
+      else if (!this.status?.[h.type] && (this._hzCd || 0) <= 0) { this.applyStatus(h.type); this._hzCd = h.type === 'sleep' ? 2.5 : 0.5; }
+    }
+    this._hzCd = (this._hzCd || 0) - dt;
+    return move;
   }
 
   damagePlayer(dmg, fx, fz, by = '') {
@@ -1678,6 +1790,7 @@ export class Game extends EventTarget {
         return;
       }
     }
+    if (this.status?.sleep) { delete this.status.sleep; this.emit('status'); } // apanhar acorda
     // armadura reduz o dano
     const ar = this.inv.armor ? armorStats(this.inv.armor) : null;
     if (ar) dmg = Math.max(0.5, Math.round(dmg * (1 - ar.def / 100) * 2) / 2);
@@ -1720,6 +1833,52 @@ export class Game extends EventTarget {
     if (navigator.vibrate && settings.hitVibrate) try { navigator.vibrate(fromPlayer ? 15 : 40); } catch {}
   }
 
+  // ---------- estados: veneno, fogo, sono e paralisia ----------
+  applyStatus(type) {
+    if (this.dead || settings.godMode || !STATUS_ICON[type]) return;
+    this.status ||= {}; this.immune ||= {};
+    const now = performance.now();
+    if ((this.immune[type] || 0) > now) { this.floatText(this.player.x, this.player.z, `${STATUS_ICON[type]} imune`, 'miss', this.player.h + 0.3); return; }
+    const T = { poison: settings.poisonTime, fire: settings.fireTime, sleep: settings.sleepTime, paralysis: settings.paraTime }[type];
+    const had = !!this.status[type];
+    this.status[type] = { t: T, k: type === 'poison' ? settings.poisonTick : type === 'fire' ? settings.fireTick : settings.paraFreeze, max: T };
+    if (!had) this.floatText(this.player.x, this.player.z, `${STATUS_ICON[type]} ${STATUS_NAME[type]}!`, 'dmg', this.player.h + 0.4);
+    this.emit('status');
+  }
+  cureStatus(type, immunity = false) {
+    this.status ||= {}; this.immune ||= {};
+    delete this.status[type];
+    if (immunity && settings.immuneTime > 0) this.immune[type] = performance.now() + settings.immuneTime * 1000;
+    this.emit('status');
+  }
+  // aplica os estados a cada quadro; devolve o movimento modificado
+  statusFrame(dt, move) {
+    const st = this.status || {}, p = this.player;
+    const hurt = (n, label) => { if (settings.godMode || this.dead) return; this.hp = Math.max(0, this.hp - n); this.floatText(p.x, p.z, '-' + shownNum(n) + ' ' + label, 'dmg', p.h); this.player.flash?.(); this.emit('hp'); if (this.hp <= 0) this.die(); };
+    // água rasa: anda devagar e apaga o fogo
+    const cell = this.room && this.room.ground[Math.floor(p.z) * this.room.w + Math.floor(p.x)];
+    const inWater = cell && this.view.ts.get(cell)?.slow && (p.y || 0) < 0.3;
+    if (inWater) { move = { ...move, mag: move.mag * settings.waterSlow / 100 }; if (st.fire) { delete st.fire; this.floatText(p.x, p.z, 'apagou!', 'heal', p.h); this.emit('status'); } }
+    this.inWater = !!inWater;
+    let frozen = false, changed = false;
+    for (const [type, s] of Object.entries(st)) {
+      s.t -= dt; s.k -= dt;
+      if (type === 'poison' && s.k <= 0) { s.k = settings.poisonTick; hurt(settings.poisonDmg, '☠'); }
+      if (type === 'fire' && s.k <= 0) { s.k = settings.fireTick; hurt(settings.fireDmg, '🔥'); }
+      if (type === 'sleep') { frozen = true; if (s.k <= 0) { s.k = 1; this.floatText(p.x, p.z, 'Zzz', 'miss', p.h + 0.2); } }
+      if (type === 'paralysis') {
+        move = { ...move, mag: move.mag * settings.paraSlow / 100 };
+        if (s.k <= 0) { s.k = settings.paraFreeze; s.freeze = 0.45; this.floatText(p.x, p.z, '⚡', 'miss', p.h); }
+        if (s.freeze > 0) { s.freeze -= dt; frozen = true; }
+      }
+      if (s.t <= 0) { delete st[type]; changed = true; }
+    }
+    this.frozen = frozen;
+    if (frozen) move = { x: 0, y: 0, mag: 0 };
+    if (changed || (this._stT = (this._stT || 0) - dt) <= 0) { this._stT = 0.25; this.emit('status'); }
+    return move;
+  }
+
   continueAfterDeath() { const r = this._deathContinue; this._deathContinue = null; r?.(); }
 
   heal(n) { this.hp = Math.min(settings.playerMaxHp, this.hp + n); this.emit('hp'); }
@@ -1747,6 +1906,12 @@ export class Game extends EventTarget {
     if (!it || !this.inv.count(id)) return;
     // só comida tem animação acima da cabeça; equipar armas/chapéus não mostra nada girando (confundia)
     if (settings.useAnim && it.kind === 'food' && this.hp < settings.playerMaxHp) this.player.playUse(it.kind, it.svg);
+    if (it.kind === 'food' && it.cure) {
+      this.inv.remove(id); sound.play('heal');
+      this.cureStatus(it.cure, true);
+      this.floatText(this.player.x, this.player.z, `${STATUS_ICON[it.cure]} protegido`, 'heal', 1.5);
+      this.dirty = true; this.emit('inventory'); return;
+    }
     if (it.kind === 'food') {
       if (this.hp >= settings.playerMaxHp) return this.toast('Sua vida já está cheia.');
       const before = this.hp;

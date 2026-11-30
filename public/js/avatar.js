@@ -364,6 +364,8 @@ export class Avatar {
     if (hs < 0) sx = -sx;
     if (this.kind === 'creature') sx = side > 0.05 ? -1 : 1;
     let rz = -side * Math.min(1, this.speed / 5) * 0.12;
+    // mancando (chefe com pouca vida): balança torto ao andar
+    if (this.limp) rz += Math.sin(this.walkT * Math.PI) * 0.16 + 0.05;
     let swing = 0;
     if (this.attackT > 0) {
       this.attackT -= dt;
@@ -511,6 +513,8 @@ export class Avatar {
     else if (this.flashT > 0) { this.flashT -= dt; this.mat.color.setRGB(1, 0.35, 0.35); }
     else if (this.windup > 0) { const k = 0.5 + 0.5 * Math.sin(performance.now() / 50); this.mat.color.setRGB(1, 0.75 + 0.25 * k, 0.45 + 0.3 * k); this.sprite.scale.y *= 1 + 0.06 * k; }
     else if (!this.corpse) this.mat.color.setRGB(1, 1, 1);
+    // respiração pesada: o corpo infla e esvazia devagar
+    if (this.limp && !this.corpse) this.sprite.scale.y *= 1 + 0.05 * Math.sin(performance.now() / 280);
     this.faceMat.color.copy(this.mat.color); this.handMat.color.copy(this.mat.color);
     this.slash.visible = false;
     this.updateTrail(dt);
@@ -654,7 +658,7 @@ export class PlayerController {
       const ceil = (x, z) => view.ceilingAt ? view.ceilingAt(x, z) : 0;
       const above = ceil(av.x, av.z), tx = av.x - c.nx * 0.5, tz = av.z - c.nz * 0.5, atTop = ceil(tx, tz);
       const blockedAbove = (above > av.py + 0.9) || (atTop > av.py + 0.9 && atTop < c.top + 1.2 && Math.abs(atTop - c.top) > 0.05);
-      if (push > 0.5 && !blockedAbove && c.top - av.py <= settings.maxClimbLevels * lh + 0.01) {
+      if (push > 0.5 && !blockedAbove && c.top - av.py <= settings.climbMaxLevels * lh + 0.01) {
         this.climbT = (this.climbT || 0) + dt;
         if (this.climbT >= settings.climbTime) { this.climb = { top: c.top, nx: -c.nx, nz: -c.nz }; this.climbT = 0; this.vy = 0; }
       } else this.climbT = 0;

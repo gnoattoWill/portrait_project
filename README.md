@@ -51,8 +51,10 @@ A câmera é fixa. Portas só abrem tocando nelas.
   meio da célula (só ela colide); áreas largas têm folhas nas bordas e um topo. Cada material é um conjunto de
   sprites (`STRUCT_SETS`). Paredes + laje formam casas e cavernas. Paredes de até `maxClimbLevels` níveis são
   escaladas andando contra elas; paredes na frente do jogador e tudo acima de uma laje sobre ele ficam transparentes.
-- **Ilhas de missão** (`shared/islands.js`): uma zona 80×70 por bioma (Amazônia, Caatinga, Pantanal, Cerrado), montanhas
-  só escaláveis, torres de pedra e a toca do chefe ao norte. Ilha principal pequena com uma vila orgânica.
+- **Missões** (`shared/missions.js`): 20 missões em pastas I–V (cada pasta abre com 4 missões da anterior), história em
+  capítulos e chefes do folclore. As ilhas (`shared/islands.js`, 80×70, 9 quadrantes) são geradas na hora e não vão para o save.
+- **Chefes**: autômato de pilha (patrulha → caça → foge → recupera), ataques escondidos (mergulho, toca, árvore) com sombra
+  de aviso, áreas no chão, casco direcional, parte que cai e manqueira. Estados veneno/fogo/sono/paralisia com remédios.
 - **Dentro de casa**: ao ficar sob um teto cercado de paredes, zoom, o resto escurece e a parede sul e o teto somem.
 - **Tema praia**: coqueiros, deque, guarda-sóis e cabanas em gráficos planos e simples, com traço fino e cores naturais.
 - **Mundo cilíndrico**: o mundo é plano na lógica e é enrolado no vertex shader
@@ -142,7 +144,8 @@ server.js            servidor HTTP + WebSocket + persistência
 shared/world.js      modelo do mundo e operações (cliente e servidor)
 shared/tileset.js    tileset SVG padrão
 shared/terrain.js    estruturas: paredes, rampas e plataformas
-shared/islands.js    ilhas das missões (biomas, montanhas, cavernas) e a vila
+shared/islands.js    ilhas das missões (biomas, montanhas, cavernas, quadrantes) e a vila
+shared/missions.js   pastas, missões, chefes e história
 public/js/           game, renderer, curve, avatar, input, net, ui, settings, storage
 test/run.js          testes do modelo (npm test)
 ```

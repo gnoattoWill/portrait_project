@@ -9,7 +9,7 @@ import { DEFAULT_TILESET } from '/shared/tileset.js';
 import { makeId, clone, normalizeWorld, sanitizeEntry, NPC_BEHAVIORS, ROOM_KINDS, NPC_AI } from '/shared/world.js';
 import { LOOK_OPTIONS, DEFAULT_LOOK, lookSvg, normalizeLook, randomLook } from './character.js';
 import { ITEMS, WEAPON_IDS, ARMOR_IDS, weaponStats, armorStats, RECIPES } from './items.js';
-import { MISSIONS, MISSION_FOLDERS } from '/shared/world.js';
+import { MISSIONS, MISSION_FOLDERS, STORY, folderUnlocked } from '/shared/world.js';
 import { BirdScene, birdVisit } from './cutscene.js';
 import { VERSION, CHANGELOG } from './version.js';
 import { Tutorials, TUTORIALS, resetTutorials } from './tutorial.js';
@@ -169,53 +169,70 @@ export class UI {
     $('#hud').classList.add('hidden');
     $('#buildbar').classList.add('hidden');
     const body = $('#start-body');
-    // saves + um espaço em branco no fim para criar um novo
+    // saves + um espaço em branco no fim para criar um novo; o cenário já é o lugar onde o jogo começa
     const slots = [...listSaves(), { new: true }];
     this.titleIdx = Math.max(0, Math.min(slots.length - 1, this.titleIdx ?? 0));
     const info = h('div', { class: 'tinfo' }), dots = h('div', { class: 'tdots' }), paper = h('div', { class: 'tpaper' }, h('b', {}, '＋'), 'Toque para criar um novo jogo');
     const play = h('div', { class: 'tplay' }, 'Toque para jogar');
-    const tools = h('div', { class: 'tbar' });
     const show = () => {
       const sl = slots[this.titleIdx];
       paper.hidden = !sl.new;
       play.textContent = sl.new ? 'Toque para criar' : 'Toque para jogar';
-      if (sl.new) { info.replaceChildren(h('b', {}, 'Novo jogo'), h('small', {}, 'Deslize para os lados para escolher outro save')); this.game.setTitleCharacter(null); }
+      if (sl.new) { info.replaceChildren(h('b', {}, 'Novo jogo')); this.game.setTitleCharacter(null); }
       else {
-        const d = loadGame(sl.slot);
-        info.replaceChildren(h('b', {}, sl.name), h('small', {}, new Date(sl.updated).toLocaleString() + (slots.length > 2 ? ' · deslize para trocar' : '')));
-        this.game.setTitleCharacter({ inv: d?.player?.inv || null });
+        const d = loadGame(sl.slot), pl = d?.player;
+        info.replaceChildren(h('b', {}, sl.name), h('small', {}, new Date(sl.updated).toLocaleDateString()));
+        this.game.setTitleCharacter({ inv: pl?.inv || null, pos: pl && (pl.room || 'main') === 'main' && pl.x != null ? { x: pl.x, z: pl.z } : null });
       }
+      info.hidden = slots.length < 2 && sl.new;
       dots.replaceChildren(...slots.map((x, k) => h('i', { class: (k === this.titleIdx ? 'on' : '') + (x.new ? ' new' : '') })));
-      const cur = sl.new ? null : sl;
-      tools.replaceChildren(...[
-        h('button', { title: 'Personagem', onclick: () => this.openCustomizer(this.game.look, l => { this.game.setLook(l); this.showStart(); }, settings.playerName) }, '👤', h('small', {}, 'Personagem')),
-        h('button', { title: 'Seu nome', onclick: async () => { const n = await this.prompt('Seu nome:', settings.playerName); if (n) setSetting('playerName', n.slice(0, 20)); } }, '✏️', h('small', {}, 'Nome')),
-        cur ? h('button', { title: 'Renomear save', onclick: async () => { const n = await this.prompt('Nome do save:', cur.name); if (n) { renameSave(cur.slot, n); this.showStart(); } } }, '🏷️', h('small', {}, 'Renomear')) : null,
-        cur ? h('button', { title: 'Exportar save', onclick: () => this.exportJson(`${cur.name}.json`, { ...loadGame(cur.slot), settings: exportableSettings() }) }, '⬇', h('small', {}, 'Exportar')) : null,
-        cur ? h('button', { title: 'Excluir save', onclick: async () => { if (await this.confirm(`Excluir "${cur.name}"?`)) { deleteSave(cur.slot); this.showStart(); } } }, '🗑', h('small', {}, 'Excluir')) : null,
-        h('button', { title: 'Importar save', onclick: () => this.importSave() }, '📂', h('small', {}, 'Importar')),
-        STANDALONE ? null : h('button', { title: 'Multijogador LAN', onclick: () => this.openLan() }, '🌐', h('small', {}, 'LAN')),
-        h('button', { title: 'Configurações', onclick: () => this.openSettings() }, '⚙️', h('small', {}, 'Ajustes')),
-      ].filter(Boolean));
+      dots.hidden = slots.length < 2;
     };
     const go = d => { this.titleIdx = (this.titleIdx + d + slots.length) % slots.length; sound.play('ui'); show(); };
     const start = () => { const sl = slots[this.titleIdx]; if (sl.new) this.play('s' + Date.now().toString(36), null); else this.play(sl.slot, loadGame(sl.slot)); };
-    const area = h('div', { class: 'tarea' }, paper,
-      h('button', { class: 'tarrow l', 'aria-label': 'Save anterior', onclick: e => { e.stopPropagation(); go(-1); } }, '‹'),
-      h('button', { class: 'tarrow r', 'aria-label': 'Próximo save', onclick: e => { e.stopPropagation(); go(1); } }, '›'));
-    // deslizar para os lados troca de save; tocar joga
+    const area = h('div', { class: 'tarea' }, paper);
+    // deslizar para os lados troca de save; tocar em qualquer lugar joga
     let p0 = null;
-    area.onpointerdown = e => { if (e.target.closest('button')) return; p0 = { x: e.clientX, y: e.clientY, t: performance.now() }; };
-    area.onpointerup = e => {
-      if (!p0) return;
+    const root = $('#start');
+    root.onpointerdown = e => { if (e.target.closest('button, input, .dialog, #modal, #custpanel, .camadj')) return; p0 = { x: e.clientX, y: e.clientY }; };
+    root.onpointerup = e => {
+      if (!p0 || e.target.closest('button, input, .camadj')) { p0 = null; return; }
       const dx = e.clientX - p0.x, dy = e.clientY - p0.y; p0 = null;
-      if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) go(dx < 0 ? 1 : -1);
+      if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) && slots.length > 1) go(dx < 0 ? 1 : -1);
       else if (Math.hypot(dx, dy) < 14) start();
     };
-    play.onclick = start;
-    body.replaceChildren(area, h('div', { class: 'tbottom' }, info, dots, play, tools));
+    const opts = h('button', { class: 'topts', onclick: e => { e.stopPropagation(); this.titleOptions(slots[this.titleIdx]); } }, '⚙️ Opções');
+    body.replaceChildren(area, h('div', { class: 'tbottom' }, info, dots, play), opts);
     show();
   }
+  // todas as opções da tela inicial num lugar só
+  titleOptions(sl) {
+    const cur = sl && !sl.new ? sl : null;
+    const b = (icon, label, fn) => h('button', { class: 'big', onclick: () => { this.closeModal(); fn(); } }, `${icon} ${label}`);
+    this.openModal('⚙️ Opções', h('div', { class: 'topt-list' },
+      b('👤', 'Personagem', () => this.openCustomizer(this.game.look, l => { this.game.setLook(l); this.showStart(); }, settings.playerName)),
+      b('✏️', 'Seu nome', async () => { const n = await this.prompt('Seu nome:', settings.playerName); if (n) setSetting('playerName', n.slice(0, 20)); }),
+      b('📷', 'Ajustar câmera do menu', () => this.menuCamAdjust()),
+      cur ? b('🏷️', 'Renomear este save', async () => { const n = await this.prompt('Nome do save:', cur.name); if (n) { renameSave(cur.slot, n); this.showStart(); } }) : null,
+      cur ? b('⬇', 'Exportar este save', () => this.exportJson(`${cur.name}.json`, { ...loadGame(cur.slot), settings: exportableSettings() })) : null,
+      cur ? b('🗑', 'Excluir este save', async () => { if (await this.confirm(`Excluir "${cur.name}"?`)) { deleteSave(cur.slot); this.titleIdx = 0; this.showStart(); } }) : null,
+      b('📂', 'Importar save (.json)', () => this.importSave()),
+      STANDALONE ? null : b('🌐', 'Multijogador LAN', () => this.openLan()),
+      b('🔧', 'Configurações', () => this.openSettings()),
+    ), [['Fechar', () => this.closeModal(), 'primary']]);
+  }
+  // ajuste da câmera da tela inicial com o cenário visível
+  menuCamAdjust() {
+    document.querySelector('.camadj')?.remove();
+    const row = (key, label, min, max, step) => h('label', {}, h('span', {}, label), h('input', { type: 'range', min, max, step, value: settings[key], oninput: e => setSetting(key, +e.target.value) }));
+    const el = h('div', { class: 'camadj' },
+      h('b', {}, '📷 Câmera da tela inicial'),
+      row('menuCamDist', 'Zoom', 2, 30, 0.25), row('menuCamPitch', 'Inclinação', 5, 85, 1), row('menuCamYaw', 'Giro', -180, 180, 5),
+      row('menuCamHeight', 'Altura', -2, 5, 0.1), row('menuCamShift', 'Posição', -5, 5, 0.1), row('menuCamFov', 'Campo de visão', 20, 100, 1),
+      h('button', { class: 'btn primary', onclick: () => el.remove() }, '✔ Pronto'));
+    $('#start').append(el);
+  }
+
   // multijogador pela LAN (servidor do projeto)
   openLan() {
     const host = h('input', { value: location.host, placeholder: 'ip:porta' });
@@ -319,6 +336,7 @@ export class UI {
       ({ inv: () => this.openInventory(), map: () => this.openMap(), menu: () => this.openMenu(), set: () => this.openSettings() })[b.dataset.tab]?.();
     });
     g.addEventListener('missiondone', e => this.missionDone(e.detail));
+    g.addEventListener('status', () => this.renderStatus());
     g.addEventListener('inventory', () => this.renderCoins());
     g.addEventListener('room', () => this.renderCoins());
     g.addEventListener('openmenu', () => this.openMenu());
@@ -401,7 +419,7 @@ export class UI {
     // ---- faixa 1: ferramentas de construção ----
     top.replaceChildren(
       btn(false, '✔', 'Sair', () => this.toggleBuild(), 'Sair da construção', 'exit'),
-      ...TERRAIN_TOOLS.map(([id, ic, name, tip]) => btn(b.tool === 'place' && b.entry === id, ic, name, () => { pickEntry(id); this.toast(tip + (id === 'T:raise' ? ` · escalável até ${settings.maxClimbLevels} níveis` : '')); }, tip)),
+      ...TERRAIN_TOOLS.map(([id, ic, name, tip]) => btn(b.tool === 'place' && b.entry === id, ic, name, () => { pickEntry(id); this.toast(tip + (id === 'T:raise' ? ` · escalável até ${settings.climbMaxLevels} níveis` : '')); }, tip)),
       h('span', { class: 'sep' }),
       btn(b.tool === 'erase', '🧽', 'Apagar', () => { b.tool = 'erase'; this.renderBuildbar(); }, 'Apagar objeto'),
       btn(b.tool === 'pick', '💧', 'Copiar', () => { b.tool = 'pick'; this.renderBuildbar(); }, 'Conta-gotas'),
@@ -868,20 +886,27 @@ export class UI {
     this.closeModal();
     document.getElementById('custpanel')?.remove();
     let L = normalizeLook(look), cat = null, showBack = false;
+    // o cenário 3D fica ao fundo: some o boneco 3D e a HUD enquanto personaliza
+    const g = this.game, hidden = [g.player, g.titleAv].filter(a => a?.group.visible);
+    hidden.forEach(a => a.setVisible(false));
+    document.body.classList.add('customizing');
+    const HEAD = new Set(['hair', 'hairColor', 'eyes', 'mouth', 'glasses', 'beard', 'hat']);
+    // miniatura do personagem com a opção (cabeça para cabelo/rosto/chapéu; corpo para roupa)
+    const thumb = (k, v) => { const svg = lookSvg({ ...L, [k]: v }); return svgToDataUrl(HEAD.has(k) ? svg.replace('viewBox="0 0 64 96"', 'viewBox="6 2 52 54"') : svg); };
     const img = h('img', { alt: 'personagem' });
     const side = h('div', { class: 'cust-side' });
     const panel = h('div', { id: 'custpanel' },
       h('div', { class: 'cust-stage' }, h('div', { class: 'cust-name' }, title), img,
         h('button', { class: 'btn', onclick: () => { showBack = !showBack; draw(); } }, '↻ Virar')),
       side);
-    const close = () => panel.remove();
+    const close = () => { panel.remove(); document.body.classList.remove('customizing'); hidden.forEach(a => a.setVisible(true)); };
     const label = (k) => { const o = LOOK_OPTIONS[k]; return o.type === 'color' ? '' : (o.options.find(x => x[0] === L[k])?.[1] || ''); };
     const draw = () => {
       img.src = svgToDataUrl(lookSvg(L, 0, showBack));
       if (!cat) {
         side.replaceChildren(
           h('div', { class: 'who' }, 'Personalizar', h('small', {}, 'Escolha o que mudar')),
-          h('div', { class: 'wlist' }, Object.entries(LOOK_OPTIONS).map(([k, o]) => this.wbtn({ icon: o.icon || '•', title: o.label,
+          h('div', { class: 'wlist' }, Object.entries(LOOK_OPTIONS).map(([k, o]) => this.wbtn({ icon: o.icon || '•', img: o.type === 'choice' && k !== 'voice' ? thumb(k, L[k]) : null, title: o.label,
             lines: [o.type === 'color' ? h('i', { class: 'cust-dot', style: `background:${L[k]}` }) : label(k)], onClick: () => { cat = k; draw(); } }))),
           h('div', { class: 'cust-actions' },
             h('button', { onclick: () => { L = normalizeLook({ ...randomLook(), voice: L.voice }); draw(); } }, h('span', {}, '🎲'), 'Aleatório'),
@@ -895,7 +920,7 @@ export class UI {
       if (o.type === 'color') body = h('div', { class: 'cust-swatches' },
         ...o.swatches.map(c => h('button', { class: 'swatch' + (L[cat] === c ? ' on' : ''), style: `background:${c}`, title: c, onclick: () => { L[cat] = c; draw(); } })),
         h('input', { type: 'color', value: L[cat], title: 'Outra cor', oninput: e => { L[cat] = e.target.value; img.src = svgToDataUrl(lookSvg(L, 0, showBack)); }, onchange: () => draw() }));
-      else body = h('div', { class: 'wlist' }, o.options.map(([v, l]) => this.wbtn({ icon: cat === 'voice' ? '🔊' : '', title: l, check: L[cat] === v,
+      else body = h('div', { class: 'wlist' }, o.options.map(([v, l]) => this.wbtn({ icon: cat === 'voice' ? '🔊' : '', img: cat === 'voice' ? null : thumb(cat, v), title: l, check: L[cat] === v,
         onClick: () => { L[cat] = v; if (cat === 'voice') sound.voice('Olá! Tudo bem por aqui?', v); draw(); } })));
       side.replaceChildren(h('div', { class: 'who' }, (o.icon || '') + ' ' + o.label, h('small', {}, cat === 'voice' ? 'Toque para ouvir' : 'Toque para escolher')), body, back);
     };
@@ -1058,6 +1083,8 @@ export class UI {
         h('p', { class: 'wcoins' }, `🪙 ${settings.infiniteMoney ? '∞' : g.inv.count('coin')}`),
         this.wbtn({ img: svgToDataUrl(ITEMS.potion.svg), title: `Comprar poção (🪙 ${P})`, lines: [`Recupera ${fmtNum(settings.potionHeal * settings.numScale)} · você tem ${g.inv.count('potion')}`], onClick: () => { if (g.buy('potion', P)) { this.toast('Comprou 1 poção.'); render(); } } }),
         this.wbtn({ img: svgToDataUrl(ITEMS.herb.svg), title: 'Fazer poção com ervas', lines: [`${settings.herbsPerPotion} ervas = 1 poção · você tem ${g.inv.count('herb')}`], disabled: g.inv.count('herb') < settings.herbsPerPotion, onClick: () => { if (g.brewPotion()) { this.toast('A Marta fez 1 poção com suas ervas.'); render(); } } }),
+        ...['antidote', 'burnheal', 'wakeup', 'antipara'].map(id => this.wbtn({ img: svgToDataUrl(ITEMS[id].svg), title: `${ITEMS[id].name} (🪙 ${settings.curePrice})`, lines: [`${ITEMS[id].desc} · você tem ${g.inv.count(id)}`],
+          onClick: () => { if (g.buy(id, settings.curePrice)) { this.toast(`Comprou ${ITEMS[id].name}.`); render(); } } })),
       ], () => this.openWork(npc));
       return render();
     }
@@ -1065,7 +1092,9 @@ export class UI {
       h('p', { class: 'muted' }, '“Poções fresquinhas! Por enquanto é só isso que eu tenho.”'), this.coinsLine(),
       this.itemRow('potion', `Recupera ${fmtNum(settings.potionHeal * settings.numScale)} de vida · 🪙 ${P} · você tem ${g.inv.count('potion')}`, `Comprar (${P})`, () => { if (g.buy('potion', P)) { this.toast('Comprou 1 poção.'); render(); } }),
       h('h3', {}, 'Fazer poção com ervas'),
-      this.itemRow('herb', `${settings.herbsPerPotion} ervas medicinais = 1 poção · você tem ${g.inv.count('herb')} ervas`, 'Fazer poção', () => { if (g.brewPotion()) { this.toast('A Marta fez 1 poção com suas ervas.'); render(); } }, g.inv.count('herb') < settings.herbsPerPotion)),
+      this.itemRow('herb', `${settings.herbsPerPotion} ervas medicinais = 1 poção · você tem ${g.inv.count('herb')} ervas`, 'Fazer poção', () => { if (g.brewPotion()) { this.toast('A Marta fez 1 poção com suas ervas.'); render(); } }, g.inv.count('herb') < settings.herbsPerPotion),
+      h('h3', {}, 'Remédios (curam e protegem)'),
+      ...['antidote', 'burnheal', 'wakeup', 'antipara'].map(id => this.itemRow(id, `${ITEMS[id].desc} · 🪙 ${settings.curePrice} · você tem ${g.inv.count(id)}`, `Comprar (${settings.curePrice})`, () => { if (g.buy(id, settings.curePrice)) { this.toast(`Comprou ${ITEMS[id].name}.`); render(); } }))),
       [['Fechar', () => this.closeModal(), 'primary']]);
     render();
   }
@@ -1102,10 +1131,13 @@ export class UI {
   openMissions(npc, folder = null) {
     const g = this.game, done = id => (g.stats.missions?.[id] || 0) > 0;
     if (npc?.def && g.workNpc === npc) {
-      if (!folder) return this.workView(npc, '🗺️ Missões', MISSION_FOLDERS.map(f => {
+      const open = f => folderUnlocked(f.id, g.stats.missions, settings.unlockCount);
+      if (!folder) return this.workView(npc, '🗺️ Missões', [this.wbtn({ icon: '📖', title: 'História', lines: ['Capítulos que você já abriu'], onClick: () => this.openStory() }), ...MISSION_FOLDERS.map((f, i) => {
         const ms = MISSIONS.filter(m => m.folder === f.id), n = ms.filter(m => done(m.id)).length, all = ms.length > 0 && n === ms.length;
-        return this.wbtn({ icon: f.icon, title: f.name.replace('Missões ', '').replace(/^de /, ''), lines: [ms.length ? `${n} de ${ms.length} concluídas` : 'Em breve'], check: all, onClick: () => this.openMissions(npc, f.id) });
-      }), () => this.openWork(npc));
+        const ok = open(f);
+        return this.wbtn({ icon: ok ? f.icon : '🔒', title: f.name, disabled: !ok,
+          lines: [ok ? `${n} de ${ms.length} concluídas` : `Complete ${settings.unlockCount} missões da pasta ${MISSION_FOLDERS[i - 1].id}`], check: all, onClick: () => this.openMissions(npc, f.id) });
+      })], () => this.openWork(npc));
       const f = MISSION_FOLDERS.find(x => x.id === folder);
       return this.workView(npc, `${f.icon} ${f.name}`, MISSIONS.filter(m => m.folder === folder).map(m => this.wbtn({
         icon: m.type === 'gather' ? '🌿' : '🏝️', title: m.name,
@@ -1116,6 +1148,7 @@ export class UI {
     if (!folder) {
       const rows = MISSION_FOLDERS.map(f => {
         const ms = MISSIONS.filter(m => m.folder === f.id), n = ms.filter(m => done(m.id)).length, all = ms.length > 0 && n === ms.length;
+        if (!folderUnlocked(f.id, g.stats.missions, settings.unlockCount)) return h('div', { class: 'shoprow folder' }, h('span', { class: 'ficon' }, '🔒'), h('div', { class: 'si' }, h('b', {}, f.name), h('small', {}, `Trancada: complete ${settings.unlockCount} missões da pasta anterior`)));
         return h('button', { class: 'shoprow folder' + (all ? ' done' : ''), onclick: () => this.openMissions(npc, f.id) },
           h('span', { class: 'ficon' }, f.icon),
           h('div', { class: 'si' }, h('b', {}, f.name), h('small', {}, ms.length ? `${n} de ${ms.length} concluídas` : 'Em breve')),
@@ -1133,6 +1166,31 @@ export class UI {
       h('button', { class: 'btn primary', onclick: () => { this.closeModal(); g.endWork(); this.goMission(m.id); } }, done(m.id) ? '⛵ Repetir' : '⛵ Ir')));
     this.openModal(`${f.icon} ${f.name}`, h('div', {}, rows.length ? rows : h('p', { class: 'muted' }, 'Nenhuma missão nesta pasta ainda.')),
       [['← Pastas', () => this.openMissions(npc)], ['Fechar', () => this.closeModal(), 'primary']]);
+  }
+  // ícones dos estados ativos (veneno, fogo, sono, paralisia) e das proteções dos remédios
+  renderStatus() {
+    const g = this.game;
+    let el = document.getElementById('statusbar');
+    if (!el) { el = h('div', { id: 'statusbar' }); $('#hud').append(el); }
+    const now = performance.now(), icon = { poison: '☠', fire: '🔥', sleep: '💤', paralysis: '⚡' };
+    const items = [
+      ...Object.entries(g.status || {}).map(([k, v]) => h('span', { class: 'st ' + k }, icon[k], h('small', {}, Math.ceil(v.t) + 's'))),
+      ...Object.entries(g.immune || {}).filter(([, t]) => t > now).map(([k, t]) => h('span', { class: 'st imm' }, '🛡' + icon[k], h('small', {}, Math.ceil((t - now) / 1000) + 's'))),
+    ];
+    el.replaceChildren(...items);
+    el.hidden = !items.length;
+  }
+  // história: abertura de cada pasta aberta e o que aconteceu em cada missão concluída
+  openStory() {
+    const g = this.game, done = id => (g.stats.missions?.[id] || 0) > 0;
+    const parts = [];
+    for (const f of MISSION_FOLDERS) {
+      if (!folderUnlocked(f.id, g.stats.missions, settings.unlockCount)) break;
+      const st = STORY[f.id];
+      parts.push(h('h3', {}, st.title), h('p', {}, st.text));
+      for (const m of MISSIONS.filter(m => m.folder === f.id && done(m.id))) parts.push(h('p', { class: 'muted' }, h('b', {}, m.name + ': '), m.story));
+    }
+    this.openModal('📖 História', h('div', { class: 'story' }, parts), [['Fechar', () => this.closeModal(), 'primary']]);
   }
   openArsenal() {
     const g = this.game;
@@ -1185,7 +1243,7 @@ export class UI {
   }
   dialogNode(node) { return new Promise(res => this.openModal('Resumo da missão', node, [['Continuar', () => { this.closeModal(); res(); }, 'primary']])); }
   // fim da missão: escolhe o que levar → pássaro → tabela → volta para a ilha
-  async missionDone({ m, reward, loot, kills, coins }) {
+  async missionDone({ m, reward, loot, kills, coins, times, unlocked }) {
     const g = this.game;
     g.prepareCutscene(); // missão acabou: o personagem para onde está até o pássaro chegar
     const stacks = Object.entries(loot).filter(([id, n]) => ITEMS[id] && n > 0);
@@ -1206,6 +1264,9 @@ export class UI {
         h('tr', {}, h('td', {}, 'Recompensa da missão'), h('td', {}, '+' + reward)),
         h('tr', { class: 'total' }, h('td', {}, 'Total ganho'), h('td', {}, '+' + (coins + reward)))));
     await this.flyHome(sum);
+    // história: o que aconteceu, e o capítulo novo se uma pasta abriu
+    if (times === 1 && m.story) await this.dialog('📖 ' + m.story, { ok: 'Continuar', cancel: null });
+    if (unlocked && STORY[unlocked]) { sound.play('heal'); await this.dialog(`🔓 ${STORY[unlocked].title}\n\n${STORY[unlocked].text}`, { ok: 'Vamos!', cancel: null }); }
   }
   // escolher até N pilhas do saque
   chooseLoot(m, stacks) {
@@ -1393,9 +1454,12 @@ export class UI {
       if (L) { c.fillStyle = `rgba(60,48,38,${Math.min(0.85, 0.3 + L * 0.14)})`; c.fillRect(x * cell, z * cell, cell, cell); }
       else if (P) { c.fillStyle = 'rgba(140,90,58,0.55)'; c.fillRect(x * cell, z * cell, cell, cell); }
     }
+    // ilhas das missões: os 9 quadrantes por onde o chefe anda
+    if (r.quads) { c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 1; c.setLineDash([4, 4]); for (const k of [1, 2]) { c.beginPath(); c.moveTo(r.w * cell * k / 3, 0); c.lineTo(r.w * cell * k / 3, r.h * cell); c.moveTo(0, r.h * cell * k / 3); c.lineTo(r.w * cell, r.h * cell * k / 3); c.stroke(); } c.setLineDash([]); }
     const legend = [];
     // objetos: árvores verdes, pedras cinza, portas em laranja com destino, resto marrom
     for (const o of Object.values(r.objects)) {
+      if (g.destroyed?.has(o.id)) continue;
       const e = ts.get(o.t); if (!e || e.cat === 'ground') continue;
       const fw = e.fw || 1, fd = e.fd || 1, X = o.x * cell, Z = o.z * cell;
       if (e.cat === 'portal') {
