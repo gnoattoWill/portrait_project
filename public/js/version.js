@@ -1,8 +1,17 @@
 // Versão da build e histórico de mudanças (aparece em Configurações → Versão).
 // A cada build nova: aumentar VERSION e acrescentar uma entrada no topo do CHANGELOG.
-export const VERSION = '0.35';
+export const VERSION = '0.36';
 
 export const CHANGELOG = [
+  { v: '0.36', date: '2026-11-30', items: [
+    'Terreno com níveis: morros, paredes, rampas e plataformas (pontes e lajes) para dar verticalidade aos mapas.',
+    'Paredes escaláveis: ande na direção de uma parede por um instante e o personagem escala (até 2 níveis, ajustável).',
+    'Plataformas de mão única: dá para passar por baixo e subir por elas escalando, sem bater a cabeça.',
+    'Transparência: parede na frente do personagem fica transparente, e embaixo de uma plataforma tudo acima dela também.',
+    'Ilhas de missão divididas em zonas ligadas por trilhas (praia, morros, toca do chefe); a caverna e a ilha principal ganharam saliências, pontes e um mirante.',
+    'Tileset melhorado: bordas e cantos automáticos entre areia, grama, água e pisos, e 8 detalhes para espalhar (flores, tufos, conchas, pedrinhas, folhas, rachaduras, algas, poças).',
+    'Novo modo de construir em Configurações → Construir: abas Terreno (subir, descer, rampa, plataforma, aplainar) e Detalhes, além de ajustes de escalada, gravidade e transparência.',
+  ] },
   { v: '0.35', date: '2026-11-29', items: [
     'Multijogador local pelo Wi‑Fi funcionando também no arquivo HTML e no link do GitHub, sem precisar do artifact.',
     'Conexão por convite: o anfitrião manda um código por mensagem, o amigo cola e devolve uma resposta, e os celulares se conectam direto pelo Wi‑Fi.',

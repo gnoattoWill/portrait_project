@@ -87,6 +87,7 @@ export class NpcManager {
     const dx = Math.sin(dirRot), dz = Math.cos(dirRot);
     for (const s of this.list.values()) {
       if (s.deadUntil || !s.def.attackable) continue;
+      if (Math.abs((s.av.y || 0) - (g.player.y || 0)) > 1.3) continue; // em outro nível do terreno
       const ox = s.av.x - px, oz = s.av.z - pz, d = Math.hypot(ox, oz);
       if (d > range + NPC_R) continue;
       if (d > 0.35 && (ox * dx + oz * dz) / d < Math.cos(arc)) continue;
@@ -223,7 +224,7 @@ export class NpcManager {
       if (tx != null && Math.hypot(av.x - ox, av.z - oz) < speed * dt * 0.2 && s.target) { s.target = null; s.wait = 0.5; }
       av.speed = Math.hypot(av.x - ox, av.z - oz) / Math.max(dt, 1e-3);
       av.windup = s.ai.state === 'windup' ? s.ai.t : 0;
-      av.update(dt, g.camYaw, (x, z) => this.view.heightAt(x, z));
+      av.update(dt, g.camYaw, (x, z, y) => this.view.surfaceAt(x, z, y));
     }
   }
 
@@ -371,6 +372,7 @@ export class NpcManager {
   strike(s, mult = 1) {
     const g = this.game, p = g.player;
     if (g.dead) return;
+    if (Math.abs((s.av.y || 0) - (p.y || 0)) > 1.3) return; // em outro nível: o golpe não alcança
     if (Math.random() * 100 < settings.npcHitChance) g.damagePlayer(Math.max(0.5, Math.round(s.def.damage * mult * settings.enemyDmgMul / 100 * 2) / 2), s.av.x, s.av.z, s.def.name);
     else { g.floatText(p.x, p.z, 'Desviou!', 'miss', p.h); sound.play('miss'); }
   }
@@ -433,7 +435,7 @@ export class Pickups {
       it.t += dt;
       it.mesh.visible = it.room === g.roomId;
       if (!it.mesh.visible) continue;
-      it.mesh.position.set(it.x, g.view.heightAt(it.x, it.z) + Math.abs(Math.sin(it.t * 3)) * 0.12, it.z);
+      it.mesh.position.set(it.x, g.view.objY(it.x, it.z) + Math.abs(Math.sin(it.t * 3)) * 0.12, it.z);
       it.mesh.rotation.y = g.camYaw;
       void p; // só é pego ao interagir (veja take)
     }

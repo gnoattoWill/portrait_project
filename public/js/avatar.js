@@ -346,7 +346,8 @@ export class Avatar {
   }
 
   update(dt, camYaw, heightAt) {
-    this.y = heightAt ? heightAt(this.x, this.z) : 0;
+    // py: altura controlada pela física (jogador); senão segue a superfície (chão ou plataforma)
+    this.y = this.py != null ? this.py : heightAt ? heightAt(this.x, this.z, this.y) : 0;
     const moving = this.speed > 0.2;
     const bob = moving ? Math.abs(Math.sin(this.walkT * Math.PI)) * (this.kind === 'creature' ? 0.12 : 0.06) : 0;
     this.walkT += dt * (1.4 + this.speed * 0.9);
@@ -608,11 +609,50 @@ export class PlayerController {
     }
 
     const r = settings.playerRadius;
+    if (av.py == null) av.py = view.surfaceAt ? view.surfaceAt(av.x, av.z, av.y || 0) : 0;
+    const climbing = this.climb;
+    // escalando: sobe colado na parede enquanto empurra; soltar o direcional faz cair
+    if (climbing) {
+      if (move.mag < 0.25) { this.climb = null; this.vy = 0; }
+      else {
+        this.vx *= 0.2; this.vz *= 0.2;
+        av.py = Math.min(climbing.top, av.py + settings.climbSpeed * dt);
+        av.climbing = true;
+        if (av.py >= climbing.top - 0.001) { av.x += climbing.nx * 0.35; av.z += climbing.nz * 0.35; this.climb = null; }
+      }
+    }
+    av.climbing = !!this.climb;
+    av.cliff = null;
     const sub = Math.max(1, Math.ceil(Math.hypot(this.vx, this.vz) * dt / (r * 0.5)));
     for (let i = 0; i < sub; i++) {
       av.x += this.vx * dt / sub;
       av.z += this.vz * dt / sub;
       if (settings.collision) resolve(av, r, view);
+    }
+    // empurrando um penhasco por um tempo: começa a escalar
+    if (!this.climb && av.cliff && settings.climbOn && move.mag > 0.5 && av.py <= (view.surfaceAt?.(av.x, av.z, av.py) ?? 0) + 0.02) {
+      const c = av.cliff, push = -(c.nx * wx + c.nz * wz) / (Math.hypot(wx, wz) || 1);
+      const lh = +settings.levelHeight || 1;
+      if (push > 0.5 && c.top - av.py <= settings.maxClimbLevels * lh + 0.01) {
+        this.climbT = (this.climbT || 0) + dt;
+        if (this.climbT >= settings.climbTime) { this.climb = { top: c.top, nx: -c.nx, nz: -c.nz }; this.climbT = 0; this.vy = 0; }
+      } else this.climbT = 0;
+    } else if (!this.climb) this.climbT = 0;
+    av.climbPush = this.climb ? 1 : Math.min(1, (this.climbT || 0) / Math.max(0.01, settings.climbTime));
+    // gravidade e apoio no chão/plataforma (plataformas só seguram quem está por cima)
+    if (!this.climb && view.surfaceAt) {
+      const sfc = view.surfaceAt(av.x, av.z, av.py);
+      if (av.py > sfc + 0.001) {
+        if (!this.fallFrom) this.fallFrom = av.py;
+        this.vy = (this.vy || 0) - settings.gravity * dt;
+        av.py += this.vy * dt;
+        if (av.py <= sfc) {
+          av.py = sfc; this.vy = 0;
+          const lh = +settings.levelHeight || 1;
+          if (this.fallFrom - sfc > 2 * lh + 0.2 && settings.fallDamage > 0) av.onFall?.(settings.fallDamage);
+          this.fallFrom = 0;
+        }
+      } else { av.py = sfc; this.vy = 0; this.fallFrom = 0; }
     }
     if (!settings.collision) {
       av.x = Math.max(0.1, Math.min(view.room.w - 0.1, av.x));
@@ -623,14 +663,15 @@ export class PlayerController {
 }
 
 export function resolve(av, r, view) {
+  const y = av.py != null ? av.py : av.y;
   for (let it = 0; it < 3; it++) {
     let moved = false;
     const x0 = Math.floor(av.x - r), x1 = Math.floor(av.x + r);
     const z0 = Math.floor(av.z - r), z1 = Math.floor(av.z + r);
     for (let cz = z0; cz <= z1; cz++) for (let cx = x0; cx <= x1; cx++) {
-      if (!view.isBlocked(cx, cz)) continue;
       const px = Math.max(cx, Math.min(av.x, cx + 1));
       const pz = Math.max(cz, Math.min(av.z, cz + 1));
+      if (!view.isBlocked(cx, cz, y, px, pz)) continue;
       let dx = av.x - px, dz = av.z - pz;
       const d = Math.hypot(dx, dz);
       if (d >= r) continue;
@@ -640,6 +681,11 @@ export function resolve(av, r, view) {
         if (m === l) av.x = cx - r; else if (m === rr) av.x = cx + 1 + r; else if (m === t) av.z = cz - r; else av.z = cz + 1 + r;
       } else {
         av.x = px + dx / d * r; av.z = pz + dz / d * r;
+      }
+      // penhasco: guarda a normal (para escalar)
+      if (view.cliffAt && av.cliff !== undefined) {
+        const top = view.cliffAt(cx, cz, y, px, pz);
+        if (top != null) { const l = Math.hypot(dx, dz) || 1; av.cliff = { top, nx: dx / l, nz: dz / l }; }
       }
       moved = true;
     }

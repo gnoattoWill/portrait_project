@@ -3,7 +3,7 @@ import assert from 'node:assert';
 import { createDefaultWorld, applyOp, portalRoomOps, normalizeWorld, makeId } from '../shared/world.js';
 
 const w = createDefaultWorld(42);
-assert.ok(w.rooms.main && Object.keys(w.rooms).length === 9 && !w.rooms.testroom, 'mundo padrão: cabana, quiosque, 3 níveis de caverna e 3 ilhas');
+assert.ok(w.rooms.main && Object.keys(w.rooms).length === 13 && !w.rooms.testroom, 'mundo padrão: cabana, quiosque, 3 níveis de caverna e 3 ilhas com 7 zonas');
 assert.ok(!Object.values(w.rooms.main.npcs).some(n => n.hostile), 'hub sem hostis');
 assert.deepEqual(['vendor', 'smith', 'quest'].map(r => Object.values(w.rooms.main.npcs).some(n => n.role === r)), [true, true, true], 'NPCs do hub');
 assert.ok(Object.values(Object.values(w.rooms).find(r => r.name === 'Cabana').objects).some(o => o.t === 'weaponrack'), 'arsenal na cabana');

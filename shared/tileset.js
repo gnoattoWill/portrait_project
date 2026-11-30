@@ -7,7 +7,7 @@
 //  objetos: w,h (tamanho em unidades do mundo), solid, flat (deitado no chão),
 //           fw,fd (pegada em tiles: largura x profundidade)
 
-export const TILESET_VERSION = 12;
+export const TILESET_VERSION = 13;
 
 const L = '#24323a'; // traço
 const O = `stroke="${L}" stroke-width="1.8" stroke-linejoin="round"`;
@@ -24,6 +24,15 @@ const fronds = (cx, cy, c1, c2) => [[-58, 1], [-25, 0.9], [8, 1], [40, 0.9], [-9
 }).join('');
 
 export const DEFAULT_TILESET = [
+  // ---------------- DETALHES (decals): sprites pequenos espalhados pelo chão ----------------
+  { id: 'd_flowers', name: 'Florzinhas', cat: 'decal', w: 0.6, h: 0.6, flat: true, svg: S('0 0 48 48', '<circle cx="12" cy="14" r="4" fill="#f2ede2"/><circle cx="12" cy="14" r="1.6" fill="#e0a83a"/><circle cx="32" cy="10" r="3.4" fill="#e8907a"/><circle cx="32" cy="10" r="1.3" fill="#fff6d8"/><circle cx="26" cy="32" r="4" fill="#f2ede2"/><circle cx="26" cy="32" r="1.6" fill="#e0a83a"/><circle cx="40" cy="36" r="3" fill="#b98ad8"/><path d="M10 22l2 6M30 16l1 6M24 40l2 4" stroke="#4e8a3a" stroke-width="2"/>') },
+  { id: 'd_tuft', name: 'Tufo de grama', cat: 'decal', w: 0.6, h: 0.6, flat: true, svg: S('0 0 48 48', '<path d="M10 40q2 -16 6 -24M18 40q0 -18 2 -28M24 40q4 -14 10 -22M30 40q4 -10 10 -14M16 40q-6 -10 -10 -12" stroke="#4e7a34" stroke-width="3.4" fill="none" stroke-linecap="round"/>') },
+  { id: 'd_pebbles', name: 'Pedrinhas', cat: 'decal', w: 0.55, h: 0.55, flat: true, svg: S('0 0 48 48', '<ellipse cx="14" cy="18" rx="6" ry="4" fill="#9a968e" stroke="#6e6a64" stroke-width="1.4"/><ellipse cx="30" cy="30" rx="8" ry="5" fill="#b0aca4" stroke="#6e6a64" stroke-width="1.4"/><ellipse cx="34" cy="12" rx="4" ry="3" fill="#8a8680" stroke="#6e6a64" stroke-width="1.2"/>') },
+  { id: 'd_shells', name: 'Conchinhas', cat: 'decal', w: 0.5, h: 0.5, flat: true, svg: S('0 0 48 48', '<path d="M14 26q-8 -2 -6 -10q6 -6 12 0q2 8 -6 10z" fill="#f0d8c4" stroke="#c4a08a" stroke-width="1.4"/><path d="M34 38q-6 0 -6 -6q4 -6 10 -2q2 6 -4 8z" fill="#e8b8a4" stroke="#c48a7a" stroke-width="1.4"/><circle cx="34" cy="14" r="3" fill="#f2ede2" stroke="#c4a08a" stroke-width="1.2"/>') },
+  { id: 'd_leaves', name: 'Folhas caídas', cat: 'decal', w: 0.6, h: 0.6, flat: true, svg: S('0 0 48 48', '<path d="M8 20q10 -12 20 -4q-10 10 -20 4z" fill="#8aa84a"/><path d="M26 38q8 -12 18 -6q-8 10 -18 6z" fill="#c49a3a"/><path d="M20 30q2 -8 10 -8q-2 8 -10 8z" fill="#6a8a3a"/>') },
+  { id: 'd_crack', name: 'Rachadura na rocha', cat: 'decal', w: 0.7, h: 0.7, flat: true, svg: S('0 0 48 48', '<path d="M6 10l12 10l-4 8l14 6l4 10M18 20l10 -6l8 4" stroke="#3a3632" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>') },
+  { id: 'd_seaweed', name: 'Alga na areia', cat: 'decal', w: 0.6, h: 0.6, flat: true, svg: S('0 0 48 48', '<path d="M8 36q10 -10 4 -20q10 4 12 14q6 -10 16 -8q-6 6 -6 16" stroke="#3e7a4a" stroke-width="3.2" fill="none" stroke-linecap="round"/>') },
+  { id: 'd_puddle', name: 'Poça', cat: 'decal', w: 0.9, h: 0.6, flat: true, svg: S('0 0 64 40', '<ellipse cx="32" cy="20" rx="28" ry="14" fill="#7ab8c8" opacity=".75"/><path d="M18 16q8 -4 16 0" stroke="#cfeaf2" stroke-width="2.4" fill="none" stroke-linecap="round"/>') },
   // ---------------- CHÃO ----------------
   { id: 'sand', name: 'Areia', cat: 'ground', walk: true, side: '#b89a62',
     svg: g(dots('#d6bf8a', [[10, 12], [30, 24], [50, 10], [18, 42], [44, 48], [56, 30], [28, 56]]) + dots('#f2e4c0', [[22, 30], [40, 8], [8, 54]], 1.1), '#e6d3a3') },
@@ -114,6 +123,8 @@ export const DEFAULT_TILESET = [
     svg: S('0 0 60 76', `<path d="M2 76l4 -50l20 -22l18 2l14 24l0 46z" fill="#5e5850" ${O}/><path d="M16 76q0 -34 14 -36q14 2 14 36z" fill="#1a1714" ${O}/>`) },
   { id: 'stairs', name: 'Escada para baixo', cat: 'portal', w: 1.4, h: 1.4, solid: false, flat: true,
     svg: S('0 0 64 64', `<rect x="3" y="3" width="58" height="58" rx="3" fill="#3a3632" ${O}/><rect x="9" y="9" width="46" height="10" fill="#8a8680"/><rect x="13" y="22" width="38" height="9" fill="#706a62"/><rect x="17" y="34" width="30" height="8" fill="#56504a"/><rect x="21" y="45" width="22" height="7" fill="#3e3a36"/><rect x="25" y="54" width="14" height="4" fill="#24201c"/>`) },
+  { id: 'trail', name: 'Trilha (vai para outra zona)', cat: 'portal', w: 1.4, h: 1.0, solid: false, flat: true,
+    svg: S('0 0 90 64', `<path d="M8 56q20 -50 74 -48" fill="none" stroke="#8a6a48" stroke-width="14" stroke-linecap="round" opacity=".55"/><path d="M50 18l18 -10l-4 20z" fill="#f2ede2" ${O}/><path d="M22 46l10 -14M36 34l12 -10" stroke="#f2ede2" stroke-width="4" stroke-linecap="round"/>`) },
   { id: 'exitmat', name: 'Saída (tapete)', cat: 'portal', w: 1.2, h: 0.8, solid: false, flat: true,
     svg: S('0 0 72 48', `<rect x="3" y="3" width="66" height="42" rx="3" fill="#c4a27a" ${O}/><path d="M22 24h26M40 15l9 9l-9 9" stroke="#5e4632" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`) },
 ];

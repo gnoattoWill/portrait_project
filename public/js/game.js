@@ -1,6 +1,7 @@
 // Núcleo do jogo: cena, laço principal, câmera, cômodos, construção, rede e salvamento.
 import * as THREE from 'three';
-import { curveUniforms, pickGround, bendPoint } from './curve.js';
+import { curveUniforms, fadeUniforms, pickGround, bendPoint } from './curve.js';
+import { platAt } from '/shared/terrain.js';
 import { WorldView } from './renderer.js';
 import { Avatar, PlayerController } from './avatar.js';
 import { Input } from './input.js';
@@ -247,9 +248,10 @@ export class Game extends EventTarget {
     this.setLock(null); if (this.talk) this.endTalk(); this.endWork();
     this.projectiles?.clear();
     this.player.x = clamp(x, 0.3, r.w - 0.3); this.player.z = clamp(z, 0.3, r.h - 0.3);
-    this.ctrl.vx = this.ctrl.vz = 0;
+    this.ctrl.vx = this.ctrl.vz = 0; this.ctrl.vy = 0; this.ctrl.climb = null;
+    this.player.py = this.view.heightAt(this.player.x, this.player.z);
     this.portalArmed = false;
-    this.camTarget.set(this.player.x, 0, this.player.z);
+    this.camTarget.set(this.player.x, this.player.py, this.player.z);
     this.snapCamera();
     this.view.setGrid(this.build.active && settings.showGrid);
     this.applyLook();
@@ -331,6 +333,7 @@ export class Game extends EventTarget {
     for (const op of ops) {
       switch (op.type) {
         case 'ground': if (op.room === this.roomId) ground = true; break;
+        case 'terrain': case 'decals': if (op.room === this.roomId) ground = true; break;
         case 'place': if (op.room === this.roomId) this.view.addObj(this.room.objects[op.obj.id] || op.obj); break;
         case 'remove': if (op.room === this.roomId) this.view.removeObj(op.id); break;
         case 'updateObj': if (op.room === this.roomId && this.room.objects[op.id]) this.view.updateObj(this.room.objects[op.id]); break;
@@ -345,7 +348,7 @@ export class Game extends EventTarget {
     else if (rebuildRoom) { await this.view.buildRoom(); this.applyLook(); }
     else if (ground) {
       this.view.rebuildGround();
-      for (const g of this.view.objMeshes.values()) g.position.y = this.view.heightAt(g.position.x, g.position.z);
+      for (const g of this.view.objMeshes.values()) g.position.y = this.view.objY(g.position.x, g.position.z);
       if (this.view.gridVisible) this.view.setGrid(true);
     }
     this.emit('ops', ops);
@@ -503,7 +506,8 @@ export class Game extends EventTarget {
       if (!cell || cell.key === lastCell) return;
       lastCell = cell.key;
       const e2 = this.view.ts.get(this.build.entry);
-      if (click || this.build.tool === 'erase' || (this.build.tool === 'place' && (e2?.cat === 'ground' || e2?.cat === 'object'))) this.applyTool(cell, click);
+      const drag = this.build.entry?.startsWith('T:') || e2?.cat === 'ground' || e2?.cat === 'object' || e2?.cat === 'decal';
+      if (click || this.build.tool === 'erase' || (this.build.tool === 'place' && drag)) this.applyTool(cell, click);
     };
     inp.on('buildDown', e => { if (!ok()) return; painting = true; lastCell = null; paint(e, true); });
     inp.on('buildMove', e => { if (painting) paint(e, false); });
@@ -539,7 +543,7 @@ export class Game extends EventTarget {
       const { fw, fd } = footprint(e);
       const ok = canPlace(this.room, { id: '_', t: e.id, x: cell.x, z: cell.z }, this.view.ts, this.view.occ);
       this.view.showCursor(cell.x, cell.z, fw, fd, ok);
-    } else if (b.tool === 'place' && e?.cat === 'ground') {
+    } else if (b.tool === 'place' && (e?.cat === 'ground' || b.entry?.startsWith('T:'))) {
       const s = b.brush, o = Math.floor((s - 1) / 2);
       this.view.showCursor(cell.x - o, cell.z - o + s - 1, s, s, true);
     } else {
@@ -561,6 +565,7 @@ export class Game extends EventTarget {
     }
     if (b.tool === 'erase') {
       const id = this.view.occ.get(cell.key);
+      if (!id && room.decals?.some(d => Math.floor(d.x) === cell.x && Math.floor(d.z) === cell.z)) return this.doOps([{ type: 'decals', room: this.roomId, remove: { x: cell.x + 0.5, z: cell.z + 0.5, radius: 0.75 } }]);
       if (id) {
         const o = room.objects[id];
         if (o?.t === 'exitmat' && !room.outdoor && Object.values(room.objects).filter(x => x.t === 'exitmat').length <= 1) {
@@ -579,7 +584,14 @@ export class Game extends EventTarget {
       else if (isClick) this.toast('Clique em um portal (casa, porta, capacho...)');
       return;
     }
+    if (b.entry?.startsWith('T:')) { await this.terrainTool(b.entry.slice(2), cell, isClick); this.updateHover(cell); return; }
     if (!e) return;
+    if (e.cat === 'decal') {
+      const n = Math.max(1, b.brush * b.brush), add = [];
+      for (let i = 0; i < n; i++) add.push({ t: e.id, x: cell.px + (Math.random() - 0.5) * b.brush, z: cell.pz + (Math.random() - 0.5) * b.brush, r: Math.random() * 6.28, s: 0.8 + Math.random() * 0.5 });
+      await this.doOps([{ type: 'decals', room: this.roomId, add }]);
+      return;
+    }
     if (e.cat === 'ground') {
       const s = b.brush, o = Math.floor((s - 1) / 2), cells = [];
       for (let dz = 0; dz < s; dz++) for (let dx = 0; dx < s; dx++) cells.push([cell.x - o + dx, cell.z - o + dz, e.id]);
@@ -597,6 +609,70 @@ export class Game extends EventTarget {
     this.updateHover(cell);
   }
 
+  // ferramentas de terreno: subir/descer níveis, rampas e plataformas
+  async terrainTool(kind, cell, isClick) {
+    const r = this.room, b = this.build;
+    const s = Math.max(b.brush, kind === 'raise' || kind === 'lower' || kind === 'flat' ? +settings.brushSize || 1 : 1), o = Math.floor((s - 1) / 2);
+    const cells = [];
+    for (let dz = 0; dz < s; dz++) for (let dx = 0; dx < s; dx++) { const x = cell.x - o + dx, z = cell.z - o + dz; if (x >= 0 && z >= 0 && x < r.w && z < r.h) cells.push([x, z]); }
+    const lv = (x, z) => (r.lv && x >= 0 && z >= 0 && x < r.w && z < r.h) ? r.lv[z * r.w + x] : 0;
+    const pl = (x, z) => (r.plat && x >= 0 && z >= 0 && x < r.w && z < r.h) ? r.plat[z * r.w + x] : 0;
+    const { x, z } = cell, L = lv(x, z);
+    let op;
+    if (kind === 'raise') op = { cells, set: { dlv: 1, ramp: 0 } };
+    else if (kind === 'lower') op = { cells, set: { dlv: -1, ramp: 0 } };
+    else if (kind === 'flat') op = { cells, set: { lv: 0, ramp: 0, plat: 0 } };
+    else if (kind === 'noplat') op = { cells: [[x, z]], set: { plat: 0, ramp: 0 } };
+    else if (kind === 'ramp') {
+      const dirs = [[1, 0, -1], [2, 1, 0], [3, 0, 1], [4, -1, 0]].filter(([, dx, dz]) => lv(x + dx, z + dz) === L + 1);
+      if (!dirs.length) { if (isClick) this.toast('A rampa precisa de um vizinho um nível mais alto (use ⬆ Subir ao lado).'); return; }
+      // se já é rampa, gira para a próxima direção possível
+      const cur = r.ramp ? r.ramp[z * r.w + x] : 0, i = dirs.findIndex(d => d[0] === cur);
+      op = { cells: [[x, z]], set: { ramp: dirs[(i + 1) % dirs.length][0] } };
+    } else if (kind === 'plat') {
+      // nível da plataforma: o de uma plataforma vizinha, ou o topo vizinho mais alto
+      let P = 0;
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) P = Math.max(P, pl(x + dx, z + dz));
+      if (!P) for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) P = Math.max(P, lv(x + dx, z + dz));
+      if (P <= L) P = L + 1;
+      op = { cells: [[x, z]], set: { plat: P } };
+    }
+    if (op) await this.doOps([{ type: 'terrain', room: this.roomId, ...op }]);
+  }
+
+  // transparência: penhascos/plataformas entre a câmera e o jogador, e tudo acima quando ele está embaixo de uma plataforma
+  updateFade() {
+    const p = this.player, U = fadeUniforms, r = this.room;
+    const terrain = !!(r && (r.lv || r.plat));
+    U.uFadeOn.value = terrain && settings.fadeWalls ? 1 : 0;
+    U.uFadeKeep.value = settings.fadeOpacity / 100;
+    U.uFadeRadius.value = settings.fadeRadius / 100;
+    const y = p.y || 0;
+    U.uFadeFeet.value = y;
+    // embaixo de plataforma (procura na célula e em volta, para não piscar na borda)
+    let cut = 1e9;
+    if (terrain && r.plat && settings.fadeUnder) {
+      const lh = +settings.levelHeight || 1, cx = Math.floor(p.x), cz = Math.floor(p.z);
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        if ((dx || dz) && Math.hypot(cx + 0.5 + dx - p.x, cz + 0.5 + dz - p.z) > 0.95) continue;
+        const P = platAt(r, cx + dx, cz + dz) * lh;
+        if (P && P > y + 0.9) cut = Math.min(cut, P - 0.3);
+      }
+    }
+    U.uFadeCutOn.value = cut < 1e8 ? 1 : 0; U.uFadeCut.value = cut;
+    if (!U.uFadeOn.value) return;
+    const v = this._fadeV || (this._fadeV = new THREE.Vector3());
+    this.camera.updateMatrixWorld();
+    bendPoint(v.set(p.x, y + 0.8, p.z), v);
+    v.applyMatrix4(this.camera.matrixWorldInverse);
+    U.uFadeDepth.value = -v.z;
+    v.applyMatrix4(this.camera.projectionMatrix);
+    U.uFadeScreen.value.set(v.x, v.y);
+    const sz = this._fadeSz || (this._fadeSz = new THREE.Vector2());
+    this.renderer.getDrawingBufferSize(sz);
+    U.uFadeRes.value.copy(sz);
+  }
+
   // ---------------- laço principal ----------------
   frame() {
     const dt = Math.min(0.05, this.clock.getDelta());
@@ -611,7 +687,7 @@ export class Game extends EventTarget {
     this.ctrl.step(this.player, dt, move, this.camYaw, this.view);
     this.updateLock(move);
     this.player.hideWeapon = !!(this.workNpc || this.talk || this.cutscene);
-    this.player.update(dt, this.camYaw, (x, z) => this.view.heightAt(x, z));
+    this.player.update(dt, this.camYaw, (x, z, y) => this.view.surfaceAt(x, z, y));
     this.checkPortals();
     this.updateFocus();
     this.combatFrame(dt);
@@ -631,7 +707,7 @@ export class Game extends EventTarget {
       let d = r.st.rot - r.av.rot; d = Math.atan2(Math.sin(d), Math.cos(d));
       r.av.rot += d * k;
       r.av.speed = Math.max(r.st.sp || 0, Math.hypot(r.av.x - ox, r.av.z - oz) / Math.max(dt, 1e-3) * 0.5);
-      r.av.update(dt, this.camYaw, (x, z) => this.view.heightAt(x, z));
+      r.av.update(dt, this.camYaw, (x, z, y) => this.view.surfaceAt(x, z, y));
     }
 
     // câmera
@@ -691,6 +767,7 @@ export class Game extends EventTarget {
     this.drawDebug(this.clock.elapsedTime);
     this.updateFps(dt);
     this.view.followOcean(this.camTarget.x, this.camTarget.z);
+    this.updateFade();
     this.renderer.render(this.scene, this.camera);
 
     const w = innerWidth, h = innerHeight;
@@ -1097,6 +1174,24 @@ export class Game extends EventTarget {
   async runAction(name) {
     if (name === 'publishDefaults') return this.toast(await pushDefaults() ? 'Configurações enviadas: viram o padrão no próximo build.' : 'Não foi possível enviar (só funciona no artifact publicado, como dono).');
     if (!this.running || !this.room) return this.toast('Entre em um mundo primeiro.');
+    if (name === 'buildDecor' || name === 'buildClearDecor' || name === 'buildFlatten') {
+      const r = this.room;
+      if (name === 'buildFlatten') {
+        const cells = []; for (let z = 0; z < r.h; z++) for (let x = 0; x < r.w; x++) cells.push([x, z]);
+        await this.doOps([{ type: 'terrain', room: r.id, cells, set: { lv: 0, ramp: 0, plat: 0 } }]);
+        return this.toast('Sala aplainada.');
+      }
+      if (name === 'buildClearDecor') { await this.doOps([{ type: 'decals', room: r.id, remove: { x: 0, z: 0, radius: -1 } }]); return this.toast('Detalhes removidos.'); }
+      const by = { grass: ['d_tuft', 'd_flowers', 'd_leaves'], sand: ['d_shells', 'd_pebbles', 'd_seaweed'], rock: ['d_crack', 'd_pebbles', 'd_puddle'], path: ['d_leaves'], wood: ['d_leaves'] };
+      const add = [], k = settings.decalDensity / 100;
+      for (let z = 0; z < r.h; z++) for (let x = 0; x < r.w; x++) {
+        const list = by[r.ground[z * r.w + x]];
+        if (!list || Math.random() > k) continue;
+        add.push({ t: list[Math.floor(Math.random() * list.length)], x: x + 0.2 + Math.random() * 0.6, z: z + 0.2 + Math.random() * 0.6, r: Math.random() * 6.28, s: 0.8 + Math.random() * 0.5 });
+      }
+      await this.doOps([{ type: 'decals', room: r.id, add }]);
+      return this.toast(`${add.length} detalhes espalhados.`);
+    }
     const r = this.room, p = this.player, ts = this.view.ts;
     const rnd = (a, b) => a + Math.random() * (b - a);
     const free = (x, z) => x > 1 && z > 1 && x < r.w - 1 && z < r.h - 1 && !this.view.isBlocked(Math.floor(x), Math.floor(z));
@@ -1248,7 +1343,7 @@ export class Game extends EventTarget {
     const m = MISSIONS.find(m => m.id === id), r = m && missionStart(this.world, m);
     if (!r) return this.toast('Essa ilha não existe neste mundo.');
     // a ilha volta completa: todos os inimigos e o chefe renascem
-    for (const room of Object.values(this.world.rooms)) if (room.id === r.id || Object.values(room.npcs).some(n => n.mission === id))
+    for (const room of Object.values(this.world.rooms)) if (room.id === r.id || room.id.startsWith(r.id + '_') || Object.values(room.npcs).some(n => n.mission === id))
       for (const k of [...this.npcs.dead.keys()]) if (k.startsWith(room.id + ':')) this.npcs.dead.delete(k);
     if (m.room === 'cave') for (const room of Object.values(this.world.rooms)) if (room.kind === 'cave') for (const k of [...this.npcs.dead.keys()]) if (k.startsWith(room.id + ':')) this.npcs.dead.delete(k);
     this.mission = { id, t: performance.now(), got: 0, loot: {}, kills: {}, coins: 0 };

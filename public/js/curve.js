@@ -39,14 +39,63 @@ mvPosition = viewMatrix * cwWorld;
 gl_Position = projectionMatrix * mvPosition;
 `;
 
-export function curved(material) {
+// Transparência por "porta de tela" (descarta pixels num padrão), sem problemas de ordenação:
+// FADE_FRONT: o que está entre a câmera e o jogador, perto dele na tela e acima dos pés;
+// FADE_CUT: tudo acima de uma altura (quando o jogador está embaixo de uma plataforma).
+export const fadeUniforms = {
+  uFadeOn: { value: 0 }, uFadeCutOn: { value: 0 },
+  uFadeScreen: { value: new THREE.Vector2() }, uFadeDepth: { value: 0 },
+  uFadeFeet: { value: 0 }, uFadeCut: { value: 1e9 }, uFadeKeep: { value: 0.35 },
+  uFadeRadius: { value: 0.22 }, uFadeRes: { value: new THREE.Vector2(1, 1) },
+};
+const FADE_V = `varying vec3 vCwFlat;\nvarying float vCwDepth;\n`;
+const FADE_F = /* glsl */`
+uniform float uFadeOn; uniform float uFadeCutOn; uniform vec2 uFadeScreen; uniform float uFadeDepth;
+uniform float uFadeFeet; uniform float uFadeCut; uniform float uFadeKeep; uniform float uFadeRadius; uniform vec2 uFadeRes;
+varying vec3 vCwFlat; varying float vCwDepth;
+float cwBayer(vec2 p) {
+  vec2 q = mod(floor(p), 4.0);
+  float i = q.x + q.y * 4.0;
+  // matriz de Bayer 4x4 (0..15)
+  float b = 0.0;
+  if (i < 0.5) b = 0.0; else if (i < 1.5) b = 8.0; else if (i < 2.5) b = 2.0; else if (i < 3.5) b = 10.0;
+  else if (i < 4.5) b = 12.0; else if (i < 5.5) b = 4.0; else if (i < 6.5) b = 14.0; else if (i < 7.5) b = 6.0;
+  else if (i < 8.5) b = 3.0; else if (i < 9.5) b = 11.0; else if (i < 10.5) b = 1.0; else if (i < 11.5) b = 9.0;
+  else if (i < 12.5) b = 15.0; else if (i < 13.5) b = 7.0; else if (i < 14.5) b = 13.0; else b = 5.0;
+  return (b + 0.5) / 16.0;
+}
+void cwFade() {
+  bool fade = false;
+#ifdef FADE_CUT
+  if (uFadeCutOn > 0.5 && vCwFlat.y > uFadeCut) fade = true;
+#endif
+#ifdef FADE_FRONT
+  if (uFadeOn > 0.5 && vCwDepth < uFadeDepth - 0.5 && vCwFlat.y > uFadeFeet + 0.3) {
+    vec2 ndc = gl_FragCoord.xy / uFadeRes * 2.0 - 1.0;
+    vec2 d = (ndc - uFadeScreen) * vec2(uFadeRes.x / uFadeRes.y, 1.0);
+    if (length(d) < uFadeRadius * 2.0) fade = true;
+  }
+#endif
+  if (fade && cwBayer(gl_FragCoord.xy) > uFadeKeep) discard;
+}
+`;
+
+export function curved(material, opts = {}) {
+  const front = !!opts.front, cut = !!opts.cut, fade = front || cut;
+  if (fade) material.defines = { ...(material.defines || {}), ...(front ? { FADE_FRONT: '' } : {}), ...(cut ? { FADE_CUT: '' } : {}) };
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, curveUniforms);
+    if (fade) Object.assign(shader.uniforms, fadeUniforms);
+    let proj = PROJECT;
+    if (fade) proj = proj.replace('cwWorld.xyz = curveBend(cwWorld.xyz);', 'vCwFlat = cwWorld.xyz;\ncwWorld.xyz = curveBend(cwWorld.xyz);') + 'vCwDepth = -mvPosition.z;\n';
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\n' + GLSL)
-      .replace('#include <project_vertex>', PROJECT);
+      .replace('#include <common>', '#include <common>\n' + GLSL + (fade ? FADE_V : ''))
+      .replace('#include <project_vertex>', proj);
+    if (fade) shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + FADE_F)
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\ncwFade();');
   };
-  material.customProgramCacheKey = () => 'curved';
+  material.customProgramCacheKey = () => 'curved' + (front ? 'F' : '') + (cut ? 'C' : '');
   return material;
 }
 

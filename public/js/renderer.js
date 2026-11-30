@@ -6,6 +6,7 @@ import { buildGroundAtlas, drawEntry, canvasTexture, entryAspect } from './textu
 import { tilesetMap } from '/shared/tileset.js';
 import { footprint, objCenter, buildOccupancy } from '/shared/world.js';
 import { settings } from './settings.js';
+import { buildTerrainGroup, buildDecals, groundHeight, surfaceAt, platHeight, terrainBlock } from './terrain-view.js';
 
 const WALL_H = 2.6;
 
@@ -77,6 +78,9 @@ export class WorldView {
       this.atlas = a; this.atlasKey = key;
       if (this.groundMat) this.groundMat.dispose();
       this.groundMat = curved(new THREE.MeshLambertMaterial({ map: a.tex }));
+      if (this.groundFadeMat) this.groundFadeMat.dispose();
+      // níveis altos, paredes dos penhascos e plataformas: ficam transparentes quando escondem o jogador
+      this.groundFadeMat = curved(new THREE.MeshLambertMaterial({ map: a.tex, side: THREE.DoubleSide }), { front: true, cut: true });
     }
     // invalida cache de objetos cujos dados mudaram
     for (const [id, c] of this.entryCache) {
@@ -126,55 +130,29 @@ export class WorldView {
     if (x < 0 || z < 0 || x >= r.w || z >= r.h) return null;
     return this.ts.get(r.ground[z * r.w + x]) || null;
   }
-  // mapa totalmente plano: tudo (inclusive água e mar) fica na altura 0
-  heightAt() { return 0; }
+  // altura do chão (níveis e rampas); sem terreno é tudo plano na altura 0
+  heightAt(x, z) { return this.room?.lv ? groundHeight(this.room, x, z) : 0; }
+  // superfície para quem está na altura y (pode ser uma plataforma)
+  surfaceAt(x, z, y) { return this.room?.lv || this.room?.plat ? surfaceAt(this.room, x, z, y) : 0; }
+  // altura onde os objetos ficam: em cima da plataforma se houver, senão no chão
+  objY(x, z) {
+    const r = this.room, g = this.heightAt(x, z);
+    if (!r?.plat) return g;
+    const P = platHeight(r, Math.floor(x), Math.floor(z));
+    return P > g ? P : g;
+  }
 
   buildGround() {
-    const r = this.room, uv = this.atlas.uv;
-    const pos = [], nor = [], uvs = [], idx = [];
-    const fallback = uv.values().next().value;
-    const quad = (p, n, u) => {
-      const b = pos.length / 3;
-      for (const v of p) pos.push(...v);
-      for (let i = 0; i < 4; i++) nor.push(...n);
-      uvs.push(u.u0, u.v0, u.u1, u.v0, u.u1, u.v1, u.u0, u.v1);
-      idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
-    };
-    const bottom = r.outdoor ? -1.5 : -0.6;
-    for (let z = 0; z < r.h; z++) for (let x = 0; x < r.w; x++) {
-      const id = r.ground[z * r.w + x];
-      const e = this.ts.get(id);
-      const t = uv.get(id) || fallback;
-      const y = 0;
-      // topo (normal +y). Ordem: (x,z+1) (x+1,z+1) (x+1,z) (x,z) => anti-horário visto de cima
-      quad([[x, y, z + 1], [x + 1, y, z + 1], [x + 1, y, z], [x, y, z]], [0, 1, 0], t.top);
-      // laterais onde o vizinho é mais baixo
-      const nb = [];
-      for (const [dx, dz] of nb) {
-        const ne = this.groundAt(x + dx, z + dz);
-        const ny = ne ? (ne.height || 0) : bottom;
-        if (ny >= y - 1e-4) continue;
-        const s = t.side;
-        if (dz === 1) quad([[x, ny, z + 1], [x + 1, ny, z + 1], [x + 1, y, z + 1], [x, y, z + 1]], [0, 0, 1], s);
-        else if (dz === -1) quad([[x + 1, ny, z], [x, ny, z], [x, y, z], [x + 1, y, z]], [0, 0, -1], s);
-        else if (dx === -1) quad([[x, ny, z], [x, ny, z + 1], [x, y, z + 1], [x, y, z]], [-1, 0, 0], s);
-        else quad([[x + 1, ny, z + 1], [x + 1, ny, z], [x + 1, y, z], [x + 1, y, z + 1]], [1, 0, 0], s);
-      }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    geo.setIndex(idx);
-    const m = new THREE.Mesh(geo, this.groundMat);
-    m.frustumCulled = false;
-    this.groundMesh = m;
-    this.root.add(m);
+    const g = buildTerrainGroup(this);
+    g.frustumCulled = false;
+    this.groundMesh = g;
+    this.root.add(g);
+    buildDecals(this, g, this.version);
   }
 
   rebuildGround() {
     if (!this.groundMesh) return;
-    this.root.remove(this.groundMesh); this.groundMesh.geometry.dispose();
+    this.root.remove(this.groundMesh); this.groundMesh.traverse(n => n.geometry?.dispose());
     this.buildGround();
   }
 
@@ -312,7 +290,7 @@ export class WorldView {
       const mat = curved(new THREE.MeshBasicMaterial({
         map: tex, transparent: !!e.flat, alphaTest: e.flat ? 0.02 : 0.5, side: THREE.DoubleSide,
         depthWrite: !e.flat, polygonOffset: !!e.flat, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
-      }));
+      }), { cut: true, front: e.cat === 'wall' });
       let geo;
       // deitados: subdivididos para acompanhar a curvatura sem afundar no chão
       if (e.flat) geo = new THREE.PlaneGeometry(e.w, e.h, Math.ceil(e.w * 3), Math.ceil(e.h * 3)).rotateX(-Math.PI / 2);
@@ -331,7 +309,7 @@ export class WorldView {
     if (!e || !a || !a.mat) return false;
     const c = objCenter(o, e);
     const g = new THREE.Group();
-    const y = this.heightAt(c.x, c.z);
+    const y = this.objY(c.x, c.z);
     g.position.set(c.x, y, c.z);
     const m = new THREE.Mesh(a.geo, a.mat);
     m.frustumCulled = false;
@@ -391,23 +369,32 @@ export class WorldView {
   }
 
   // ---------- consultas de colisão ----------
-  isBlocked(cx, cz) {
+  // y (opcional): altura de quem anda; px,pz: ponto mais próximo da célula (para rampas)
+  isBlocked(cx, cz, y, px, pz) {
     const e = this.groundAt(cx, cz);
-    if (!e || e.walk === false) return true;
+    if (!e) return true;
+    const r = this.room;
+    const P = y != null && r.plat ? platHeight(r, cx, cz) : 0;
+    const onPlat = P > 0 && P > this.heightAt(cx + 0.5, cz + 0.5) && y >= P - (+settings.stepHeight || 0.35) - 0.02;
+    if (!onPlat && e.walk === false) return true;
     const id = this.occ.get(cx + ',' + cz);
     if (id) {
-      const o = this.room.objects[id];
+      const o = r.objects[id];
       const oe = o && this.ts.get(o.t);
-      if (oe && oe.solid) return true;
+      // objeto em cima da plataforma não bloqueia quem passa por baixo
+      if (oe && oe.solid && !(P > 0 && !onPlat && y < P - 1)) return true;
     }
+    if (!onPlat && y != null && terrainBlock(r, cx, cz, y, px, pz)) return true;
     return false;
   }
+  // penhasco que bloqueia: devolve a altura do topo (para escalar) ou null
+  cliffAt(cx, cz, y, px, pz) { const b = this.room?.lv && terrainBlock(this.room, cx, cz, y, px, pz); return b ? b.top : null; }
 
   showCursor(x, z, fw, fd, ok) {
     if (x == null) { this.cursor.visible = false; return; }
     this.cursor.visible = true;
     this.cursor.scale.set(fw, 1, fd);
-    this.cursor.position.set(x, this.heightAt(x + 0.5, z + 0.5) + 0.03, z - fd + 1);
+    this.cursor.position.set(x, this.objY(x + 0.5, z + 0.5) + 0.03, z - fd + 1);
     this.cursor.material.color.set(ok ? 0x40ff60 : 0xff4040);
   }
 }

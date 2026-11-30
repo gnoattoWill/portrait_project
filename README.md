@@ -45,14 +45,21 @@ A câmera é fixa. Portas só abrem tocando nelas.
 
 ## Recursos
 
-- **Mapa plano**: todo o terreno, inclusive água e mar, fica no mesmo nível.
+- **Terreno com níveis** (`shared/terrain.js`, `public/js/terrain-view.js`): cada célula tem um nível,
+  pode ser rampa e pode ter uma plataforma (ponte/laje de mão única). Paredes de até `maxClimbLevels`
+  níveis são escaladas andando contra elas por `climbTime`; quem cai sofre gravidade. Paredes na frente
+  do jogador e tudo acima de uma plataforma sobre ele ficam transparentes (pixels descartados em padrão).
+- **Bordas automáticas e detalhes**: transições com cantos entre tipos de chão (máscaras geradas) e
+  detalhes espalháveis (`cat: 'decal'`) desenhados num único mesh por sala.
+- **Zonas de missão**: cada ilha tem 2–3 salas (`isl_x`, `isl_x_b`, `isl_x_c`) ligadas por trilhas; o chefe fica na última.
 - **Tema praia**: coqueiros, deque, guarda-sóis e cabanas em gráficos planos e simples, com traço fino e cores naturais.
 - **Mundo cilíndrico**: o mundo é plano na lógica e é enrolado no vertex shader
   (`public/js/curve.js`). Curvatura frontal e lateral ajustáveis.
 - **Objetos 2D em SVG ("tapa-buraco")**: billboards que sempre encaram a câmera, ou deitados no chão.
 - **Tileset customizável** (🎨): editar/criar itens SVG, carregar `.svg`, importar folha de
   tiles PNG/SVG recortada em grade, exportar/importar tileset `.json`. O tileset fica salvo no mundo.
-- **Construção**: colocar, apagar, conta-gotas, pincel de chão 1–5, espelhar, ligar portais.
+- **Construção** (também em Configurações → Construir): colocar, apagar, conta-gotas, pincel 1–5, espelhar,
+  ligar portais; abas Terreno (subir, descer, rampa, plataforma, aplainar) e Detalhes.
 - **Cômodos**: coloque um portal (casa, loja, porta, caverna) e crie um cômodo novo ou ligue a um
   existente. Menu 🚪 lista, edita (nome, tamanho, piso, paredes), exclui e teleporta.
 - **Salvamento**: slots no navegador com salvamento automático e exportar/importar `.json`.
@@ -132,6 +139,7 @@ A câmera é fixa. Portas só abrem tocando nelas.
 server.js            servidor HTTP + WebSocket + persistência
 shared/world.js      modelo do mundo e operações (cliente e servidor)
 shared/tileset.js    tileset SVG padrão
+shared/terrain.js    níveis, rampas, plataformas e detalhes do terreno
 public/js/           game, renderer, curve, avatar, input, net, ui, settings, storage
 test/run.js          testes do modelo (npm test)
 ```

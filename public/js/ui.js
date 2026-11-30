@@ -33,8 +33,17 @@ export function h(tag, attrs = {}, ...kids) {
 }
 const $ = s => document.querySelector(s);
 
-const CAT_LABEL = { ground: 'Chão', object: 'Objetos', portal: 'Portais', wall: 'Paredes', creature: 'Criaturas' };
-const BUILD_CATS = ['ground', 'object', 'portal', 'wall'];
+const CAT_LABEL = { ground: 'Chão', terrain: 'Terreno', decal: 'Detalhes', object: 'Objetos', portal: 'Portais', wall: 'Paredes', creature: 'Criaturas' };
+// ferramentas de terreno (aba Terreno do modo construção)
+const TERRAIN_TOOLS = [
+  ['T:raise', '⬆', 'Subir', 'Sobe a célula um nível (vira parede escalável)'],
+  ['T:lower', '⬇', 'Descer', 'Desce a célula um nível'],
+  ['T:ramp', '📐', 'Rampa', 'Rampa subindo para o vizinho mais alto'],
+  ['T:plat', '🌉', 'Ponte', 'Ponte/laje: anda por cima e passa por baixo'],
+  ['T:noplat', '✂', 'Tirar', 'Remove plataformas e rampas'],
+  ['T:flat', '⬜', 'Aplainar', 'Volta a célula ao nível do chão'],
+];
+const BUILD_CATS = ['ground', 'terrain', 'decal', 'object', 'portal', 'wall'];
 
 const thumbCache = new Map();
 export async function thumb(entry, sheets) {
@@ -360,11 +369,16 @@ export class UI {
     );
     // a aba acompanha o item só quando o item muda (ex.: conta-gotas); tocar numa aba troca de verdade
     const cur = g.view.ts.get(b.entry);
-    if (b.entry !== this._lastEntry) { this._lastEntry = b.entry; if (cur && BUILD_CATS.includes(cur.cat)) this.buildCat = cur.cat; }
+    if (b.entry !== this._lastEntry) { this._lastEntry = b.entry; if (b.entry?.startsWith('T:')) this.buildCat = 'terrain'; else if (cur && BUILD_CATS.includes(cur.cat)) this.buildCat = cur.cat; }
     const tabs = bar.querySelector('.tabs');
     tabs.replaceChildren(...Object.entries(CAT_LABEL).filter(([c]) => BUILD_CATS.includes(c)).map(([c, l]) => h('button', { class: this.buildCat === c ? 'on' : '', onclick: () => { this.buildCat = c; this.renderBuildbar(); } }, l)),
       );
     const pal = bar.querySelector('.palette');
+    if (this.buildCat === 'terrain') {
+      pal.replaceChildren(...TERRAIN_TOOLS.map(([id, ic, name, tip]) => h('button', { class: 'tile' + (b.entry === id && b.tool === 'place' ? ' on' : ''), title: tip, onclick: () => { b.entry = id; b.tool = 'place'; this.renderBuildbar(); this.toast(tip + (id === 'T:raise' ? ` · escalável até ${settings.maxClimbLevels} níveis` : '')); } },
+        h('span', { style: 'font-size:26px;line-height:1.2;display:block' }, ic), h('small', {}, name))));
+      return;
+    }
     const list = g.world.tileset.filter(e => e.cat === this.buildCat && e.id !== 'exitmat' || (this.buildCat === 'portal' && e.id === 'exitmat'));
     pal.replaceChildren(...list.map(e => tileButton(e, g.world.sheets, b.entry === e.id && b.tool === 'place', () => {
       b.entry = e.id; b.tool = 'place'; this.renderBuildbar();
@@ -1481,7 +1495,7 @@ export class UI {
       h('p', { class: 'ver' }, `Build atual: ${VERSION}`),
       CHANGELOG.map(c => h('section', {}, h('h4', {}, c.v.startsWith('antes') ? c.v[0].toUpperCase() + c.v.slice(1) : `Build ${c.v}`, c.date ? h('small', {}, ' · ' + c.date.split('-').reverse().join('/')) : null), h('ul', {}, c.items.map(t => h('li', {}, t))))));
     if (it.type === 'note') return h('p', { class: 'muted', style: 'margin:4px 0;font-size:12px' }, it.label);
-    if (it.type === 'action') return h('button', { class: 'btn', style: 'margin:3px 4px 3px 0', onclick: () => it.action === 'npcColors' ? this.openNpcColors() : it.action === 'hudEdit' ? this.hudEdit() : it.action === 'hudReset' ? (setSetting('hudLayout', ''), this.toast('Layout da HUD restaurado.')) : this.game.runAction(it.action) }, it.label);
+    if (it.type === 'action') return h('button', { class: 'btn', style: 'margin:3px 4px 3px 0', onclick: () => it.action === 'npcColors' ? this.openNpcColors() : it.action === 'hudEdit' ? this.hudEdit() : it.action === 'hudReset' ? (setSetting('hudLayout', ''), this.toast('Layout da HUD restaurado.')) : it.action === 'buildOpen' ? (this.closeModal(), this.game.running ? (this.game.build.active || this.toggleBuild()) : this.toast('Entre em um mundo primeiro.')) : this.game.runAction(it.action) }, it.label);
     if (it.type === 'bool') return h('label', { class: 'field inline' }, it.label, h('input', { type: 'checkbox', checked: !!v, onchange: e => setSetting(it.key, e.target.checked) }));
     if (it.type === 'color') return h('label', { class: 'field inline' }, it.label, h('input', { type: 'color', value: v, oninput: e => setSetting(it.key, e.target.value) }));
     if (it.type === 'select') return h('label', { class: 'field inline' }, it.label, h('select', { onchange: e => setSetting(it.key, e.target.value) }, it.options.map(([o, l]) => h('option', { value: o, selected: String(v) === o }, l))));
