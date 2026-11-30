@@ -1135,7 +1135,7 @@ export class UI {
   openMissions(npc, folder = null) {
     const g = this.game, done = id => (g.stats.missions?.[id] || 0) > 0;
     if (npc?.def && g.workNpc === npc) {
-      const open = f => folderUnlocked(f.id, g.stats.missions, settings.unlockCount);
+      const open = f => (settings.unlockAllMissions || folderUnlocked(f.id, g.stats.missions, settings.unlockCount));
       if (!folder) return this.workView(npc, '🗺️ Missões', [this.wbtn({ icon: '📖', title: 'História', lines: ['Capítulos que você já abriu'], onClick: () => this.openStory() }), ...MISSION_FOLDERS.map((f, i) => {
         const ms = MISSIONS.filter(m => m.folder === f.id), n = ms.filter(m => done(m.id)).length, all = ms.length > 0 && n === ms.length;
         const ok = open(f);
@@ -1152,7 +1152,7 @@ export class UI {
     if (!folder) {
       const rows = MISSION_FOLDERS.map(f => {
         const ms = MISSIONS.filter(m => m.folder === f.id), n = ms.filter(m => done(m.id)).length, all = ms.length > 0 && n === ms.length;
-        if (!folderUnlocked(f.id, g.stats.missions, settings.unlockCount)) return h('div', { class: 'shoprow folder' }, h('span', { class: 'ficon' }, '🔒'), h('div', { class: 'si' }, h('b', {}, f.name), h('small', {}, `Trancada: complete ${settings.unlockCount} missões da pasta anterior`)));
+        if (!(settings.unlockAllMissions || folderUnlocked(f.id, g.stats.missions, settings.unlockCount))) return h('div', { class: 'shoprow folder' }, h('span', { class: 'ficon' }, '🔒'), h('div', { class: 'si' }, h('b', {}, f.name), h('small', {}, `Trancada: complete ${settings.unlockCount} missões da pasta anterior`)));
         return h('button', { class: 'shoprow folder' + (all ? ' done' : ''), onclick: () => this.openMissions(npc, f.id) },
           h('span', { class: 'ficon' }, f.icon),
           h('div', { class: 'si' }, h('b', {}, f.name), h('small', {}, ms.length ? `${n} de ${ms.length} concluídas` : 'Em breve')),
@@ -1207,7 +1207,7 @@ export class UI {
     const g = this.game, done = id => (g.stats.missions?.[id] || 0) > 0;
     const parts = [];
     for (const f of MISSION_FOLDERS) {
-      if (!folderUnlocked(f.id, g.stats.missions, settings.unlockCount)) break;
+      if (!(settings.unlockAllMissions || folderUnlocked(f.id, g.stats.missions, settings.unlockCount))) break;
       const st = STORY[f.id];
       parts.push(h('h3', {}, st.title), h('p', {}, st.text));
       for (const m of MISSIONS.filter(m => m.folder === f.id && done(m.id))) parts.push(h('p', { class: 'muted' }, h('b', {}, m.name + ': '), m.story));

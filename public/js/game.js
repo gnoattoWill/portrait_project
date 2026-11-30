@@ -6,7 +6,7 @@ import { WorldView } from './renderer.js';
 import { Avatar, PlayerController } from './avatar.js';
 import { Input } from './input.js';
 import { Net } from './net.js';
-import { settings, onSettings, setSetting, shownNum, bossCustom } from './settings.js';
+import { settings, onSettings, setSetting, shownNum, bossCustom, islandCustom } from './settings.js';
 import { saveGame } from './storage.js';
 import { NpcManager, Pickups, Projectiles } from './npc.js';
 import { InkLayer } from './ink.js';
@@ -1334,6 +1334,7 @@ export class Game extends EventTarget {
     if (name === 'publishDefaults') return this.toast(await pushDefaults() ? 'Configurações enviadas: viram o padrão no próximo build.' : 'Não foi possível enviar (só funciona no artifact publicado, como dono).');
     if (!this.running || !this.room) return this.toast('Entre em um mundo primeiro.');
     if (name === 'testRoom') { this.emit('closemodal'); const r = testRoom(this.world); this.mission = null; await this.enterRoom(r.id, r.spawn.x, r.spawn.z); return this.emit('testpanel'); }
+    if (name.startsWith('visit:')) { this.emit('closemodal'); return this.visitIsland(name.slice(6)); }
     if (name === 'testDeath') { this.emit('closemodal'); if (!this.dead && !this.cutscene) { this.hp = 0; this.emit('hp'); this.die(); } return; }
     if (name === 'buildFlatten') {
       const r = this.room, cells = [];
@@ -1492,9 +1493,11 @@ export class Game extends EventTarget {
   }
   async startMission(id) {
     // a ilha é gerada de novo a cada ida (as antigas saem da memória)
+    // estava numa ilha (visita): passa pela vila para a ilha ser gerada de novo, e não reaproveitada
+    if (this.roomId?.startsWith('isl_')) { const h = this.world.rooms.main; await this.enterRoom('main', h.spawn.x, h.spawn.z, true); }
     for (const k of Object.keys(this.world.rooms)) if (k.startsWith('isl_') && k !== this.roomId) delete this.world.rooms[k];
     this.destroyed?.clear(); this.objHp?.clear(); this.clearHazards();
-    const m = MISSIONS.find(m => m.id === id), r = m && missionStart(this.world, m, { tierHp: settings.tierHpMul / 100, tierDmg: settings.tierDmgAdd, bossOverride: bossCustom(m.id) });
+    const m = MISSIONS.find(m => m.id === id), r = m && missionStart(this.world, m, { tierHp: settings.tierHpMul / 100, tierDmg: settings.tierDmgAdd, bossOverride: bossCustom(m.id), island: islandCustom(m.id) });
     if (!r) return this.toast('Essa ilha não existe neste mundo.');
     // a ilha volta completa: todos os inimigos e o chefe renascem
     for (const room of Object.values(this.world.rooms)) if (room.id === r.id || room.id.startsWith(r.id + '_') || Object.values(room.npcs).some(n => n.mission === id))
@@ -1505,6 +1508,21 @@ export class Game extends EventTarget {
     if (m.type === 'gather') for (const o of Object.values(r.objects)) this.objHitCd.delete(o.id);
     await this.enterRoom(r.id, r.spawn.x, r.spawn.z);
     this.toast(`Missão: ${m.name}`);
+  }
+  // visitar a ilha de uma missão sem missão (Configurações → Ilhas): gera de novo com os valores da aba
+  async visitIsland(id) {
+    const m = MISSIONS.find(m => m.id === id);
+    if (!m) return;
+    if (this.mission) { this.toast('Termine ou saia da missão antes de visitar outra ilha.'); return; }
+    const here = this.roomId === 'isl_' + id;
+    if (here) await this.enterRoom('main', this.world.rooms.main.spawn?.x ?? 5, this.world.rooms.main.spawn?.z ?? 5, true);
+    for (const k of Object.keys(this.world.rooms)) if (k.startsWith('isl_')) delete this.world.rooms[k];
+    this.destroyed?.clear(); this.objHp?.clear(); this.clearHazards();
+    for (const k of [...this.npcs.dead.keys()]) if (k.startsWith('isl_')) this.npcs.dead.delete(k);
+    const r = missionStart(this.world, m, { tierHp: settings.tierHpMul / 100, tierDmg: settings.tierDmgAdd, bossOverride: bossCustom(m.id), island: islandCustom(m.id, true), visit: true });
+    this.mission = null;
+    await this.enterRoom(r.id, r.spawn.x, r.spawn.z);
+    this.toast(`Visitando: ${m.name} (${r.w}×${r.h}). Volte pelo menu ou pelo mapa.`);
   }
   // ervas: vão direto para o inventário; na missão de coleta contam para o objetivo
   // coleta: erva, cristal ou cogumelo; na missão de coleta contam para o objetivo

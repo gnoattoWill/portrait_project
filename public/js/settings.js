@@ -2,6 +2,7 @@
 // Cada definição gera automaticamente um controle na interface.
 
 import { MISSIONS } from '/shared/missions.js';
+import { BIOME_NAMES } from '/shared/islands.js';
 
 // abas = categorias (cat); dentro de cada aba, seções (group)
 export const SETTINGS_DEF = [
@@ -447,9 +448,19 @@ export const SETTINGS_DEF = [
     { key: 'animArms', label: 'Braços em curva do ombro até a mão', type: 'bool', def: false },
     { key: 'armWidth', label: 'Grossura dos braços', type: 'range', min: 0.02, max: 0.15, step: 0.005, def: 0.06, unit: 'u' },
     { key: 'armSag', label: 'Curva dos braços (cotovelo)', type: 'range', min: -0.2, max: 0.3, step: 0.01, def: 0.08, unit: 'u' },
-    { key: 'armShoulderX', label: 'Ponto do ombro: distância do centro', type: 'range', min: 0, max: 0.4, step: 0.005, def: 0.16, unit: 'u' },
-    { key: 'armShoulderY', label: 'Ponto do ombro: altura', type: 'range', min: 0.2, max: 1.2, step: 0.01, def: 0.6, unit: 'u' },
+    { key: 'armShoulderIn', label: 'Ombro: para dentro a partir do canto do tronco', type: 'range', min: -6, max: 12, step: 0.5, def: 1.5 },
+    { key: 'armShoulderDown', label: 'Ombro: para baixo a partir do topo do tronco', type: 'range', min: -6, max: 16, step: 0.5, def: 3 },
     { key: 'showAnchors', label: 'Mostrar os pontos de ancoragem (ombros e mãos)', type: 'bool', def: false },
+  ] },
+  { cat: 'Animações', group: 'Sentar', items: [
+    { key: 'sitHeight', label: 'Altura do corpo sentado na cadeira (0 = em pé; negativo afunda)', type: 'range', min: -0.4, max: 0.4, step: 0.01, def: -0.02, unit: 'u' },
+  ] },
+  { cat: 'Animações', group: 'Tronco (trapézio)', items: [
+    { key: 'torsoNote', type: 'note', label: 'O tronco é um trapézio isósceles com a base na cintura. Medidas no desenho do personagem (64 de largura × 96 de altura; a cabeça tem uns 35 de largura).' },
+    { key: 'torsoTop', label: 'Largura em cima (ombros)', type: 'range', min: 6, max: 44, step: 0.5, def: 20 },
+    { key: 'torsoBottom', label: 'Largura embaixo (cintura)', type: 'range', min: 6, max: 44, step: 0.5, def: 26 },
+    { key: 'torsoHeight', label: 'Altura', type: 'range', min: 10, max: 34, step: 0.5, def: 24 },
+    { key: 'torsoRound', label: 'Arredondamento dos cantos', type: 'range', min: 0, max: 10, step: 0.5, def: 4 },
   ] },
   { cat: 'Animações', group: 'Andar e correr', items: [
     { key: 'animFrameRate', label: 'Velocidade dos passos (%)', type: 'range', min: 20, max: 300, step: 10, def: 100 },
@@ -539,6 +550,7 @@ export const SETTINGS_DEF = [
     { key: 'godSpeed', label: 'God mode: velocidade (%)', type: 'range', min: 100, max: 800, step: 25, def: 300 },
     { key: 'godDamage', label: 'God mode: multiplicador de dano', type: 'range', min: 1, max: 100, step: 1, def: 20 },
     { key: 'testAllItems', label: 'Começar com todos os itens (para testes)', type: 'bool', def: true },
+    { key: 'unlockAllMissions', label: '🔓 Destravar todas as missões (para testes)', type: 'bool', def: false },
     { key: 'freeCraft', label: 'Ferreiro sem precisar de partes (para testes)', type: 'bool', def: false },
     { key: 'infiniteMoney', label: 'Dinheiro infinito (para testes)', type: 'bool', def: false },
     { key: 'collision', label: 'Colisão', type: 'bool', def: true },
@@ -591,6 +603,34 @@ for (const m of MISSIONS) {
     { key: k('status'), label: 'Efeito do golpe', type: 'select', def: b.status || '', options: STATUS_OPTS },
     { key: k('shell'), label: 'Casco', type: 'select', def: b.shell || '', options: SHELL_OPTS },
   ] });
+}
+// ---------- aba Ilhas: visitar a ilha de cada missão sem estar na missão e configurar como ela é gerada ----------
+const TYPE_NAME = { gather: 'coleta', hunt: 'caça' };
+for (const m of MISSIONS) {
+  const k = key => `isl_${m.id}_${key}`;
+  SETTINGS_DEF.push({ cat: 'Ilhas', group: `${m.name} (pasta ${m.folder}${m.boss ? ' · chefe: ' + m.boss.name : ' · ' + (TYPE_NAME[m.type] || 'missão')})`, items: [
+    { key: k('visit'), label: '⛵ Visitar esta ilha (sem missão: nada conta, o chefe não conclui nada)', type: 'action', action: 'visit:' + m.id },
+    { key: k('custom'), label: 'Usar os valores abaixo (também nas missões de verdade)', type: 'bool', def: false },
+    { key: k('seed'), label: 'Semente (outro número = outro mapa)', type: 'range', min: 1, max: 999, step: 1, def: m.seed || 1 },
+    { key: k('biome'), label: 'Bioma', type: 'select', def: m.biome || 'praia', options: Object.entries(BIOME_NAMES) },
+    { key: k('size'), label: 'Tamanho do mapa (células por lado)', type: 'range', min: 40, max: 160, step: 10, def: 100 },
+    { key: k('grid'), label: 'Arenas por lado (2 = 4 arenas, 4 = 16, 6 = 36)', type: 'range', min: 2, max: 6, step: 1, def: 4 },
+    { key: k('mtMin'), label: 'Altura das montanhas na beira (níveis)', type: 'range', min: 1, max: 16, step: 1, def: 6 },
+    { key: k('mtMax'), label: 'Altura máxima das montanhas (níveis)', type: 'range', min: 1, max: 16, step: 1, def: 12 },
+    { key: k('veg'), label: 'Vegetação (%)', type: 'range', min: 0, max: 300, step: 10, def: 100 },
+    { key: k('foes'), label: 'Quantidade de bichos (%)', type: 'range', min: 0, max: 300, step: 10, def: 100 },
+    ...(m.boss ? [{ key: k('boss'), label: 'Com o chefe (só na visita; na missão ele sempre está)', type: 'bool', def: true }] : []),
+  ] });
+}
+// como gerar a ilha de uma missão: valores personalizados (ou null); visit = true sempre usa os valores da aba
+export function islandCustom(id, visit = false) {
+  const g = key => settings[`isl_${id}_${key}`];
+  if (!visit && !g('custom')) return null;
+  const m = MISSIONS.find(x => x.id === id);
+  // na missão de verdade o chefe sempre está lá e a caça tem bichos suficientes (senão não dá para concluir)
+  const foes = g('foes') / 100;
+  return { seed: g('seed'), biome: g('biome'), size: g('size'), grid: g('grid'), mtMin: g('mtMin'), mtMax: g('mtMax'), veg: g('veg') / 100,
+    foes: !visit && m?.type === 'hunt' ? Math.max(1, foes) : foes, boss: visit ? g('boss') !== false : true };
 }
 // valores personalizados de um chefe (ou null se não estiver personalizando)
 export function bossCustom(id) {

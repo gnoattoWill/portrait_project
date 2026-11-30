@@ -1,8 +1,17 @@
 // Versão da build e histórico de mudanças (aparece em Configurações → Versão).
 // A cada build nova: aumentar VERSION e acrescentar uma entrada no topo do CHANGELOG.
-export const VERSION = '0.47';
+export const VERSION = '0.48';
 
 export const CHANGELOG = [
+  { v: '0.48', date: '2026-11-30', items: [
+    'Tronco do personagem em trapézio isósceles, com largura em cima, largura embaixo, altura e arredondamento ajustáveis (Animações → Tronco).',
+    'Braços: os ombros agora ficam nos cantos de cima do tronco e acompanham o corpo em tudo (passo, inclinação ao correr, golpe, recuo, sentar, de lado). Antes o braço usava a posição do quadro anterior e soltava do ombro andando. O ajuste do ombro virou “para dentro” e “para baixo” a partir do canto do tronco.',
+    'Braços de frente: o contorno ficava na frente do preenchimento e o braço aparecia todo escuro. Corrigido.',
+    'Sentar: o corpo fica em cima do assento (antes afundava). Altura ajustável em Animações → Sentar.',
+    'Aba nova “Ilhas”: visitar a ilha de qualquer missão sem estar na missão e configurar como ela é gerada (semente, bioma, tamanho, arenas, montanhas, vegetação, bichos, chefe).',
+    'Testes → “Destravar todas as missões”.',
+    'Começar uma missão estando dentro da ilha dela gera a ilha de novo (antes reaproveitava a antiga).',
+  ] },
   { v: '0.47', date: '2026-11-30', items: [
     'Desempenho nos mapas grandes (100×100): o que está além da neblina deixa de ser desenhado e o mar em volta da ilha foi dividido em blocos. Nas missões caiu de ~400 para ~150 chamadas de desenho e de ~260 mil para ~115 mil triângulos. Dá para desligar em Tela.',
     'Chefes: a patrulha usava a conta antiga de 9 quadrantes e só visitava parte do mapa de 16 arenas. Agora o chefe patrulha entre as arenas vizinhas pelo caminho e, quando foge, vai para uma arena perto que fique longe do jogador.',

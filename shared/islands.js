@@ -191,12 +191,14 @@ export const BOSS = { behavior: 'idle', radius: 2, ai: 'boss', boss: true, aggro
 // ---------- mapa das missões: 16 quadrantes (4×4) com arenas ligadas por caminhos ----------
 // Entre os caminhos e arenas, montanhas que começam com 6 níveis e sobem até 12. Um caminho pode
 // bifurcar para duas arenas, e uma arena pode ocupar dois quadrantes.
-export function arenaMap(H, world, id, name, { W = 100, Hh = 100, seed = 1, biome = 'praia' } = {}) {
+export const BIOME_NAMES = { praia: 'Praia', amazon: 'Amazônia', caatinga: 'Caatinga', pantanal: 'Pantanal', cerrado: 'Cerrado', teste: 'Teste (quadriculado)' };
+// N: arenas por lado (N×N); mtMin/mtMax: altura das montanhas na beira e no máximo; veg: vegetação (1 = normal)
+export function arenaMap(H, world, id, name, { W = 100, Hh = 100, seed = 1, biome = 'praia', N = 4, mtMin = 6, mtMax = 12, veg = 1 } = {}) {
   const B = BIOMES[biome] || BIOMES.praia;
   const r = H.createRoom({ id, name, w: W, h: Hh, floor: 'sand', outdoor: true });
   const rnd = H.mulberry32(seed), n = noise(seed), n2 = noise(seed * 3 + 7), ts = H.tilesetMap(world.tileset);
   ensureTerrain(r);
-  const N = 4, QW = W / N, QH = Hh / N, open = new Uint8Array(W * Hh); // 1 arena, 2 caminho
+  const QW = W / N, QH = Hh / N, open = new Uint8Array(W * Hh); // 1 arena, 2 caminho
   const center = q => [Math.round((q % N + 0.5) * QW + (rnd() - 0.5) * QW * 0.18), Math.round((Math.floor(q / N) + 0.5) * QH + (rnd() - 0.5) * QH * 0.18)];
   const C = Array.from({ length: N * N }, (_, q) => center(q));
   const setOpen = (x, z, v) => { x = Math.round(x); z = Math.round(z); if (x >= 4 && z >= 4 && x < W - 4 && z < Hh - 4) open[z * W + x] = Math.max(open[z * W + x], v); };
@@ -261,12 +263,12 @@ export function arenaMap(H, world, id, name, { W = 100, Hh = 100, seed = 1, biom
     } else if (edge < 2) r.ground[k] = 'deepwater';
     else {
       r.ground[k] = B.inner(nn, nn2) === 'grass' || B.inner(nn, nn2) === 'jungle' ? B.inner(nn, nn2) : 'rock';
-      r.lv[k] = Math.min(12, 5 + dist[k]); r.wm[k] = B.wall;
+      r.lv[k] = Math.max(1, Math.min(16, Math.max(mtMin, mtMax) , mtMin - 1 + dist[k])); r.wm[k] = B.wall;
     }
   }
   // vegetação nas arenas (fora dos caminhos)
   const pick = list => { const tot = list.reduce((a, [, w]) => a + w, 0); let k = rnd() * tot; for (const [t, w] of list) { if ((k -= w) <= 0) return t; } return list[0][0]; };
-  const count = Math.round(q0.length * B.density * 0.0 + W * Hh * B.density * 0.55);
+  const count = Math.round(W * Hh * B.density * 0.55 * veg);
   for (let i = 0; i < count * 4 && Object.keys(r.objects).length < count; i++) {
     const x = 4 + Math.floor(rnd() * (W - 8)), z = 4 + Math.floor(rnd() * (Hh - 8)), k = z * W + x;
     if (open[k] !== 1 || r.ground[k] === 'water') continue;
@@ -303,17 +305,21 @@ export function buildMissionRoom(H, world, m, tier = 1, opt = {}) {
   const ts = H.tilesetMap(world.tileset);
   const hpMul = 1 + (tier - 1) * (opt.tierHp ?? 0.35), dmgAdd = Math.floor((tier - 1) * (opt.tierDmg ?? 0.5));
   const scaled = d => ({ ...d, hp: Math.round(d.hp * hpMul), damage: d.damage + dmgAdd });
-  const A = arenaMap(H, world, 'isl_' + m.id, m.name, { W: opt.size || 100, Hh: opt.size || 100, seed: m.seed, biome: m.biome });
-  const r = A.r, rnd = H.mulberry32(m.seed * 13);
+  // opt.island: ilha personalizada (Configurações → Ilhas); opt.visit: só visitar, sem missão
+  const I = opt.island || {}, seed = I.seed || m.seed, size = I.size || opt.size || 100;
+  const A = arenaMap(H, world, 'isl_' + m.id, m.name, { W: size, Hh: size, seed, biome: I.biome || m.biome, N: I.grid || 4, mtMin: I.mtMin ?? 6, mtMax: I.mtMax ?? 12, veg: I.veg ?? 1 });
+  const r = A.r, rnd = H.mulberry32(seed * 13);
   r.mission = m.id; r.temp = true;
+  if (opt.visit) r.visit = true;
+  const foeMul = I.foes ?? 1;
   // inimigos espalhados pelas arenas (menos a da chegada) e alguns no alto das montanhas
   const arenaSpot = (q) => { const [cx, cz] = r.quads[q]; for (let i = 0; i < 60; i++) { const x = Math.floor(cx + (rnd() - 0.5) * 14), z = Math.floor(cz + (rnd() - 0.5) * 14), k = z * r.w + x; if (A.open[k] === 1 && r.ground[k] !== 'water' && !r.lv[k]) return [x + 0.5, z + 0.5]; } return [cx, cz]; };
   const others = r.quads.map((_, i) => i).filter(i => i !== A.spawnQ);
   const foes = m.foes || [];
   let fi = 0;
-  for (const [k, n] of foes) for (let i = 0; i < n; i++) { const q = others[(fi++ * 7) % others.length]; const [x, z] = arenaSpot(q); foe(r, scaled(F[k] || F.crab), { x, z }); }
-  for (const [k, n] of m.high || []) for (let i = 0; i < n; i++) { const [x, z] = foeSpot(r, rnd, null, true); foe(r, scaled(F[k] || F.crab), { x, z, radius: 1.5 }); }
-  if (m.boss) {
+  for (const [k, n0] of foes) for (let i = 0, n = Math.round(n0 * foeMul); i < n; i++) { const q = others[(fi++ * 7) % others.length]; const [x, z] = arenaSpot(q); foe(r, scaled(F[k] || F.crab), { x, z }); }
+  for (const [k, n0] of m.high || []) for (let i = 0, n = Math.round(n0 * foeMul); i < n; i++) { const [x, z] = foeSpot(r, rnd, null, true); foe(r, scaled(F[k] || F.crab), { x, z, radius: 1.5 }); }
+  if (m.boss && I.boss !== false) {
     const b = { ...m.boss, ...(opt.bossOverride || {}) }, [bx, bz] = r.quads[A.lairQ];
     const boss = foe(r, { ...BOSS, ...b, hp: Math.round(b.hp * hpMul), damage: b.damage + dmgAdd }, { x: bx, z: bz, mission: m.id, respawn: 0, radius: 99 });
     Object.assign(boss, { tierMul: hpMul, hpMul: b.hpMul || 1, special: b.special || '', hazard: b.hazard || '', status: b.status || '', shell: b.shell || '', partShape: b.part?.shape || '', partId: 'p_' + m.id });

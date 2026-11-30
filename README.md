@@ -53,6 +53,8 @@ A câmera é fixa. Portas só abrem tocando nelas.
   escaladas andando contra elas; paredes na frente do jogador e tudo acima de uma laje sobre ele ficam transparentes.
 - **Missões** (`shared/missions.js`): 20 missões em pastas I–V (cada pasta abre com 4 missões da anterior), história em
   capítulos e chefes do folclore. As ilhas (`shared/islands.js`, 100×100, 16 quadrantes com arenas, caminhos e bifurcações) são geradas na hora e não vão para o save.
+- **Aba Ilhas** (Configurações): cada ilha de missão pode ser visitada sem missão (`game.visitIsland`, sala com `r.visit`: o chefe não conclui nada) e configurada (semente, bioma, tamanho, arenas por lado, altura das montanhas, vegetação, bichos, chefe). Com “usar os valores” ligado, valem também na missão de verdade (`islandCustom` em `settings.js` → `opt.island` em `buildMissionRoom`). `unlockAllMissions` (Testes) abre todas as pastas.
+- **Corpo dos personagens**: o tronco é um trapézio isósceles (`torsoShape` em `character.js`, ajustes em Animações → Tronco). Os ombros são os cantos de cima do trapézio levados pela matriz do sprite do corpo (`computeAnchors`), então os braços acompanham passo, inclinação, sentar e o estreitamento de lado.
 - **Chefes**: autômato de pilha (patrulha → caça → foge → recupera), ataques escondidos (mergulho, toca, árvore) com sombra
   de aviso, áreas no chão, casco direcional, parte que cai e manqueira. Estados veneno/fogo/sono/paralisia com remédios.
 - **Dentro de casa**: ao ficar sob um teto cercado de paredes, zoom, o resto escurece e a parede sul e o teto somem.

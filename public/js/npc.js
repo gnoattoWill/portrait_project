@@ -167,7 +167,7 @@ export class NpcManager {
     }
     if (g.mission && s.def.hostile) g.mission.kills[s.def.name] = (g.mission.kills[s.def.name] || 0) + 1;
     // chefe de missão derrotado: missão concluída (pode repetir quantas vezes quiser)
-    if (s.def.mission) setTimeout(() => g.completeMission(s.def.mission), 900);
+    if (s.def.mission && !g.room?.visit) setTimeout(() => g.completeMission(s.def.mission), 900); // visita: o chefe não conclui a missão
     s.av.setCorpse(true);
     s.kx = s.kz = 0; s.tele = null;
     if (s.def.temp) s.removeAt = performance.now() + 3000;
@@ -238,7 +238,7 @@ export class NpcManager {
       const homeD = Math.hypot(av.x - def.x, av.z - def.z);
       const leash = (def.radius + def.aggro * settings.enemyAggroMul / 100 + 4) * settings.aiLeash / 100;
       let direct = null;
-      const fight = def.hostile ? (def.mission && def.boss && g.room?.quads ? this.bossBrain(s, dt, toP) : this.hostileAI(s, dt, toP, homeD, leash)) : null;
+      const fight = def.hostile ? (def.boss && g.room?.quads ? this.bossBrain(s, dt, toP) : this.hostileAI(s, dt, toP, homeD, leash)) : null;
       if (s.hidden) { s.vx = s.vy = 0; }
       if (fight) { ({ tx, tz } = fight); speed = fight.speed ?? speed; direct = fight.direct || null; }
       else if (def.behavior === 'follow' && toP < 10 && toP > 1.6) {

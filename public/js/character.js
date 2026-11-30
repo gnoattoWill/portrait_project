@@ -1,6 +1,8 @@
 // Aparência de personagens (jogador e NPCs) — estilo praia, simples e plano.
 // O rosto e as mãos podem ser gerados como camadas separadas (seguem a arma).
 
+import { settings } from './settings.js';
+
 const L = '#24323a';
 const O = `stroke="${L}" stroke-width="1.6" stroke-linejoin="round"`;
 
@@ -60,6 +62,27 @@ function shade(hex, f = 0.8) {
   return '#' + ((1 << 24) | (c[0] << 16) | (c[1] << 8) | c[2]).toString(16).slice(1);
 }
 
+// tronco: trapézio isósceles (Configurações → Animações → Tronco), em unidades do desenho (64×96).
+// A base fica sempre na cintura (y = 76); top/bot = larguras em cima e embaixo; r = arredondamento dos cantos.
+export function torsoShape() {
+  const n = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d);
+  const top = n(settings.torsoTop, 20), bot = n(settings.torsoBottom, 26), h = n(settings.torsoHeight, 24);
+  return { top, bot, h, r: Math.max(0, Math.min(n(settings.torsoRound, 4), h / 2 - 0.5, Math.min(top, bot) / 2 - 0.5)), y: 76 - h };
+}
+export const torsoKey = () => { const t = torsoShape(); return `${t.top}|${t.bot}|${t.h}|${t.r}`; };
+// polígono com cantos arredondados (curva quadrática em cada canto)
+function roundedPoly(pts, r) {
+  const n = pts.length, f = v => +v.toFixed(2);
+  const cut = (a, b, d) => { const L2 = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [a[0] + (b[0] - a[0]) * d / L2, a[1] + (b[1] - a[1]) * d / L2]; };
+  let d = '';
+  for (let i = 0; i < n; i++) {
+    const c = pts[i], prev = pts[(i + n - 1) % n], next = pts[(i + 1) % n];
+    const a = cut(c, prev, r), b = cut(c, next, r);
+    d += (i ? 'L' : 'M') + f(a[0]) + ' ' + f(a[1]) + 'Q' + f(c[0]) + ' ' + f(c[1]) + ' ' + f(b[0]) + ' ' + f(b[1]);
+  }
+  return d + 'Z';
+}
+
 // Estilo fofo: cabeça grande e redonda, corpinho pequeno, sem braços —
 // as mãos flutuam (camadas separadas no jogo; desenhadas soltas no modo 'full').
 // mode: 'full' (tudo), 'body' (sem rosto e sem mãos), 'face' (só o rosto)
@@ -107,14 +130,20 @@ export function lookSvg(look, frame = 0, back = false, mode = 'full', opt = {}) 
   // perninhas + short
   p.push(`<rect x="${24 + step[0]}" y="78" width="5" height="10" fill="${sk}" ${O}/><rect x="${35 + step[1]}" y="78" width="5" height="10" fill="${sk}" ${O}/>`);
   p.push(`<path d="M21 72h22v6q0 3 -3 3h-16q-3 0 -3 -3z" fill="${pc}" ${O}/>`);
-  // corpinho arredondado
-  if (P.shirt === 'open') p.push(`<rect x="20" y="52" width="24" height="24" rx="9" fill="${sk}" ${O}/><path d="M20 61q0 -9 9 -9h1v24h-1q-9 0 -9 -9zM44 61q0 -9 -9 -9h-1v24h1q9 0 9 -9z" fill="${sc}" ${O}/>`);
-  else p.push(`<rect x="20" y="52" width="24" height="24" rx="9" fill="${sc}" ${O}/>`);
-  if (P.shirt === 'tank') p.push(`<path d="M25 53q7 6 14 0" stroke="${sk}" stroke-width="3" fill="none"/>`);
-  if (P.shirt === 'striped') p.push(`<path d="M21.5 59h21M20.5 65h23M21 71h22" stroke="${shade(sc, 0.72)}" stroke-width="2.6"/>`);
-  if (P.shirt === 'hawaii') p.push([[26, 58, '#f2ede2'], [37, 61, '#e0a83a'], [29, 68, '#e0a83a'], [39, 70, '#f2ede2'], [23, 64, '#e8907a']].map(([x, y, c]) => `<circle cx="${x}" cy="${y}" r="2.2" fill="${c}"/><circle cx="${x}" cy="${y}" r=".8" fill="${shade(sc, 0.6)}"/>`).join(''));
-  if (P.accessory === 'shells' && !back) p.push(`<path d="M24 53q8 7 16 0" stroke="#c4a27a" stroke-width="1.2" fill="none"/>` + [[25.5, 54.6], [28.6, 56.8], [32, 57.6], [35.4, 56.8], [38.5, 54.6]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.6" fill="#f2ede2" ${O}/>`).join(''));
-  if (P.accessory === 'scarf') p.push(back ? `<path d="M23 52h18l-2 5h-14z" fill="#d0614a" ${O}/>` : `<path d="M22.5 51.5h19l-3 5h-13z" fill="#d0614a" ${O}/><path d="M36 55l4 9l-5 -2z" fill="#b84a3a" ${O}/>`);
+  // tronco: trapézio isósceles com cantos arredondados (estampa recortada no formato)
+  const T = torsoShape(), ty = T.y, sy = v => ty + (v - 52) * T.h / 24;
+  const tq = roundedPoly([[32 - T.top / 2, ty], [32 + T.top / 2, ty], [32 + T.bot / 2, 76], [32 - T.bot / 2, 76]], T.r);
+  p.push(`<defs><clipPath id="torso"><path d="${tq}"/></clipPath></defs><path d="${tq}" fill="${sc}"/>`);
+  const inside = [];
+  if (P.shirt === 'open') inside.push(`<rect x="29.5" y="${ty - 1}" width="5" height="${T.h + 2}" fill="${sk}"/><path d="M29.5 ${ty}V76M34.5 ${ty}V76" stroke="${L}" stroke-width="1.6"/>`);
+  if (P.shirt === 'tank') inside.push(`<path d="M25 ${ty + 1}q7 6 14 0" stroke="${sk}" stroke-width="3" fill="none"/>`);
+  if (P.shirt === 'striped') inside.push(`<path d="M0 ${sy(59)}h64M0 ${sy(65)}h64M0 ${sy(71)}h64" stroke="${shade(sc, 0.72)}" stroke-width="2.6"/>`);
+  if (P.shirt === 'hawaii') inside.push([[26, 58, '#f2ede2'], [37, 61, '#e0a83a'], [29, 68, '#e0a83a'], [39, 70, '#f2ede2'], [23, 64, '#e8907a']].map(([x, y, c]) => `<circle cx="${x}" cy="${sy(y)}" r="2.2" fill="${c}"/><circle cx="${x}" cy="${sy(y)}" r=".8" fill="${shade(sc, 0.6)}"/>`).join(''));
+  if (inside.length) p.push(`<g clip-path="url(#torso)">${inside.join('')}</g>`);
+  p.push(`<path d="${tq}" fill="none" ${O}/>`);
+  const dy = ty - 52; // colar e lenço acompanham o topo do tronco
+  if (P.accessory === 'shells' && !back) p.push(`<g transform="translate(0 ${dy})"><path d="M24 53q8 7 16 0" stroke="#c4a27a" stroke-width="1.2" fill="none"/>` + [[25.5, 54.6], [28.6, 56.8], [32, 57.6], [35.4, 56.8], [38.5, 54.6]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.6" fill="#f2ede2" ${O}/>`).join('') + '</g>');
+  if (P.accessory === 'scarf') p.push(`<g transform="translate(0 ${dy})">` + (back ? `<path d="M23 52h18l-2 5h-14z" fill="#d0614a" ${O}/>` : `<path d="M22.5 51.5h19l-3 5h-13z" fill="#d0614a" ${O}/><path d="M36 55l4 9l-5 -2z" fill="#b84a3a" ${O}/>`) + '</g>');
   if (mode === 'full') p.push(`<circle cx="13" cy="63" r="4" fill="${P.gloves || sk}" ${O}/><circle cx="51" cy="63" r="4" fill="${P.gloves || sk}" ${O}/>`);
   // de lado o corpinho fica mais estreito
   if (dir === 2 || dir === 1) { const part = p.splice(i0).join(''); p.push(`<g transform="translate(32 0) scale(${dir === 2 ? 0.8 : 0.92} 1) translate(-32 0)">${part}</g>`); }
