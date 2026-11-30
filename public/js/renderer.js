@@ -6,7 +6,7 @@ import { buildGroundAtlas, drawEntry, canvasTexture, entryAspect } from './textu
 import { tilesetMap } from '/shared/tileset.js';
 import { footprint, objCenter, buildOccupancy } from '/shared/world.js';
 import { settings } from './settings.js';
-import { buildTerrainGroup, buildDecals, groundHeight, surfaceAt, platHeight, terrainBlock } from './terrain-view.js';
+import { buildTerrainGroup, groundHeight, surfaceAt, platHeight, terrainBlock } from './terrain-view.js';
 
 const WALL_H = 2.6;
 
@@ -78,9 +78,6 @@ export class WorldView {
       this.atlas = a; this.atlasKey = key;
       if (this.groundMat) this.groundMat.dispose();
       this.groundMat = curved(new THREE.MeshLambertMaterial({ map: a.tex }));
-      if (this.groundFadeMat) this.groundFadeMat.dispose();
-      // níveis altos, paredes dos penhascos e plataformas: ficam transparentes quando escondem o jogador
-      this.groundFadeMat = curved(new THREE.MeshLambertMaterial({ map: a.tex, side: THREE.DoubleSide }), { front: true, cut: true });
     }
     // invalida cache de objetos cujos dados mudaram
     for (const [id, c] of this.entryCache) {
@@ -147,7 +144,6 @@ export class WorldView {
     g.frustumCulled = false;
     this.groundMesh = g;
     this.root.add(g);
-    buildDecals(this, g, this.version);
   }
 
   rebuildGround() {

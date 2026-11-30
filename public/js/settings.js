@@ -163,6 +163,7 @@ export const SETTINGS_DEF = [
     { key: 'missionKeep', label: 'Itens que dá para levar para casa no fim da missão', type: 'range', min: 1, max: 10, step: 1, def: 3 },
     { key: 'birdCutscene', label: 'Cena do pássaro ao ir e voltar das missões', type: 'bool', def: true },
     { key: 'birdSpeed', label: 'Velocidade da cena do pássaro (%)', type: 'range', min: 25, max: 300, step: 25, def: 100 },
+    { key: 'birdGrabSpeed', label: 'Velocidade do pássaro pegando e deixando o personagem (%)', type: 'range', min: 50, max: 500, step: 25, def: 250 },
     { key: 'missionRewardMul', label: 'Recompensa das missões (%)', type: 'range', min: 0, max: 500, step: 10, def: 100 },
   ] },
   { cat: 'Inimigos', group: 'Inimigos', items: [
@@ -297,15 +298,12 @@ export const SETTINGS_DEF = [
     { key: 'doubleTapTime', label: 'Intervalo do toque duplo (s)', type: 'range', min: 0.15, max: 0.6, step: 0.01, def: 0.28 },
   ] },
   { cat: 'Construir', group: 'Modo construção', items: [
-    { key: 'buildOpen', label: '🔨 Entrar no modo construção (pintar chão, objetos, morros, rampas, plataformas e detalhes)', type: 'action', action: 'buildOpen' },
-    { key: 'buildDecor', label: '🌼 Espalhar detalhes pela sala atual (flores, conchas, pedrinhas...)', type: 'action', action: 'buildDecor' },
-    { key: 'buildClearDecor', label: '🧹 Tirar todos os detalhes da sala atual', type: 'action', action: 'buildClearDecor' },
-    { key: 'buildFlatten', label: '⬇ Aplainar a sala atual (tira morros, rampas e plataformas)', type: 'action', action: 'buildFlatten' },
-    { key: 'brushSize', label: 'Tamanho do pincel do terreno', type: 'range', min: 1, max: 5, step: 1, def: 1, unit: 'células' },
-    { key: 'decalDensity', label: 'Quantidade de detalhes ao espalhar (%)', type: 'range', min: 5, max: 100, step: 5, def: 25 },
+    { key: 'buildOpen', label: '🔨 Entrar no modo construção (chão, objetos, paredes, rampas e plataformas)', type: 'action', action: 'buildOpen' },
+    { key: 'buildFlatten', label: '⬇ Tirar todas as estruturas da sala atual (paredes, rampas e plataformas)', type: 'action', action: 'buildFlatten' },
+    { key: 'brushSize', label: 'Tamanho do pincel das paredes', type: 'range', min: 1, max: 5, step: 1, def: 1, unit: 'células' },
   ] },
-  { cat: 'Construir', group: 'Terreno e escalada', items: [
-    { key: 'levelHeight', label: 'Altura de cada nível do terreno', type: 'range', min: 0.4, max: 2.5, step: 0.05, def: 1.0, unit: 'u' },
+  { cat: 'Construir', group: 'Estruturas e escalada', items: [
+    { key: 'levelHeight', label: 'Altura de cada nível de parede', type: 'range', min: 0.4, max: 2.5, step: 0.05, def: 1.0, unit: 'u' },
     { key: 'stepHeight', label: 'Degrau que se sobe andando', type: 'range', min: 0.05, max: 1, step: 0.05, def: 0.35, unit: 'u' },
     { key: 'climbOn', label: 'Escalar paredes andando na direção delas', type: 'bool', def: true },
     { key: 'climbTime', label: 'Tempo empurrando a parede até começar a escalar', type: 'range', min: 0, max: 3, step: 0.05, def: 0.6, unit: 's' },
@@ -320,11 +318,6 @@ export const SETTINGS_DEF = [
     { key: 'fadeUnder', label: 'Embaixo de plataforma: tudo acima fica transparente', type: 'bool', def: true },
     { key: 'fadeOpacity', label: 'Opacidade do que fica transparente (%)', type: 'range', min: 0, max: 90, step: 5, def: 35 },
     { key: 'fadeRadius', label: 'Tamanho da área transparente (% da tela)', type: 'range', min: 5, max: 60, step: 1, def: 22 },
-  ] },
-  { cat: 'Construir', group: 'Tileset', items: [
-    { key: 'autoEdges', label: 'Bordas e cantos automáticos entre tipos de chão', type: 'bool', def: true },
-    { key: 'edgeSize', label: 'Largura das bordas (%)', type: 'range', min: 10, max: 60, step: 5, def: 34 },
-    { key: 'showDecals', label: 'Mostrar detalhes espalhados', type: 'bool', def: true },
   ] },
   { cat: 'Mundo', group: 'Mundo cilíndrico', items: [
     { key: 'curveForward', label: 'Curvatura frontal (1/raio)', type: 'range', min: 0, max: 0.12, step: 0.002, def: 0.04 },

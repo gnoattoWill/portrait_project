@@ -509,7 +509,6 @@ body.working #tabbar, body.working #gesthint, body.working #invlist, body.workin
 #cutscene .carry { position: absolute; left: 41%; top: 50%; width: 30%; opacity: 0; }
 #cutscene .carry img { width: 100%; display: block; }
 #cutscene .caption { position: absolute; left: 0; right: 0; top: 18%; text-align: center; font: 800 22px/1.2 'Space Grotesk', system-ui, sans-serif; color: #fff8ea; text-shadow: 0 2px 0 #24323a, 0 0 10px rgba(36,50,58,.5); padding: 0 16px; }
-#cutscene .skip { position: absolute; bottom: 14px; right: 14px; font-size: 12px; font-weight: 700; color: #fff; opacity: .7; text-shadow: 0 1px 2px #000; }
 #cutscene .card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -40%); opacity: 0; pointer-events: none; transition: opacity .3s, transform .3s; width: min(380px, calc(100vw - 32px)); max-height: 80vh; overflow: auto; background: var(--panel); border-radius: 16px; padding: 14px; box-shadow: var(--shadow); border: 3px solid #24323a; }
 #cutscene .card.on { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%); }
 #cutscene .card .btn { width: 100%; margin-top: 10px; }

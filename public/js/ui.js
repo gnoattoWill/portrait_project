@@ -33,17 +33,19 @@ export function h(tag, attrs = {}, ...kids) {
 }
 const $ = s => document.querySelector(s);
 
-const CAT_LABEL = { ground: 'Chão', terrain: 'Terreno', decal: 'Detalhes', object: 'Objetos', portal: 'Portais', wall: 'Paredes', creature: 'Criaturas' };
-// ferramentas de terreno (aba Terreno do modo construção)
+const CAT_LABEL = { ground: 'Chão', terrain: 'Estruturas', object: 'Objetos', portal: 'Portais', wall: 'Paredes', creature: 'Criaturas' };
+// ferramentas de estruturas (polígonos simples sobre o mundo plano)
 const TERRAIN_TOOLS = [
-  ['T:raise', '⬆', 'Subir', 'Sobe a célula um nível (vira parede escalável)'],
-  ['T:lower', '⬇', 'Descer', 'Desce a célula um nível'],
-  ['T:ramp', '📐', 'Rampa', 'Rampa subindo para o vizinho mais alto'],
-  ['T:plat', '🌉', 'Ponte', 'Ponte/laje: anda por cima e passa por baixo'],
-  ['T:noplat', '✂', 'Tirar', 'Remove plataformas e rampas'],
-  ['T:flat', '⬜', 'Aplainar', 'Volta a célula ao nível do chão'],
+  ['T:raise', '🧱', 'Parede', 'Parede: cada toque sobe um nível (escalável andando contra ela)'],
+  ['T:lower', '⬇', 'Baixar', 'Baixa a parede um nível'],
+  ['T:ramp', '📐', 'Rampa', 'Rampa subindo para a parede vizinha um nível mais alta'],
+  ['T:plat', '🌉', 'Laje', 'Plataforma/teto: anda por cima e passa por baixo (paredes + laje = casa ou caverna)'],
+  ['T:paint', '🖌', 'Pintar', 'Troca o material da parede ou da laje'],
+  ['T:noplat', '✂', 'Tirar laje', 'Remove a laje e a rampa'],
+  ['T:flat', '🧽', 'Apagar', 'Apaga a estrutura da célula'],
 ];
-const BUILD_CATS = ['ground', 'terrain', 'decal', 'object', 'portal', 'wall'];
+const STRUCT_MATS = [[0, 'Padrão', '#ffffff'], [1, 'Pedra', '#c4bdb0'], [2, 'Madeira', '#b88452'], [3, 'Rocha', '#8f7d68'], [4, 'Arenito', '#e3cc96'], [5, 'Reboco', '#ece4d4'], [6, 'Telhado', '#c0604e']];
+const BUILD_CATS = ['ground', 'terrain', 'object', 'portal', 'wall'];
 
 const thumbCache = new Map();
 export async function thumb(entry, sheets) {
@@ -376,7 +378,9 @@ export class UI {
     const pal = bar.querySelector('.palette');
     if (this.buildCat === 'terrain') {
       pal.replaceChildren(...TERRAIN_TOOLS.map(([id, ic, name, tip]) => h('button', { class: 'tile' + (b.entry === id && b.tool === 'place' ? ' on' : ''), title: tip, onclick: () => { b.entry = id; b.tool = 'place'; this.renderBuildbar(); this.toast(tip + (id === 'T:raise' ? ` · escalável até ${settings.maxClimbLevels} níveis` : '')); } },
-        h('span', { style: 'font-size:26px;line-height:1.2;display:block' }, ic), h('small', {}, name))));
+        h('span', { style: 'font-size:26px;line-height:1.2;display:block' }, ic), h('small', {}, name))),
+        ...STRUCT_MATS.map(([m, name, c]) => h('button', { class: 'tile' + ((b.smat || 0) === m ? ' on' : ''), title: 'Material: ' + name, onclick: () => { b.smat = m; this.renderBuildbar(); } },
+          h('span', { style: `display:block;width:30px;height:24px;margin:2px auto;border-radius:4px;border:2px solid #24323a;background:${m ? c : 'repeating-linear-gradient(45deg,#ddd 0 4px,#fff 4px 8px)'}` }), h('small', {}, name))));
       return;
     }
     const list = g.world.tileset.filter(e => e.cat === this.buildCat && e.id !== 'exitmat' || (this.buildCat === 'portal' && e.id === 'exitmat'));

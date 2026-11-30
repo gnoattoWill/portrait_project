@@ -1,10 +1,14 @@
-// Terreno com níveis (verticalidade): cada célula tem um nível (0 = chão), pode ser rampa
-// (sobe um nível na direção indicada) e pode ter uma plataforma (laje fina no nível P,
-// por onde se anda em cima e se passa por baixo). Usado pelo cliente e pelo servidor.
+// Estruturas sobre o mundo plano (verticalidade): cada célula pode ter uma parede de N níveis
+// (bloco simples), ser uma rampa (sobe um nível na direção indicada) e ter uma plataforma
+// (laje fina no nível P, por onde se anda em cima e se passa por baixo). Com paredes e uma
+// plataforma em cima se montam casas, cavernas e montanhas. Usado pelo cliente e pelo servidor.
+// wm/pm: material da parede e da plataforma (0 = padrão do tipo de sala).
 
 // direções da rampa: 1 = sobe para o norte (−z), 2 = leste (+x), 3 = sul (+z), 4 = oeste (−x)
 export const RAMP_DIRS = { 1: [0, -1], 2: [1, 0], 3: [0, 1], 4: [-1, 0] };
 export const MAX_LV = 6;
+export const WALL_MATS = { 1: 'Pedra', 2: 'Madeira', 3: 'Rocha', 4: 'Arenito', 5: 'Reboco', 6: 'Telhado' };
+export const N_MATS = 6;
 
 export function hasTerrain(r) { return !!(r && (r.lv || r.plat || r.ramp)); }
 export function ensureTerrain(r) {
@@ -12,6 +16,8 @@ export function ensureTerrain(r) {
   if (!Array.isArray(r.lv) || r.lv.length !== n) r.lv = new Array(n).fill(0);
   if (!Array.isArray(r.ramp) || r.ramp.length !== n) r.ramp = new Array(n).fill(0);
   if (!Array.isArray(r.plat) || r.plat.length !== n) r.plat = new Array(n).fill(0);
+  if (!Array.isArray(r.wm) || r.wm.length !== n) r.wm = new Array(n).fill(0);
+  if (!Array.isArray(r.pm) || r.pm.length !== n) r.pm = new Array(n).fill(0);
   return r;
 }
 export const lvAt = (r, x, z) => (r.lv && x >= 0 && z >= 0 && x < r.w && z < r.h) ? r.lv[z * r.w + x] | 0 : 0;
@@ -41,24 +47,18 @@ export function sanitizeTerrain(room, src) {
   if (Array.isArray(src.lv) && src.lv.length === n && src.lv.some(v => v)) room.lv = src.lv.map(v => num(v, 0, MAX_LV));
   if (Array.isArray(src.ramp) && src.ramp.length === n && src.ramp.some(v => v)) room.ramp = src.ramp.map(v => num(v, 0, 4));
   if (Array.isArray(src.plat) && src.plat.length === n && src.plat.some(v => v)) room.plat = src.plat.map(v => num(v, 0, MAX_LV + 1));
-  if (Array.isArray(src.decals)) room.decals = sanitizeDecals(src.decals, room);
-}
-export function sanitizeDecals(list, room) {
-  return list.filter(d => d && typeof d.t === 'string').slice(0, 4000).map(d => ({
-    t: d.t.slice(0, 48), x: Math.max(0, Math.min(room.w, +d.x || 0)), z: Math.max(0, Math.min(room.h, +d.z || 0)),
-    r: +(+d.r || 0).toFixed(2), s: Math.max(0.3, Math.min(3, +d.s || 1)) }));
+  for (const k of ['wm', 'pm']) if (Array.isArray(src[k]) && src[k].length === n && src[k].some(v => v)) room[k] = src[k].map(v => num(v, 0, N_MATS));
 }
 export function resizeTerrain(r, oldW, oldH, w, h) {
-  for (const k of ['lv', 'ramp', 'plat']) {
+  for (const k of ['lv', 'ramp', 'plat', 'wm', 'pm']) {
     if (!Array.isArray(r[k])) continue;
     const g = new Array(w * h).fill(0);
     for (let z = 0; z < Math.min(h, oldH); z++) for (let x = 0; x < Math.min(w, oldW); x++) g[z * w + x] = r[k][z * oldW + x];
     r[k] = g;
   }
-  if (r.decals) r.decals = r.decals.filter(d => d.x < w && d.z < h);
 }
 
-// operação 'terrain': cells [[x,z]] com set {lv, dlv, ramp, plat}
+// operação 'terrain': cells [[x,z]] com set {lv, dlv, ramp, plat, wm, pm}
 export function applyTerrainOp(room, op) {
   if (!room || !Array.isArray(op.cells)) return false;
   ensureTerrain(room);
@@ -67,40 +67,41 @@ export function applyTerrainOp(room, op) {
   for (const [x, z] of op.cells) {
     if (x < 0 || z < 0 || x >= room.w || z >= room.h) continue;
     const i = z * room.w + x;
-    const before = room.lv[i] + ',' + room.ramp[i] + ',' + room.plat[i];
+    const before = room.lv[i] + ',' + room.ramp[i] + ',' + room.plat[i] + ',' + room.wm[i] + ',' + room.pm[i];
     if (s.dlv) room.lv[i] = Math.max(0, Math.min(MAX_LV, room.lv[i] + (s.dlv | 0)));
     if (s.lv != null) room.lv[i] = Math.max(0, Math.min(MAX_LV, s.lv | 0));
     if (s.ramp != null) room.ramp[i] = Math.max(0, Math.min(4, s.ramp | 0));
     if (s.plat != null) room.plat[i] = Math.max(0, Math.min(MAX_LV + 1, s.plat | 0));
-    if (before !== room.lv[i] + ',' + room.ramp[i] + ',' + room.plat[i]) changed = true;
+    if (s.wm != null) room.wm[i] = Math.max(0, Math.min(N_MATS, s.wm | 0));
+    if (s.pm != null) room.pm[i] = Math.max(0, Math.min(N_MATS, s.pm | 0));
+    if (before !== room.lv[i] + ',' + room.ramp[i] + ',' + room.plat[i] + ',' + room.wm[i] + ',' + room.pm[i]) changed = true;
   }
   return changed;
 }
-// operação 'decals': add [{t,x,z,r,s}] e/ou remove {x,z,radius}
-export function applyDecalOp(room, op) {
-  if (!room) return false;
-  room.decals = room.decals || [];
-  const before = room.decals.length;
-  if (op.remove && op.remove.radius < 0) room.decals = [];
-  else if (op.remove) { const { x, z, radius } = op.remove; room.decals = room.decals.filter(d => Math.hypot(d.x - x, d.z - z) > (+radius || 0.8)); }
-  if (Array.isArray(op.add)) room.decals.push(...sanitizeDecals(op.add, room));
-  if (room.decals.length > 4000) room.decals.splice(0, room.decals.length - 4000);
-  return room.decals.length !== before || !!(op.add && op.add.length);
-}
-
 // ---------- geradores (morros, cavernas) ----------
 // planalto retangular no nível L com uma rampa no lado indicado (cx,cz = canto, w,h tamanho)
-export function plateau(r, x0, z0, w, h, L, rampSide = 3, rampAt0 = null) {
+export function plateau(r, x0, z0, w, h, L, rampSide = 3, rampAt0 = null, mat = 0) {
   ensureTerrain(r);
-  for (let z = z0; z < z0 + h; z++) for (let x = x0; x < x0 + w; x++) if (x >= 0 && z >= 0 && x < r.w && z < r.h) { const i = z * r.w + x; r.lv[i] = Math.max(r.lv[i], L); r.ramp[i] = 0; }
+  for (let z = z0; z < z0 + h; z++) for (let x = x0; x < x0 + w; x++) if (x >= 0 && z >= 0 && x < r.w && z < r.h) { const i = z * r.w + x; r.lv[i] = Math.max(r.lv[i], L); r.ramp[i] = 0; if (mat) r.wm[i] = mat; }
   // rampa para subir até o planalto (uma célula fora, no nível L-1)
   if (rampSide) {
     const [dx, dz] = RAMP_DIRS[rampSide];
     const along = rampAt0 ?? (dx ? Math.floor(z0 + h / 2) : Math.floor(x0 + w / 2));
     let rx, rz;
     if (dz === 1) { rx = along; rz = z0 - 1; } else if (dz === -1) { rx = along; rz = z0 + h; } else if (dx === 1) { rx = x0 - 1; rz = along; } else { rx = x0 + w; rz = along; }
-    if (rx >= 0 && rz >= 0 && rx < r.w && rz < r.h) { const i = rz * r.w + rx; r.lv[i] = L - 1; r.ramp[i] = rampSide; }
+    if (rx >= 0 && rz >= 0 && rx < r.w && rz < r.h) { const i = rz * r.w + rx; r.lv[i] = L - 1; r.ramp[i] = rampSide; if (mat) r.wm[i] = mat; }
   }
 }
 // ponte/plataforma no nível P sobre as células dadas
-export function bridge(r, cells, P) { ensureTerrain(r); for (const [x, z] of cells) if (x >= 0 && z >= 0 && x < r.w && z < r.h) r.plat[z * r.w + x] = P; }
+export function bridge(r, cells, P, mat = 0) { ensureTerrain(r); for (const [x, z] of cells) if (x >= 0 && z >= 0 && x < r.w && z < r.h) { r.plat[z * r.w + x] = P; if (mat) r.pm[z * r.w + x] = mat; } }
+// casa: paredes de altura L em volta do retângulo, uma porta e uma plataforma (teto) por cima
+export function house(r, x0, z0, w, h, L = 2, door = [x0 + w - 1, z0 + Math.floor(h / 2)], wallMat = 5, roofMat = 6) {
+  ensureTerrain(r);
+  for (let z = z0 - 1; z <= z0 + h; z++) for (let x = x0 - 1; x <= x0 + w; x++) if (x >= 0 && z >= 0 && x < r.w && z < r.h) { const i = z * r.w + x; r.lv[i] = 0; r.ramp[i] = 0; r.plat[i] = 0; r.wm[i] = 0; r.pm[i] = 0; }
+  for (let z = z0; z < z0 + h; z++) for (let x = x0; x < x0 + w; x++) {
+    if (x < 0 || z < 0 || x >= r.w || z >= r.h) continue;
+    const i = z * r.w + x, edge = x === x0 || z === z0 || x === x0 + w - 1 || z === z0 + h - 1;
+    if (edge && !(x === door[0] && z === door[1])) { r.lv[i] = L; r.wm[i] = wallMat; }
+    else { r.plat[i] = L; r.pm[i] = roofMat; }
+  }
+}

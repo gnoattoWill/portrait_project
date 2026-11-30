@@ -1,8 +1,17 @@
 // Versão da build e histórico de mudanças (aparece em Configurações → Versão).
 // A cada build nova: aumentar VERSION e acrescentar uma entrada no topo do CHANGELOG.
-export const VERSION = '0.36';
+export const VERSION = '0.37';
 
 export const CHANGELOG = [
+  { v: '0.37', date: '2026-11-30', items: [
+    'Paredes, rampas e plataformas agora são polígonos simples (blocos, cunhas e lajes de cor chapada) construídos em cima do mundo plano.',
+    'Paredes com uma laje por cima viram casa ou caverna: ao entrar, o teto e a parede da frente ficam transparentes. Nova casinha de pedra na ilha principal e cabana de madeira na praia das missões.',
+    'Materiais das estruturas: pedra, madeira, rocha (montanhas e cavernas), arenito, reboco e telhado; as montanhas das missões são de rocha.',
+    'Aba Estruturas no modo construção: parede, baixar, rampa, laje, pintar, tirar laje e apagar, com escolha de material.',
+    'Tileset de volta ao da versão 0.35: sem a aba Detalhes e sem as bordas automáticas.',
+    'O pássaro pega e deixa o personagem mais rápido (Configurações → Economia → velocidade do pássaro pegando e deixando o personagem).',
+    'Tocar na tela não pula mais a cena do pássaro.',
+  ] },
   { v: '0.36', date: '2026-11-30', items: [
     'Terreno com níveis: morros, paredes, rampas e plataformas (pontes e lajes) para dar verticalidade aos mapas.',
     'Paredes escaláveis: ande na direção de uma parede por um instante e o personagem escala (até 2 níveis, ajustável).',

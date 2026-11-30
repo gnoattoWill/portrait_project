@@ -4,9 +4,9 @@
 // via operações (applyOp) para que possam ser replicadas na rede.
 
 import { DEFAULT_TILESET, TILESET_VERSION, RETIRED_IDS, GROUND_REMAP, tilesetMap } from './tileset.js';
-import { sanitizeTerrain, resizeTerrain, applyTerrainOp, applyDecalOp, plateau, bridge, ensureTerrain } from './terrain.js';
+import { sanitizeTerrain, resizeTerrain, applyTerrainOp, plateau, bridge, house, ensureTerrain } from './terrain.js';
 
-export const WORLD_VERSION = 6;
+export const WORLD_VERSION = 7;
 
 export function makeId(prefix = '') {
   // crypto.randomUUID não existe em contextos http (LAN), então usamos Math.random
@@ -163,7 +163,6 @@ export function applyOp(world, op) {
       return changed;
     }
     case 'terrain': return applyTerrainOp(room, op);
-    case 'decals': return applyDecalOp(room, op);
     case 'place': {
       if (!room || !op.obj || !op.obj.id) return false;
       const ts = tilesetMap(world.tileset);
@@ -300,7 +299,7 @@ function sanitizeObj(o) {
   return r;
 }
 
-const CATS = ['ground', 'object', 'portal', 'wall', 'creature', 'decal'];
+const CATS = ['ground', 'object', 'portal', 'wall', 'creature'];
 export function sanitizeEntry(e) {
   if (!e || typeof e !== 'object' || !e.id) return null;
   const out = {
@@ -373,6 +372,7 @@ export function normalizeWorld(w) {
   if ((w.version || 1) < 3) compactHub(out); // hub menor, só com os NPCs novos
   if ((w.version || 1) < 5) ensureHub(out); // ilha das ervas e NPC da rede
   if ((w.version || 1) < 6) addVerticality(out); // zonas de missão com morros, rampas e pontes; cavernas com níveis
+  else if ((w.version || 1) < 7) { missionZones(out); hubHouse(out); } // 0.36 → estruturas de polígonos simples (montanhas de rocha, casa de pedra)
   out.rooms.main.outdoor = true;
   out.rooms.main.wall = null;
   return out;
@@ -534,17 +534,6 @@ const ZONES = {
   reef: { name: 'Recife dos Polvos', seed: 23 },
   herbs: { name: 'Bosque das Ervas', seed: 37 },
 };
-// espalha detalhes (decals) sobre um tipo de chão
-function scatter(room, rnd, perCell, pick) {
-  room.decals = room.decals || [];
-  for (let z = 0; z < room.h; z++) for (let x = 0; x < room.w; x++) {
-    const g = room.ground[z * room.w + x], t = pick(g);
-    if (!t || rnd() > perCell) continue;
-    room.decals.push({ t, x: x + 0.2 + rnd() * 0.6, z: z + 0.2 + rnd() * 0.6, r: +(rnd() * 6.28).toFixed(2), s: +(0.8 + rnd() * 0.5).toFixed(2) });
-  }
-}
-const decalFor = rnd => g => g === 'grass' ? (rnd() < 0.5 ? 'd_tuft' : rnd() < 0.6 ? 'd_flowers' : 'd_leaves') : g === 'sand' ? (rnd() < 0.5 ? 'd_shells' : rnd() < 0.5 ? 'd_pebbles' : 'd_seaweed') : g === 'rock' ? (rnd() < 0.6 ? 'd_crack' : 'd_pebbles') : null;
-
 // liga duas zonas com trilhas (portais deitados) em cada ponta
 function linkZones(world, a, b, ax, az, bx, bz) {
   const ts = tilesetMap(world.tileset);
@@ -566,18 +555,19 @@ function hillZone(world, id, name, W, H, seed, layout = 'hills') {
     r.ground[z * W + x] = d < 2.5 ? 'deepwater' : d < 4 ? 'water' : d < 7 ? 'sand' : 'grass';
   }
   if (layout === 'hills') {
-    plateau(r, 6, 7, 8, 7, 1, 1);           // morro esquerdo (sobe pelo sul)
-    plateau(r, 8, 8, 4, 3, 2, 4);           // topo do morro esquerdo (sobe pelo leste)
-    plateau(r, W - 14, 9, 8, 7, 1, 1);      // morro direito
-    const zb = 10; bridge(r, Array.from({ length: W - 28 }, (_, i) => [14 + i, zb]), 1); // ponte entre os morros
+    plateau(r, 6, 7, 8, 7, 1, 1, null, 3);  // montanha esquerda de rocha (sobe pelo sul)
+    plateau(r, 8, 8, 4, 3, 2, 4, null, 3);  // topo da montanha (sobe pelo leste)
+    plateau(r, W - 14, 9, 8, 7, 1, 1, null, 3); // montanha direita
+    const zb = 10; bridge(r, Array.from({ length: W - 28 }, (_, i) => [14 + i, zb]), 1, 2); // ponte de madeira entre as montanhas
   } else if (layout === 'arena') {
     // arena do chefe: anel de saliências em volta, centro plano
-    plateau(r, 5, 5, W - 10, 3, 1, 0); plateau(r, 5, 5, 3, H - 12, 1, 0); plateau(r, W - 8, 5, 3, H - 12, 1, 0);
-    plateau(r, 9, 8, 2, 1, 1, 3); plateau(r, W - 11, 8, 2, 1, 1, 3); // rampas descem para a arena
+    plateau(r, 5, 5, W - 10, 3, 1, 0, null, 3); plateau(r, 5, 5, 3, H - 12, 1, 0, null, 3); plateau(r, W - 8, 5, 3, H - 12, 1, 0, null, 3);
+    plateau(r, 9, 8, 2, 1, 1, 3, null, 3); plateau(r, W - 11, 8, 2, 1, 1, 3, null, 3); // rampas descem para a arena
     ensureTerrain(r); r.lv[8 * W + 9] = 0; r.ramp[8 * W + 9] = 1; r.lv[8 * W + (W - 10)] = 0; r.ramp[8 * W + (W - 10)] = 1;
   } else if (layout === 'beach') {
-    plateau(r, W - 13, 6, 7, 5, 1, 4);      // duna alta com rampa
-    bridge(r, [[W - 16, 8], [W - 15, 8], [W - 14, 8]], 1);
+    plateau(r, W - 13, 6, 7, 5, 1, 4, null, 4); // duna de arenito com rampa
+    bridge(r, [[W - 16, 8], [W - 15, 8], [W - 14, 8]], 1, 2);
+    house(r, 5, 8, 4, 4, 2, [8, 10], 2, 6);     // cabana de madeira com telhado (dá para escalar e andar no teto)
   }
   // vegetação fora das áreas altas e longe da chegada
   for (let i = 0; i < 50; i++) {
@@ -588,7 +578,6 @@ function hillZone(world, id, name, W, H, seed, layout = 'hills') {
     const o = { id: makeId('o'), t: rnd() < 0.5 ? 'tree' : rnd() < 0.5 ? 'rock' : 'bush', x, z };
     if (canPlace(r, o, ts)) r.objects[o.id] = o;
   }
-  scatter(r, rnd, 0.22, decalFor(rnd));
   r.spawn = { x: W / 2, z: H - 6.5 };
   world.rooms[id] = r;
   return r;
@@ -649,18 +638,18 @@ export function addVerticality(world) {
       plateau(r, 1, 1, 4, 3, 1, 3);                     // saliência no canto com rampa
       plateau(r, r.w - 5, 1, 4, 3, 1, 3);
       if (r.w >= 16) bridge(r, Array.from({ length: r.w - 10 }, (_, i) => [5 + i, 2]), 1); // ponte de pedra entre as saliências
-      scatter(r, mulberry32(r.w * 7 + r.h), 0.18, g => g === 'rock' ? (Math.random() < 0.6 ? 'd_crack' : 'd_puddle') : null);
     }
   }
+  hubHouse(world);
+}
+// casinha de pedra no canto sudoeste da ilha principal: paredes com porta e teto (plataforma)
+function hubHouse(world) {
+  for (const r of Object.values(world.rooms)) delete r.decals; // detalhes espalhados saíram na 0.37
   const main = world.rooms.main;
-  if (main && !main.lv) {
-    plateau(main, 4, 25, 5, 4, 1, 4);   // morrinho no canto sudoeste (rampa do lado leste)
-    plateau(main, 5, 26, 2, 2, 2, 4);   // mirante no topo (rampa do lado leste)
-    if (!main.decals) scatter(main, mulberry32(42), 0.12, decalFor(mulberry32(43)));
-    // tira objetos que ficaram dentro do morro
-    const ts = tilesetMap(world.tileset);
-    for (const [k, o] of Object.entries(main.objects)) if (!o.link && o.x >= 3 && o.x <= 9 && o.z >= 24 && o.z <= 29 && ts.get(o.t)?.cat !== 'portal') delete main.objects[k];
-  }
+  if (!main || (main.plat && main.plat[26 * main.w + 6])) return;
+  house(main, 4, 25, 5, 4, 2, [8, 27], 1, 6);
+  const ts = tilesetMap(world.tileset);
+  for (const [k, o] of Object.entries(main.objects)) if (!o.link && o.x >= 3 && o.x <= 9 && o.z >= 24 && o.z <= 29 && ts.get(o.t)?.cat !== 'portal') delete main.objects[k];
 }
 
 // sala onde a missão começa (ilha ou entrada da caverna)

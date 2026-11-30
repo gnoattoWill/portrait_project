@@ -333,7 +333,7 @@ export class Game extends EventTarget {
     for (const op of ops) {
       switch (op.type) {
         case 'ground': if (op.room === this.roomId) ground = true; break;
-        case 'terrain': case 'decals': if (op.room === this.roomId) ground = true; break;
+        case 'terrain': if (op.room === this.roomId) ground = true; break;
         case 'place': if (op.room === this.roomId) this.view.addObj(this.room.objects[op.obj.id] || op.obj); break;
         case 'remove': if (op.room === this.roomId) this.view.removeObj(op.id); break;
         case 'updateObj': if (op.room === this.roomId && this.room.objects[op.id]) this.view.updateObj(this.room.objects[op.id]); break;
@@ -506,7 +506,7 @@ export class Game extends EventTarget {
       if (!cell || cell.key === lastCell) return;
       lastCell = cell.key;
       const e2 = this.view.ts.get(this.build.entry);
-      const drag = this.build.entry?.startsWith('T:') || e2?.cat === 'ground' || e2?.cat === 'object' || e2?.cat === 'decal';
+      const drag = this.build.entry?.startsWith('T:') || e2?.cat === 'ground' || e2?.cat === 'object';
       if (click || this.build.tool === 'erase' || (this.build.tool === 'place' && drag)) this.applyTool(cell, click);
     };
     inp.on('buildDown', e => { if (!ok()) return; painting = true; lastCell = null; paint(e, true); });
@@ -565,7 +565,6 @@ export class Game extends EventTarget {
     }
     if (b.tool === 'erase') {
       const id = this.view.occ.get(cell.key);
-      if (!id && room.decals?.some(d => Math.floor(d.x) === cell.x && Math.floor(d.z) === cell.z)) return this.doOps([{ type: 'decals', room: this.roomId, remove: { x: cell.x + 0.5, z: cell.z + 0.5, radius: 0.75 } }]);
       if (id) {
         const o = room.objects[id];
         if (o?.t === 'exitmat' && !room.outdoor && Object.values(room.objects).filter(x => x.t === 'exitmat').length <= 1) {
@@ -586,12 +585,6 @@ export class Game extends EventTarget {
     }
     if (b.entry?.startsWith('T:')) { await this.terrainTool(b.entry.slice(2), cell, isClick); this.updateHover(cell); return; }
     if (!e) return;
-    if (e.cat === 'decal') {
-      const n = Math.max(1, b.brush * b.brush), add = [];
-      for (let i = 0; i < n; i++) add.push({ t: e.id, x: cell.px + (Math.random() - 0.5) * b.brush, z: cell.pz + (Math.random() - 0.5) * b.brush, r: Math.random() * 6.28, s: 0.8 + Math.random() * 0.5 });
-      await this.doOps([{ type: 'decals', room: this.roomId, add }]);
-      return;
-    }
     if (e.cat === 'ground') {
       const s = b.brush, o = Math.floor((s - 1) / 2), cells = [];
       for (let dz = 0; dz < s; dz++) for (let dx = 0; dx < s; dx++) cells.push([cell.x - o + dx, cell.z - o + dz, e.id]);
@@ -619,23 +612,25 @@ export class Game extends EventTarget {
     const pl = (x, z) => (r.plat && x >= 0 && z >= 0 && x < r.w && z < r.h) ? r.plat[z * r.w + x] : 0;
     const { x, z } = cell, L = lv(x, z);
     let op;
-    if (kind === 'raise') op = { cells, set: { dlv: 1, ramp: 0 } };
+    const m = b.smat || 0;
+    if (kind === 'raise') op = { cells, set: { dlv: 1, ramp: 0, wm: m } };
     else if (kind === 'lower') op = { cells, set: { dlv: -1, ramp: 0 } };
-    else if (kind === 'flat') op = { cells, set: { lv: 0, ramp: 0, plat: 0 } };
+    else if (kind === 'flat') op = { cells, set: { lv: 0, ramp: 0, plat: 0, wm: 0, pm: 0 } };
+    else if (kind === 'paint') op = { cells, set: lv(x, z) || (r.ramp && r.ramp[z * r.w + x]) ? { wm: m } : { pm: m } };
     else if (kind === 'noplat') op = { cells: [[x, z]], set: { plat: 0, ramp: 0 } };
     else if (kind === 'ramp') {
       const dirs = [[1, 0, -1], [2, 1, 0], [3, 0, 1], [4, -1, 0]].filter(([, dx, dz]) => lv(x + dx, z + dz) === L + 1);
       if (!dirs.length) { if (isClick) this.toast('A rampa precisa de um vizinho um nível mais alto (use ⬆ Subir ao lado).'); return; }
       // se já é rampa, gira para a próxima direção possível
       const cur = r.ramp ? r.ramp[z * r.w + x] : 0, i = dirs.findIndex(d => d[0] === cur);
-      op = { cells: [[x, z]], set: { ramp: dirs[(i + 1) % dirs.length][0] } };
+      op = { cells: [[x, z]], set: { ramp: dirs[(i + 1) % dirs.length][0], wm: m } };
     } else if (kind === 'plat') {
       // nível da plataforma: o de uma plataforma vizinha, ou o topo vizinho mais alto
       let P = 0;
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) P = Math.max(P, pl(x + dx, z + dz));
       if (!P) for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) P = Math.max(P, lv(x + dx, z + dz));
       if (P <= L) P = L + 1;
-      op = { cells: [[x, z]], set: { plat: P } };
+      op = { cells: [[x, z]], set: { plat: P, pm: m } };
     }
     if (op) await this.doOps([{ type: 'terrain', room: this.roomId, ...op }]);
   }
@@ -1174,23 +1169,11 @@ export class Game extends EventTarget {
   async runAction(name) {
     if (name === 'publishDefaults') return this.toast(await pushDefaults() ? 'Configurações enviadas: viram o padrão no próximo build.' : 'Não foi possível enviar (só funciona no artifact publicado, como dono).');
     if (!this.running || !this.room) return this.toast('Entre em um mundo primeiro.');
-    if (name === 'buildDecor' || name === 'buildClearDecor' || name === 'buildFlatten') {
-      const r = this.room;
-      if (name === 'buildFlatten') {
-        const cells = []; for (let z = 0; z < r.h; z++) for (let x = 0; x < r.w; x++) cells.push([x, z]);
-        await this.doOps([{ type: 'terrain', room: r.id, cells, set: { lv: 0, ramp: 0, plat: 0 } }]);
-        return this.toast('Sala aplainada.');
-      }
-      if (name === 'buildClearDecor') { await this.doOps([{ type: 'decals', room: r.id, remove: { x: 0, z: 0, radius: -1 } }]); return this.toast('Detalhes removidos.'); }
-      const by = { grass: ['d_tuft', 'd_flowers', 'd_leaves'], sand: ['d_shells', 'd_pebbles', 'd_seaweed'], rock: ['d_crack', 'd_pebbles', 'd_puddle'], path: ['d_leaves'], wood: ['d_leaves'] };
-      const add = [], k = settings.decalDensity / 100;
-      for (let z = 0; z < r.h; z++) for (let x = 0; x < r.w; x++) {
-        const list = by[r.ground[z * r.w + x]];
-        if (!list || Math.random() > k) continue;
-        add.push({ t: list[Math.floor(Math.random() * list.length)], x: x + 0.2 + Math.random() * 0.6, z: z + 0.2 + Math.random() * 0.6, r: Math.random() * 6.28, s: 0.8 + Math.random() * 0.5 });
-      }
-      await this.doOps([{ type: 'decals', room: r.id, add }]);
-      return this.toast(`${add.length} detalhes espalhados.`);
+    if (name === 'buildFlatten') {
+      const r = this.room, cells = [];
+      for (let z = 0; z < r.h; z++) for (let x = 0; x < r.w; x++) cells.push([x, z]);
+      await this.doOps([{ type: 'terrain', room: r.id, cells, set: { lv: 0, ramp: 0, plat: 0, wm: 0, pm: 0 } }]);
+      return this.toast('Estruturas removidas da sala.');
     }
     const r = this.room, p = this.player, ts = this.view.ts;
     const rnd = (a, b) => a + Math.random() * (b - a);
