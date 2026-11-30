@@ -669,25 +669,30 @@ export function resolve(av, r, view) {
     const x0 = Math.floor(av.x - r), x1 = Math.floor(av.x + r);
     const z0 = Math.floor(av.z - r), z1 = Math.floor(av.z + r);
     for (let cz = z0; cz <= z1; cz++) for (let cx = x0; cx <= x1; cx++) {
-      const px = Math.max(cx, Math.min(av.x, cx + 1));
-      const pz = Math.max(cz, Math.min(av.z, cz + 1));
-      if (!view.isBlocked(cx, cz, y, px, pz)) continue;
-      let dx = av.x - px, dz = av.z - pz;
-      const d = Math.hypot(dx, dz);
-      if (d >= r) continue;
-      if (d < 1e-6) { // centro dentro da célula: empurra pelo menor eixo
-        const l = av.x - cx, rr = cx + 1 - av.x, t = av.z - cz, b = cz + 1 - av.z;
-        const m = Math.min(l, rr, t, b);
-        if (m === l) av.x = cx - r; else if (m === rr) av.x = cx + 1 + r; else if (m === t) av.z = cz - r; else av.z = cz + 1 + r;
-      } else {
-        av.x = px + dx / d * r; av.z = pz + dz / d * r;
+      const qx = Math.max(cx, Math.min(av.x, cx + 1)), qz = Math.max(cz, Math.min(av.z, cz + 1));
+      if (!view.isBlocked(cx, cz, y, qx, qz)) continue;
+      // paredes finas: só a folha bloqueia; o resto: a célula inteira
+      const boxes = view.blockBoxes?.(cx, cz) || [[cx, cz, cx + 1, cz + 1]];
+      for (const [bx0, bz0, bx1, bz1] of boxes) {
+        const px = Math.max(bx0, Math.min(av.x, bx1));
+        const pz = Math.max(bz0, Math.min(av.z, bz1));
+        let dx = av.x - px, dz = av.z - pz;
+        const d = Math.hypot(dx, dz);
+        if (d >= r) continue;
+        if (d < 1e-6) { // centro dentro da caixa: empurra pelo menor eixo
+          const l = av.x - bx0, rr = bx1 - av.x, t = av.z - bz0, b = bz1 - av.z;
+          const m = Math.min(l, rr, t, b);
+          if (m === l) { av.x = bx0 - r; dx = -1; dz = 0; } else if (m === rr) { av.x = bx1 + r; dx = 1; dz = 0; } else if (m === t) { av.z = bz0 - r; dx = 0; dz = -1; } else { av.z = bz1 + r; dx = 0; dz = 1; }
+        } else {
+          av.x = px + dx / d * r; av.z = pz + dz / d * r;
+        }
+        // penhasco/parede: guarda a normal (para escalar)
+        if (view.cliffAt && av.cliff !== undefined) {
+          const top = view.cliffAt(cx, cz, y, px, pz);
+          if (top != null) { const l = Math.hypot(dx, dz) || 1; av.cliff = { top, nx: dx / l, nz: dz / l }; }
+        }
+        moved = true;
       }
-      // penhasco: guarda a normal (para escalar)
-      if (view.cliffAt && av.cliff !== undefined) {
-        const top = view.cliffAt(cx, cz, y, px, pz);
-        if (top != null) { const l = Math.hypot(dx, dz) || 1; av.cliff = { top, nx: dx / l, nz: dz / l }; }
-      }
-      moved = true;
     }
     if (!moved) break;
   }

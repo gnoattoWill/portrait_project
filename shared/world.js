@@ -299,7 +299,7 @@ function sanitizeObj(o) {
   return r;
 }
 
-const CATS = ['ground', 'object', 'portal', 'wall', 'creature'];
+const CATS = ['ground', 'object', 'portal', 'wall', 'creature', 'struct'];
 export function sanitizeEntry(e) {
   if (!e || typeof e !== 'object' || !e.id) return null;
   const out = {
@@ -316,6 +316,8 @@ export function sanitizeEntry(e) {
     out.walk = e.walk !== false;
     out.height = 0; // mapa sempre plano
     out.side = typeof e.side === 'string' ? e.side : '#7a5a3a';
+  } else if (out.cat === 'struct') {
+    out.kind = ['wall', 'plat', 'ramp'].includes(e.kind) ? e.kind : 'wall';
   } else if (out.cat !== 'wall') {
     out.w = Math.max(0.1, Math.min(20, +e.w || 1));
     out.h = Math.max(0.1, Math.min(20, +e.h || 1));
@@ -647,7 +649,7 @@ function hubHouse(world) {
   for (const r of Object.values(world.rooms)) delete r.decals; // detalhes espalhados saíram na 0.37
   const main = world.rooms.main;
   if (!main || (main.plat && main.plat[26 * main.w + 6])) return;
-  house(main, 4, 25, 5, 4, 2, [8, 27], 1, 6);
+  house(main, 4, 25, 5, 4, 2, [8, 27], 5, 6);
   const ts = tilesetMap(world.tileset);
   for (const [k, o] of Object.entries(main.objects)) if (!o.link && o.x >= 3 && o.x <= 9 && o.z >= 24 && o.z <= 29 && ts.get(o.t)?.cat !== 'portal') delete main.objects[k];
 }

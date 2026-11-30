@@ -7,7 +7,19 @@
 // direções da rampa: 1 = sobe para o norte (−z), 2 = leste (+x), 3 = sul (+z), 4 = oeste (−x)
 export const RAMP_DIRS = { 1: [0, -1], 2: [1, 0], 3: [0, 1], 4: [-1, 0] };
 export const MAX_LV = 6;
-export const WALL_MATS = { 1: 'Pedra', 2: 'Madeira', 3: 'Rocha', 4: 'Arenito', 5: 'Reboco', 6: 'Telhado' };
+export const WALL_MATS = { 1: 'Pedra', 2: 'Madeira', 3: 'Rocha', 4: 'Arenito', 5: 'Casa', 6: 'Telhado' };
+// conjuntos de sprites do tileset para cada material: folha da parede, topo de áreas largas, laje e rampa
+// (ids de entradas 'struct' ou de chão do tileset)
+export const STRUCT_SETS = {
+  1: { wall: 'sw_stone', top: 'sp_stone', plat: 'sp_stone', ramp: 'sr_stone' },
+  2: { wall: 'sw_wood', top: 'wood', plat: 'sp_wood', ramp: 'sr_wood' },
+  3: { wall: 'sw_rock', top: 'grass', topCave: 'rock', plat: 'sp_stone', ramp: 'grass', rampCave: 'rock' },
+  4: { wall: 'sw_sand', top: 'sand', plat: 'sp_wood', ramp: 'sand' },
+  5: { wall: 'sw_plaster', top: 'sp_stone', plat: 'sp_stone', ramp: 'sr_stone' },
+  6: { wall: 'sw_plaster', top: 'sp_roof', plat: 'sp_roof', ramp: 'sp_roof' },
+};
+export const defWallMat = r => r.kind === 'cave' ? 3 : r.kind === 'indoor' ? 2 : 1;
+export const defPlatMat = r => r.kind === 'cave' ? 1 : 2;
 export const N_MATS = 6;
 
 export function hasTerrain(r) { return !!(r && (r.lv || r.plat || r.ramp)); }

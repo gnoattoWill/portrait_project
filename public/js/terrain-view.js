@@ -3,26 +3,62 @@
 // com pilares). Paredes + plataforma por cima formam casas, cavernas e montanhas.
 import * as THREE from 'three';
 import { curved } from './curve.js';
-import { lvAt, rampAt, platAt, cornerLevels, groundLevel } from '/shared/terrain.js';
+import { lvAt, rampAt, platAt, cornerLevels, groundLevel, STRUCT_SETS, defWallMat, defPlatMat } from '/shared/terrain.js';
+import { drawEntry, canvasTexture } from './textures.js';
+const col = k => ({ r: k, g: k, b: k });
 import { settings } from './settings.js';
 
 export const PLAT_T = 0.18; // espessura das plataformas
 const LH = () => +settings.levelHeight || 1;
 
-// cores dos materiais: [topo, lateral]
-export const MAT_COLORS = {
-  1: ['#c4bdb0', '#9a9284'], // pedra
-  2: ['#b88452', '#87593a'], // madeira
-  3: ['#8f7d68', '#6c5c4a'], // rocha (montanha/caverna)
-  4: ['#e3cc96', '#bf9f68'], // arenito
-  5: ['#ece4d4', '#d2c6b0'], // reboco (casa)
-  6: ['#c0604e', '#93463a'], // telhado
-};
-const defWall = r => r.kind === 'cave' ? 3 : r.kind === 'indoor' ? 2 : 1;
-const defPlat = r => r.kind === 'cave' ? 3 : 2;
+// paredes finas (1 célula de largura) viram uma folha no meio da célula; áreas largas
+// (montanhas, plataformas de pedra) viram folhas nas bordas + uma folha de topo.
+export const THIN = 0.1; // meia espessura da colisão das folhas
+const thinCache = new WeakMap();
+const isWall = (r, x, z, L) => lvAt(r, x, z) >= L && !rampAt(r, x, z);
+// máscara por célula: 0 = não é parede fina; senão 16 | bits das meias-folhas N=1 L=2 S=4 O=8
+export function computeThin(r) {
+  const n = r.w * r.h, t = new Uint8Array(n);
+  if (r.lv) for (let z = 0; z < r.h; z++) for (let x = 0; x < r.w; x++) {
+    const L = lvAt(r, x, z);
+    if (!L || rampAt(r, x, z)) continue;
+    const N = isWall(r, x, z - 1, L), E = isWall(r, x + 1, z, L), S = isWall(r, x, z + 1, L), W = isWall(r, x - 1, z, L);
+    const thick = (N && E && isWall(r, x + 1, z - 1, L)) || (E && S && isWall(r, x + 1, z + 1, L)) || (S && W && isWall(r, x - 1, z + 1, L)) || (W && N && isWall(r, x - 1, z - 1, L));
+    if (thick) continue;
+    let m = (N ? 1 : 0) | (E ? 2 : 0) | (S ? 4 : 0) | (W ? 8 : 0);
+    if (!m) m = 15; // poste isolado: folhas em cruz
+    else if (m === 1 || m === 4) m = 5; else if (m === 2 || m === 8) m = 10; // ponta de muro: folha inteira
+    t[z * r.w + x] = 16 | m;
+  }
+  thinCache.set(r, { lv: r.lv, t });
+  return t;
+}
+export function thinMask(r) {
+  const c = thinCache.get(r);
+  return c && c.lv === r.lv ? c.t : computeThin(r);
+}
+// caixas de colisão das meias-folhas de uma célula fina
+export function thinBoxes(cx, cz, m) {
+  const T = THIN, c = 0.5, out = [];
+  if (m & 1) out.push([cx + c - T, cz, cx + c + T, cz + c + T]);
+  if (m & 4) out.push([cx + c - T, cz + c - T, cx + c + T, cz + 1]);
+  if (m & 2) out.push([cx + c - T, cz + c - T, cx + 1, cz + c + T]);
+  if (m & 8) out.push([cx, cz + c - T, cx + c + T, cz + c + T]);
+  return out;
+}
+const inBoxes = (bx, x, z, e = 0.02) => bx.some(b => x >= b[0] - e && x <= b[2] + e && z >= b[1] - e && z <= b[3] + e);
 
 // ---------- alturas (usadas pela física, objetos e câmera) ----------
-export function groundHeight(r, x, z) { return groundLevel(r, x, z) * LH(); }
+export function groundHeight(r, x, z) {
+  if (r.lv) {
+    const cx = Math.floor(x), cz = Math.floor(z);
+    if (cx >= 0 && cz >= 0 && cx < r.w && cz < r.h) {
+      const m = thinMask(r)[cz * r.w + cx];
+      if (m && !inBoxes(thinBoxes(cx, cz, m), x, z)) return 0; // ao lado da folha fina: chão
+    }
+  }
+  return groundLevel(r, x, z) * LH();
+}
 export function platHeight(r, cx, cz) { const P = platAt(r, cx, cz); return P ? P * LH() : 0; }
 // superfície onde algo na altura y fica em pé: a plataforma se estiver em cima dela, senão o chão/parede
 export function surfaceAt(r, x, z, y) {
@@ -48,6 +84,11 @@ class Geo {
     for (let i = 0; i < 4; i++) { this.nor.push(n[0], n[1], n[2]); this.uv.push(0, 0); const c = cols[i] || cols[0]; this.col.push(c.r, c.g, c.b); }
     this.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
   }
+  // quad com textura e cor por vértice (sombra das folhas)
+  quadC(p, n, u, c) {
+    this.quad(p, n, u);
+    for (let i = 0; i < 4; i++) this.col.push(c.r, c.g, c.b);
+  }
   mesh(mat) {
     if (!this.idx.length) return null;
     const g = new THREE.BufferGeometry();
@@ -61,83 +102,105 @@ class Geo {
   }
 }
 
-let structMat = null;
-function structMaterial() {
-  // polígonos simples de cor chapada; ficam transparentes quando escondem o jogador
-  return structMat || (structMat = curved(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { front: true, cut: true }));
-}
-const colCache = new Map();
-function col(hex, k = 1) {
-  const key = hex + k;
-  if (!colCache.has(key)) { const c = new THREE.Color(hex); c.multiplyScalar(k); colCache.set(key, c); }
-  return colCache.get(key);
+// ---------- atlas dos sprites das estruturas (entradas 'struct' + chãos usados como topo) ----------
+let structAtlas = null, structKey = '';
+const TOP_GROUNDS = ['grass', 'sand', 'wood', 'rock'];
+export async function buildStructAtlas(world) {
+  const list = world.tileset.filter(e => e.cat === 'struct' || (e.cat === 'ground' && TOP_GROUNDS.includes(e.id)));
+  const key = list.map(e => e.id + ':' + (e.svg || '').length + ':' + JSON.stringify(e.sheet || 0)).join(',') + settings.spriteRes;
+  if (structAtlas && structKey === key) return structAtlas;
+  const cell = Math.min(256, +settings.spriteRes || 128), cols = 4, rows = Math.max(1, Math.ceil(list.length / cols));
+  const c = document.createElement('canvas'); c.width = cell * cols; c.height = cell * rows;
+  const ctx = c.getContext('2d'), uv = new Map();
+  await Promise.all(list.map(async (e, k) => {
+    const img = await drawEntry(e, world.sheets, cell, cell);
+    const x = (k % cols) * cell, y = Math.floor(k / cols) * cell;
+    ctx.drawImage(img, x, y);
+    uv.set(e.id, { u0: (x + 1) / c.width, u1: (x + cell - 1) / c.width, v0: 1 - (y + cell - 1) / c.height, v1: 1 - (y + 1) / c.height });
+  }));
+  if (structAtlas) { structAtlas.mat.map.dispose(); structAtlas.mat.dispose(); }
+  const tex = canvasTexture(c);
+  // folhas finas, sem luz (como os outros sprites); ficam transparentes quando escondem o jogador
+  const mat = curved(new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.3 }), { front: true, cut: true });
+  structAtlas = { uv, mat }; structKey = key;
+  return structAtlas;
 }
 
-// Monta o chão plano e as estruturas. Devolve um grupo.
+// Monta o chão plano e as estruturas (folhas finas). Devolve um grupo.
 export function buildTerrainGroup(view) {
   const r = view.room, uv = view.atlas.uv, H = LH();
   const fallback = uv.values().next().value;
   const base = new Geo(), st = new Geo();
   const group = new THREE.Group();
-  // chão: sempre plano
   for (let z = 0; z < r.h; z++) for (let x = 0; x < r.w; x++) {
     const t = uv.get(r.ground[z * r.w + x]) || fallback;
     base.quad([[x, 0, z + 1], [x + 1, 0, z + 1], [x + 1, 0, z], [x, 0, z]], [0, 1, 0], t.top);
   }
-  if (r.lv || r.plat) {
-    const wmat = (x, z) => MAT_COLORS[(r.wm && r.wm[z * r.w + x]) || defWall(r)] || MAT_COLORS[1];
-    const pmat = (x, z) => MAT_COLORS[(r.pm && r.pm[z * r.w + x]) || defPlat(r)] || MAT_COLORS[2];
-    // altura dos 2 cantos de uma borda: lado 0=N(z), 1=L(x+1), 2=S(z+1), 3=O(x)
-    const edgeH = (x, z, side) => {
-      if (x < 0 || z < 0 || x >= r.w || z >= r.h) return [0, 0];
-      const c = cornerLevels(r, x, z).map(v => v * H);
-      return side === 0 ? [c[0], c[1]] : side === 1 ? [c[1], c[2]] : side === 2 ? [c[3], c[2]] : [c[0], c[3]];
+  const A = view.structAtlas;
+  if ((r.lv || r.plat) && A) {
+    const cave = r.kind === 'cave';
+    const set = (m, def) => STRUCT_SETS[m || def] || STRUCT_SETS[1];
+    const wset = (x, z) => set(r.wm && r.wm[z * r.w + x], defWallMat(r));
+    const pset = (x, z) => set(r.pm && r.pm[z * r.w + x], defPlatMat(r));
+    const tex = id => A.uv.get(id) || A.uv.values().next().value;
+    const thin = computeThin(r);
+    const shade = k => col(k);
+    const sideC = shade(0.86), topC = shade(1), rampC = shade(0.95), underC = shade(0.72);
+    // folha em pé de (ax,az) a (bx,bz), do chão y0 até y1, em faixas de 1 nível; u0..u1 = parte da textura
+    const sheet = (ax, az, bx, bz, y0, y1, t, uA = 0, uB = 1) => {
+      const N = [bz - az, 0, ax - bx];
+      for (let y = y0; y < y1 - 0.001; y += H) {
+        const ya = y, yb = Math.min(y1, y + H), f = (yb - ya) / H;
+        const u = { u0: t.u0 + (t.u1 - t.u0) * uA, u1: t.u0 + (t.u1 - t.u0) * uB, v0: t.v1 - (t.v1 - t.v0) * f, v1: t.v1 };
+        st.quadC([[ax, ya, az], [bx, ya, bz], [bx, yb, bz], [ax, yb, az]], N, u, sideC);
+      }
     };
-    // lateral com sombreado: mais escura embaixo
-    const sideCols = (hex, y) => col(hex, 0.78 + 0.22 * Math.min(1, y / (H * 2)));
     for (let z = 0; z < r.h; z++) for (let x = 0; x < r.w; x++) {
-      const c = cornerLevels(r, x, z).map(v => v * H);
-      if (c.some(v => v > 0.001)) {
-        const [top, side] = wmat(x, z), d = rampAt(r, x, z);
-        const n = d === 1 ? [0, 1, -0.7] : d === 2 ? [0.7, 1, 0] : d === 3 ? [0, 1, 0.7] : d === 4 ? [-0.7, 1, 0] : [0, 1, 0];
-        const tc = col(top);
-        st.cquad([[x, c[3], z + 1], [x + 1, c[2], z + 1], [x + 1, c[1], z], [x, c[0], z]], n, [tc]);
-        // faces laterais onde o vizinho é mais baixo
-        for (let s = 0; s < 4; s++) {
-          const [dx, dz] = [[0, -1], [1, 0], [0, 1], [-1, 0]][s];
-          const mine = edgeH(x, z, s), lo = edgeH(x + dx, z + dz, (s + 2) % 4);
-          if (mine[0] <= lo[0] + 0.001 && mine[1] <= lo[1] + 0.001) continue;
-          const b0 = Math.min(lo[0], mine[0]), b1 = Math.min(lo[1], mine[1]);
-          const e = s === 0 ? [[x, z], [x + 1, z]] : s === 1 ? [[x + 1, z], [x + 1, z + 1]] : s === 2 ? [[x, z + 1], [x + 1, z + 1]] : [[x, z], [x, z + 1]];
-          const N = s === 0 ? [0, 0, -1] : s === 1 ? [1, 0, 0] : s === 2 ? [0, 0, 1] : [-1, 0, 0];
-          const A = [e[0][0], b0, e[0][1]], B = [e[1][0], b1, e[1][1]], C = [e[1][0], mine[1], e[1][1]], D = [e[0][0], mine[0], e[0][1]];
-          st.cquad([A, B, C, D], N, [sideCols(side, b0), sideCols(side, b1), sideCols(side, mine[1]), sideCols(side, mine[0])]);
+      const i = z * r.w + x, L = lvAt(r, x, z), d = rampAt(r, x, z);
+      if (d) { // rampa: uma folha inclinada
+        const c = cornerLevels(r, x, z).map(v => v * H), s = wset(x, z), t = tex((cave && s.rampCave) || s.ramp);
+        // orienta a textura para os degraus ficarem atravessados à subida
+        const q = [[x, c[3], z + 1], [x + 1, c[2], z + 1], [x + 1, c[1], z], [x, c[0], z]];
+        const rot = d === 1 ? 0 : d === 2 ? 1 : d === 3 ? 2 : 3;
+        const qq = q.slice(rot).concat(q.slice(0, rot));
+        st.quadC(qq, [0, 1, 0], t, rampC);
+      } else if (L) {
+        const s = wset(x, z), tw = tex(s.wall), m = thin[i];
+        if (m) { // parede fina: meias-folhas a partir do centro
+          const cx = x + 0.5, cz = z + 0.5, top = L * H;
+          if (m & 1) sheet(cx, z, cx, cz, 0, top, tw, 0, 0.5);
+          if (m & 4) sheet(cx, cz, cx, z + 1, 0, top, tw, 0.5, 1);
+          if (m & 8) sheet(x, cz, cx, cz, 0, top, tw, 0, 0.5);
+          if (m & 2) sheet(cx, cz, x + 1, cz, 0, top, tw, 0.5, 1);
+        } else { // área larga: folhas nas bordas viradas para baixo + topo
+          const top = L * H;
+          for (const [dx, dz, ax, az, bx, bz] of [[0, -1, x + 1, z, x, z], [1, 0, x + 1, z + 1, x + 1, z], [0, 1, x, z + 1, x + 1, z + 1], [-1, 0, x, z, x, z + 1]]) {
+            const nl = lvAt(r, x + dx, z + dz), nthin = thin[(z + dz) * r.w + x + dx];
+            if (nl >= L && !nthin && !rampAt(r, x + dx, z + dz)) continue;
+            const from = nthin || rampAt(r, x + dx, z + dz) ? 0 : Math.min(nl, L) * H;
+            sheet(ax, az, bx, bz, from, top, tw);
+          }
+          st.quadC([[x, top, z + 1], [x + 1, top, z + 1], [x + 1, top, z], [x, top, z]], [0, 1, 0], tex((cave && s.topCave) || s.top), topC);
         }
       }
-      // plataformas: laje com pilares nos cantos
+      // laje: uma folha deitada no nível P (vista dos dois lados)
       const Pl = platAt(r, x, z);
       if (Pl) {
-        const py = Pl * H, g = Math.max(...c);
-        if (py > g + 0.01) {
-          const [top, side] = pmat(x, z), y0 = py - PLAT_T, tc = col(top), sc = col(side), bc = col(side, 0.8);
-          st.cquad([[x, py, z + 1], [x + 1, py, z + 1], [x + 1, py, z], [x, py, z]], [0, 1, 0], [tc]);
-          st.cquad([[x, y0, z], [x + 1, y0, z], [x + 1, y0, z + 1], [x, y0, z + 1]], [0, -1, 0], [bc]);
-          const hasP = (xx, zz) => platAt(r, xx, zz) === Pl && lvAt(r, xx, zz) < Pl;
-          if (!hasP(x, z - 1)) st.cquad([[x + 1, y0, z], [x, y0, z], [x, py, z], [x + 1, py, z]], [0, 0, -1], [sc]);
-          if (!hasP(x, z + 1)) st.cquad([[x, y0, z + 1], [x + 1, y0, z + 1], [x + 1, py, z + 1], [x, py, z + 1]], [0, 0, 1], [sc]);
-          if (!hasP(x - 1, z)) st.cquad([[x, y0, z], [x, y0, z + 1], [x, py, z + 1], [x, py, z]], [-1, 0, 0], [sc]);
-          if (!hasP(x + 1, z)) st.cquad([[x + 1, y0, z + 1], [x + 1, y0, z], [x + 1, py, z], [x + 1, py, z + 1]], [1, 0, 0], [sc]);
-          // pilar onde a laje não encosta em parede nenhuma (pontas das pontes)
-          const wallNear = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => lvAt(r, x + dx, z + dz) * H >= y0 - 0.01);
+        const py = Pl * H;
+        if (py > L * H + 0.01) {
+          const s = pset(x, z);
+          // encosta na folha das paredes finas vizinhas (que ficam no meio da célula)
+          const ext = (dx, dz) => { const xx = x + dx, zz = z + dz; return xx >= 0 && zz >= 0 && xx < r.w && zz < r.h && thin[zz * r.w + xx] && lvAt(r, xx, zz) >= Pl ? 0.5 : 0; };
+          const x0 = x - ext(-1, 0), x1 = x + 1 + ext(1, 0), z0 = z - ext(0, -1), z1 = z + 1 + ext(0, 1);
+          st.quadC([[x0, py, z1], [x1, py, z1], [x1, py, z0], [x0, py, z0]], [0, 1, 0], tex(s.plat), topC);
+          // poste fino nas pontas soltas das pontes
+          const hasP = (xx, zz) => platAt(r, xx, zz) === Pl;
+          const wallNear = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => lvAt(r, x + dx, z + dz) >= Pl);
           const corner = (!hasP(x - 1, z) || !hasP(x + 1, z)) && (!hasP(x, z - 1) || !hasP(x, z + 1));
-          if (corner && !wallNear && py - g > 0.6) {
-            const px = x + 0.41, pz = z + 0.41, w = 0.18;
-            for (const [P, N] of [
-              [[[px, g, pz + w], [px + w, g, pz + w], [px + w, y0, pz + w], [px, y0, pz + w]], [0, 0, 1]],
-              [[[px + w, g, pz], [px, g, pz], [px, y0, pz], [px + w, y0, pz]], [0, 0, -1]],
-              [[[px, g, pz], [px, g, pz + w], [px, y0, pz + w], [px, y0, pz]], [-1, 0, 0]],
-              [[[px + w, g, pz + w], [px + w, g, pz], [px + w, y0, pz], [px + w, y0, pz + w]], [1, 0, 0]],
-            ]) st.cquad(P, N, [bc]);
+          if (corner && !wallNear && py > 0.6) {
+            const tw = tex(STRUCT_SETS[2].wall), c = 0.5, w = 0.09;
+            sheet(x + c - w, z + c, x + c + w, z + c, 0, py, tw, 0.4, 0.6);
+            sheet(x + c, z + c - w, x + c, z + c + w, 0, py, tw, 0.4, 0.6);
           }
         }
       }
@@ -145,7 +208,7 @@ export function buildTerrainGroup(view) {
   }
   const add = m => { if (m) group.add(m); return m; };
   view.groundMesh0 = add(base.mesh(view.groundMat));
-  add(st.mesh(structMaterial()));
+  if (A) add(st.mesh(A.mat));
   return group;
 }
 

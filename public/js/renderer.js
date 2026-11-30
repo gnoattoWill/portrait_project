@@ -6,7 +6,7 @@ import { buildGroundAtlas, drawEntry, canvasTexture, entryAspect } from './textu
 import { tilesetMap } from '/shared/tileset.js';
 import { footprint, objCenter, buildOccupancy } from '/shared/world.js';
 import { settings } from './settings.js';
-import { buildTerrainGroup, groundHeight, surfaceAt, platHeight, terrainBlock } from './terrain-view.js';
+import { buildTerrainGroup, buildStructAtlas, thinMask, thinBoxes, groundHeight, surfaceAt, platHeight, terrainBlock } from './terrain-view.js';
 
 const WALL_H = 2.6;
 
@@ -79,6 +79,7 @@ export class WorldView {
       if (this.groundMat) this.groundMat.dispose();
       this.groundMat = curved(new THREE.MeshLambertMaterial({ map: a.tex }));
     }
+    this.structAtlas = await buildStructAtlas(this.world);
     // invalida cache de objetos cujos dados mudaram
     for (const [id, c] of this.entryCache) {
       const e = this.ts.get(id);
@@ -382,6 +383,17 @@ export class WorldView {
     }
     if (!onPlat && y != null && terrainBlock(r, cx, cz, y, px, pz)) return true;
     return false;
+  }
+  // caixas de colisão de uma célula bloqueada (paredes finas são só uma folha no meio)
+  blockBoxes(cx, cz) {
+    const r = this.room;
+    if (!r?.lv || cx < 0 || cz < 0 || cx >= r.w || cz >= r.h) return null;
+    const m = thinMask(r)[cz * r.w + cx];
+    if (!m) return null;
+    // se o bloqueio vem de outra coisa (água, objeto sólido), a célula inteira bloqueia
+    const e = this.groundAt(cx, cz), id = this.occ.get(cx + ',' + cz), o = id && r.objects[id], oe = o && this.ts.get(o.t);
+    if (e?.walk === false || oe?.solid) return null;
+    return thinBoxes(cx, cz, m);
   }
   // penhasco que bloqueia: devolve a altura do topo (para escalar) ou null
   cliffAt(cx, cz, y, px, pz) { const b = this.room?.lv && terrainBlock(this.room, cx, cz, y, px, pz); return b ? b.top : null; }

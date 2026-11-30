@@ -3,6 +3,7 @@
 import { settings, SETTINGS_DEF, SETTINGS_CATS, onSettings, setSetting, resetSettings, exportSettings, importSettings, saveAsDefaults, clearUserDefaults, hasUserDefaults, fmtNum } from './settings.js';
 import { listSaves, loadGame, deleteSave, downloadJson, pickFile, renameSave } from './storage.js';
 import { drawEntry, svgToDataUrl } from './textures.js';
+import { STRUCT_SETS } from '/shared/terrain.js';
 import { hashStr } from './renderer.js';
 import { DEFAULT_TILESET } from '/shared/tileset.js';
 import { makeId, clone, normalizeWorld, sanitizeEntry, NPC_BEHAVIORS, ROOM_KINDS, NPC_AI } from '/shared/world.js';
@@ -33,7 +34,7 @@ export function h(tag, attrs = {}, ...kids) {
 }
 const $ = s => document.querySelector(s);
 
-const CAT_LABEL = { ground: 'Chão', terrain: 'Estruturas', object: 'Objetos', portal: 'Portais', wall: 'Paredes', creature: 'Criaturas' };
+const CAT_LABEL = { ground: 'Chão', struct: 'Estruturas', object: 'Objetos', portal: 'Portais', wall: 'Paredes', creature: 'Criaturas' };
 // ferramentas de estruturas (polígonos simples sobre o mundo plano)
 const TERRAIN_TOOLS = [
   ['T:raise', '🧱', 'Parede', 'Parede: cada toque sobe um nível (escalável andando contra ela)'],
@@ -44,8 +45,9 @@ const TERRAIN_TOOLS = [
   ['T:noplat', '✂', 'Tirar laje', 'Remove a laje e a rampa'],
   ['T:flat', '🧽', 'Apagar', 'Apaga a estrutura da célula'],
 ];
-const STRUCT_MATS = [[0, 'Padrão', '#ffffff'], [1, 'Pedra', '#c4bdb0'], [2, 'Madeira', '#b88452'], [3, 'Rocha', '#8f7d68'], [4, 'Arenito', '#e3cc96'], [5, 'Reboco', '#ece4d4'], [6, 'Telhado', '#c0604e']];
-const BUILD_CATS = ['ground', 'terrain', 'object', 'portal', 'wall'];
+// materiais = conjuntos de sprites do tileset (folha da parede / laje)
+const STRUCT_MATS = [[0, 'Padrão'], [1, 'Pedra'], [2, 'Madeira'], [3, 'Rocha'], [4, 'Arenito'], [5, 'Casa'], [6, 'Telhado']];
+const BUILD_CATS = ['ground', 'struct', 'object', 'portal', 'wall'];
 
 const thumbCache = new Map();
 export async function thumb(entry, sheets) {
@@ -371,16 +373,20 @@ export class UI {
     );
     // a aba acompanha o item só quando o item muda (ex.: conta-gotas); tocar numa aba troca de verdade
     const cur = g.view.ts.get(b.entry);
-    if (b.entry !== this._lastEntry) { this._lastEntry = b.entry; if (b.entry?.startsWith('T:')) this.buildCat = 'terrain'; else if (cur && BUILD_CATS.includes(cur.cat)) this.buildCat = cur.cat; }
+    if (b.entry !== this._lastEntry) { this._lastEntry = b.entry; if (b.entry?.startsWith('T:')) this.buildCat = 'struct'; else if (cur && BUILD_CATS.includes(cur.cat)) this.buildCat = cur.cat; }
     const tabs = bar.querySelector('.tabs');
     tabs.replaceChildren(...Object.entries(CAT_LABEL).filter(([c]) => BUILD_CATS.includes(c)).map(([c, l]) => h('button', { class: this.buildCat === c ? 'on' : '', onclick: () => { this.buildCat = c; this.renderBuildbar(); } }, l)),
       );
     const pal = bar.querySelector('.palette');
-    if (this.buildCat === 'terrain') {
+    if (this.buildCat === 'struct') {
       pal.replaceChildren(...TERRAIN_TOOLS.map(([id, ic, name, tip]) => h('button', { class: 'tile' + (b.entry === id && b.tool === 'place' ? ' on' : ''), title: tip, onclick: () => { b.entry = id; b.tool = 'place'; this.renderBuildbar(); this.toast(tip + (id === 'T:raise' ? ` · escalável até ${settings.maxClimbLevels} níveis` : '')); } },
         h('span', { style: 'font-size:26px;line-height:1.2;display:block' }, ic), h('small', {}, name))),
-        ...STRUCT_MATS.map(([m, name, c]) => h('button', { class: 'tile' + ((b.smat || 0) === m ? ' on' : ''), title: 'Material: ' + name, onclick: () => { b.smat = m; this.renderBuildbar(); } },
-          h('span', { style: `display:block;width:30px;height:24px;margin:2px auto;border-radius:4px;border:2px solid #24323a;background:${m ? c : 'repeating-linear-gradient(45deg,#ddd 0 4px,#fff 4px 8px)'}` }), h('small', {}, name))));
+        ...STRUCT_MATS.map(([m, name]) => {
+          const set = STRUCT_SETS[m], e = set && g.view.ts.get(set[m === 6 ? 'plat' : 'wall']);
+          return h('button', { class: 'tile' + ((b.smat || 0) === m ? ' on' : ''), title: 'Material: ' + name, onclick: () => { b.smat = m; this.renderBuildbar(); } },
+            e?.svg ? h('img', { src: svgToDataUrl(e.svg), alt: name, style: 'display:block;width:30px;height:30px;margin:2px auto;border-radius:4px' }) : h('span', { style: 'display:block;width:30px;height:30px;margin:2px auto;border-radius:4px;background:repeating-linear-gradient(45deg,#ddd 0 4px,#fff 4px 8px)' }),
+            h('small', {}, name));
+        }));
       return;
     }
     const list = g.world.tileset.filter(e => e.cat === this.buildCat && e.id !== 'exitmat' || (this.buildCat === 'portal' && e.id === 'exitmat'));

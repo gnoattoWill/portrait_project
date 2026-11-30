@@ -1,13 +1,14 @@
 // Tileset padrão — praia com coqueiros, gráficos simples e planos (traço fino,
 // cores naturais). Cada entrada é um SVG editável no editor de tileset.
 // Campos:
-//  id, name, cat: 'ground' | 'object' | 'portal' | 'wall' | 'creature'
+//  id, name, cat: 'ground' | 'object' | 'portal' | 'wall' | 'creature' | 'struct'
+//  struct: kind 'wall' | 'plat' | 'ramp' (folhas finas das paredes, lajes e rampas)
 //  svg: string SVG (use viewBox)
 //  ground: walk (andável), side (cor lateral)
 //  objetos: w,h (tamanho em unidades do mundo), solid, flat (deitado no chão),
 //           fw,fd (pegada em tiles: largura x profundidade)
 
-export const TILESET_VERSION = 14;
+export const TILESET_VERSION = 15;
 
 const L = '#24323a'; // traço
 const O = `stroke="${L}" stroke-width="1.8" stroke-linejoin="round"`;
@@ -49,6 +50,29 @@ export const DEFAULT_TILESET = [
 
   { id: 'cavewall', name: 'Parede de rocha', cat: 'wall',
     svg: S('0 0 64 160', '<rect width="64" height="160" fill="#4e4842"/><path d="M0 30l20 -8l22 10l22 -6M0 70l16 6l26 -8l22 6M0 112l24 -6l18 8l22 -4" stroke="#3a3632" stroke-width="2.4" fill="none"/>' + dots('#625a52', [[12, 50], [46, 90], [28, 134]], 3) + '<rect y="140" width="64" height="20" fill="#3a3632"/>') },
+
+  // ---------------- ESTRUTURAS (folhas finas: paredes, lajes e rampas) ----------------
+  // kind: 'wall' (folha em pé, repete a cada nível), 'plat' (folha deitada), 'ramp' (folha inclinada)
+  { id: 'sw_stone', name: 'Muro de pedra', cat: 'struct', kind: 'wall',
+    svg: g('<path d="M0 16h64M0 32h64M0 48h64M20 0v16M50 0v16M8 16v16M36 16v16M22 32v16M54 32v16M12 48v16M42 48v16" stroke="#8f887c" stroke-width="2"/>' + dots('#d4cec2', [[10, 6], [36, 24], [44, 40], [26, 56]], 1.6), '#b9b2a4') },
+  { id: 'sw_wood', name: 'Parede de tábuas', cat: 'struct', kind: 'wall',
+    svg: g('<rect width="15" height="64" fill="#b88452"/><rect x="16" width="15" height="64" fill="#a8774a"/><rect x="32" width="15" height="64" fill="#b88452"/><rect x="48" width="16" height="64" fill="#a8774a"/>' + dots('#5e4632', [[7, 6], [24, 6], [40, 6], [56, 6], [7, 58], [24, 58], [40, 58], [56, 58]], 1.1), '#87593a') },
+  { id: 'sw_rock', name: 'Paredão de rocha', cat: 'struct', kind: 'wall',
+    svg: g('<path d="M0 14l14 4l12 -6l18 6l20 -4M0 38l18 -4l10 8l20 -6l16 4M10 18l-4 20M40 22l4 14M28 42l-2 22M52 38l2 26" stroke="#6c5c4a" stroke-width="2" fill="none"/>' + dots('#a8977f', [[22, 28], [50, 12], [12, 52], [40, 54]], 2), '#8f7d68') },
+  { id: 'sw_sand', name: 'Barranco de areia', cat: 'struct', kind: 'wall',
+    svg: g('<path d="M0 18q16 -4 32 0t32 0M0 40q16 -4 32 0t32 0" stroke="#bf9f68" stroke-width="2.2" fill="none"/>' + dots('#f2e4c0', [[12, 8], [44, 28], [24, 52], [54, 54]], 1.4), '#d9bf86') },
+  { id: 'sw_plaster', name: 'Parede de casa', cat: 'struct', kind: 'wall',
+    svg: g(dots('#d8cdb8', [[10, 12], [40, 20], [24, 40], [52, 48], [14, 56]], 1.8) + '<path d="M0 62h64" stroke="#c4b69c" stroke-width="3"/>', '#ece4d4') },
+  { id: 'sp_stone', name: 'Laje de pedra', cat: 'struct', kind: 'plat',
+    svg: g('<path d="M0 32h64M32 0v64" stroke="#9a9284" stroke-width="2"/>' + dots('#d8d2c6', [[12, 12], [46, 18], [18, 46], [50, 52]], 1.6), '#c4bdb0') },
+  { id: 'sp_wood', name: 'Tábuas', cat: 'struct', kind: 'plat',
+    svg: g('<rect y="0" width="64" height="15" fill="#c4a27a"/><rect y="16" width="64" height="15" fill="#b8956c"/><rect y="32" width="64" height="15" fill="#c4a27a"/><rect y="48" width="64" height="16" fill="#b8956c"/>' + dots('#5e4632', [[4, 7], [60, 7], [4, 23], [60, 23], [4, 39], [60, 39], [4, 56], [60, 56]], 1), '#8a6a48') },
+  { id: 'sp_roof', name: 'Telhado', cat: 'struct', kind: 'plat',
+    svg: g('<path d="M0 16q8 -8 16 0t16 0t16 0t16 0M0 32q8 -8 16 0t16 0t16 0t16 0M0 48q8 -8 16 0t16 0t16 0t16 0M0 64q8 -8 16 0t16 0t16 0t16 0" stroke="#93463a" stroke-width="2" fill="none"/>', '#c0604e') },
+  { id: 'sr_stone', name: 'Escada de pedra', cat: 'struct', kind: 'ramp',
+    svg: g('<path d="M0 16h64M0 32h64M0 48h64" stroke="#8f887c" stroke-width="2.4"/><path d="M0 18h64M0 34h64M0 50h64" stroke="#d8d2c6" stroke-width="1.2"/>', '#b9b2a4') },
+  { id: 'sr_wood', name: 'Escada de madeira', cat: 'struct', kind: 'ramp',
+    svg: g('<rect y="2" width="64" height="12" fill="#c4a27a"/><rect y="18" width="64" height="12" fill="#c4a27a"/><rect y="34" width="64" height="12" fill="#c4a27a"/><rect y="50" width="64" height="12" fill="#c4a27a"/><path d="M6 0v64M58 0v64" stroke="#87593a" stroke-width="4"/>', '#87593a') },
 
   // ---------------- OBJETOS ----------------
   { id: 'tree', name: 'Coqueiro', cat: 'object', w: 2.0, h: 3.2, solid: true,

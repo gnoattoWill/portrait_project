@@ -1,8 +1,15 @@
 // Versão da build e histórico de mudanças (aparece em Configurações → Versão).
 // A cada build nova: aumentar VERSION e acrescentar uma entrada no topo do CHANGELOG.
-export const VERSION = '0.37';
+export const VERSION = '0.38';
 
 export const CHANGELOG = [
+  { v: '0.38', date: '2026-11-30', items: [
+    'Paredes, lajes e rampas agora são folhas finas como papel, desenhadas com sprites do tileset (no mesmo estilo do resto do jogo), em vez de blocos coloridos.',
+    'Muros de 1 célula viram uma folha no meio da célula, e a colisão é só a folha; áreas largas (montanhas) têm folhas nas bordas e um topo de grama, areia ou pedra.',
+    'Novos sprites no tileset (categoria Estruturas, editáveis): muro de pedra, parede de tábuas, paredão de rocha, barranco de areia, parede de casa, laje de pedra, tábuas, telhado e escadas de pedra e de madeira.',
+    'O teto das casas encosta nas paredes finas; a casinha da ilha principal tem parede de casa e telhado.',
+    'No modo construção, os materiais da aba Estruturas mostram o sprite de cada conjunto.',
+  ] },
   { v: '0.37', date: '2026-11-30', items: [
     'Paredes, rampas e plataformas agora são polígonos simples (blocos, cunhas e lajes de cor chapada) construídos em cima do mundo plano.',
     'Paredes com uma laje por cima viram casa ou caverna: ao entrar, o teto e a parede da frente ficam transparentes. Nova casinha de pedra na ilha principal e cabana de madeira na praia das missões.',

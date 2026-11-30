@@ -46,10 +46,11 @@ A câmera é fixa. Portas só abrem tocando nelas.
 ## Recursos
 
 - **Estruturas** (`shared/terrain.js`, `public/js/terrain-view.js`): o chão é plano e por cima dele ficam
-  polígonos simples de cor chapada — paredes (blocos de N níveis), rampas (cunhas) e plataformas (lajes de mão
-  única), com materiais (pedra, madeira, rocha, arenito, reboco, telhado). Paredes + laje formam casas e cavernas.
-  Paredes de até `maxClimbLevels` níveis são escaladas andando contra elas; quem cai sofre gravidade. Paredes na
-  frente do jogador e tudo acima de uma laje sobre ele ficam transparentes (pixels descartados em padrão).
+  folhas finas como papel com sprites do tileset (categoria `struct`): paredes (folhas em pé, repetidas a cada
+  nível), lajes (folhas deitadas, de mão única) e rampas (folhas inclinadas). Muros de 1 célula são uma folha no
+  meio da célula (só ela colide); áreas largas têm folhas nas bordas e um topo. Cada material é um conjunto de
+  sprites (`STRUCT_SETS`). Paredes + laje formam casas e cavernas. Paredes de até `maxClimbLevels` níveis são
+  escaladas andando contra elas; paredes na frente do jogador e tudo acima de uma laje sobre ele ficam transparentes.
 - **Zonas de missão**: cada ilha tem 2–3 salas (`isl_x`, `isl_x_b`, `isl_x_c`) ligadas por trilhas; o chefe fica na última.
 - **Tema praia**: coqueiros, deque, guarda-sóis e cabanas em gráficos planos e simples, com traço fino e cores naturais.
 - **Mundo cilíndrico**: o mundo é plano na lógica e é enrolado no vertex shader
