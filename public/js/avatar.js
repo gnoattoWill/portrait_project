@@ -66,6 +66,8 @@ function eyesSvg(svg, mode = 'blink') {
 
 const SPR_W = 0.95, SPR_H = 1.42;
 const _qz = new THREE.Quaternion(), _zAxis = new THREE.Vector3(0, 0, 1);
+const ARM_SEG = 10;
+const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Vector3(), _r = new THREE.Vector3(), _t = new THREE.Vector3(), _h = new THREE.Vector3(), _m = new THREE.Vector3(), _n = new THREE.Vector3();
 const HAND_Y = 0.66; // altura da mão que segura a arma
 const unitGeo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
 const shadowGeo = new THREE.PlaneGeometry(0.75, 0.5).rotateX(-Math.PI / 2);
@@ -112,11 +114,16 @@ export class Avatar {
     // braços: bolinhas do ombro até a mão (manga + pele)
     this.armSkinMat = curved(new THREE.MeshBasicMaterial({ alphaTest: 0.5, side: THREE.DoubleSide }));
     this.armSleeveMat = curved(new THREE.MeshBasicMaterial({ alphaTest: 0.5, side: THREE.DoubleSide }));
-    this.armLineMat = curved(new THREE.MeshBasicMaterial({ alphaTest: 0.5, side: THREE.DoubleSide }));
-    const armGeo = new THREE.PlaneGeometry(0.1, 0.1), lineGeo = new THREE.PlaneGeometry(0.135, 0.135);
-    // braço = tubo: bolinhas de contorno (atrás) + bolinhas de cor (na frente), encostadas
-    const mk = (g, m) => { const a = new THREE.Mesh(g, m); a.frustumCulled = false; a.visible = false; this.group.add(a); return a; };
-    this.arms = [0, 1].map(() => [...[0, 1, 2, 3, 4].map(() => mk(lineGeo, this.armLineMat)), ...[0, 1, 2, 3, 4].map(j => mk(armGeo, j < 2 ? this.armSleeveMat : this.armSkinMat))]);
+    // braços: uma faixa em parábola do ombro até a mão (contorno escuro atrás + cor na frente)
+    this.armRibbonMat = curved(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    this.arms = [0, 1].map(() => [0, 1].map(() => {
+      const g = new THREE.BufferGeometry(), N = ARM_SEG + 1;
+      g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(N * 2 * 3), 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(N * 2 * 3), 3));
+      const idx = []; for (let i = 0; i < ARM_SEG; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+      g.setIndex(idx);
+      const m = new THREE.Mesh(g, this.armRibbonMat); m.frustumCulled = false; m.visible = false; this.group.add(m); return m;
+    }));
     this.blinkCd = 2 + Math.random() * 3; this.blinkNow = 0; this.talkUntil = 0; this.dir8 = 0;
     this.wAng = 0; this.faceX = 0; this.faceY = 0;
     // malha do rastro (espaço do mundo)
@@ -161,7 +168,6 @@ export class Avatar {
       this.handMat.map = this.tex.hand; this.handMat.needsUpdate = true;
       this.armSkinMat.map = this.tex.armSkin; this.armSkinMat.needsUpdate = true;
       this.armSleeveMat.map = this.tex.armSleeve; this.armSleeveMat.needsUpdate = true;
-      this.armLineMat.map = this.tex.armLine; this.armLineMat.needsUpdate = true;
     });
     if (this.nameEl) this.nameEl.textContent = name;
   }
@@ -172,7 +178,7 @@ export class Avatar {
     const st = spriteTexture(entry, sheets, this.hue);
     this.tex = null; this.spr = st;
     this.face.visible = false; for (const hm of this.hands) hm.visible = false;
-    for (const arm of this.arms || []) for (const a of arm) a.visible = false;
+    for (const arm of this.arms || []) for (const m of arm) m.visible = false;
     st.ready.then(() => { this.mat.map = st.tex; this.mat.needsUpdate = true; });
     if (this.nameEl) this.nameEl.textContent = name;
   }
@@ -226,6 +232,45 @@ export class Avatar {
   }
 
   flash() { this.flashT = 0.18; }
+  // um braço: curva do ombro (na borda do corpo) até a mão, caindo um pouco no meio (cotovelo)
+  updateArm(arm, hm, show, bob) {
+    const [line, fill] = arm;
+    line.visible = fill.visible = !!show && hm.visible;
+    if (!line.visible) return;
+    const c = Avatar.camPos, q = Avatar.camQuat;
+    if (!c || !q) return;
+    const gp = this.group.position;
+    const fwd = _v1.set(0, 0, -1).applyQuaternion(q), right = _v2.set(1, 0, 0).applyQuaternion(q), up = _v3.set(0, 1, 0).applyQuaternion(q);
+    // mão desfeita do "puxão" para a câmera: volta ao plano do corpo pelo mesmo raio de visão
+    const sy = 0.6 + bob - (this.pose === 'sit' || this.work === 'write' ? this.h * 0.16 : 0);
+    const S = _s.set(0, sy, 0);
+    const camL = _c.set(c.x - gp.x, c.y - gp.y, c.z - gp.z);
+    const ray = _r.copy(hm.position).sub(camL), den = ray.dot(fwd);
+    const t = den !== 0 ? _t.copy(S).sub(camL).dot(fwd) / den : 1;
+    const H = _h.copy(camL).addScaledVector(ray, t);
+    // ombro: borda de cima do corpinho, do lado em que a mão aparece na tela
+    const side = H.dot(right) >= 0 ? 1 : -1;
+    S.addScaledVector(right, side * 0.16 * this.w / SPR_W);
+    // ponto de controle: no meio, caído para baixo (parábola)
+    const C = _m.copy(S).add(H).multiplyScalar(0.5).addScaledVector(up, -settings.armSag);
+    const toCam = this.facingBack ? 0.03 : -0.03; // na frente do corpo (de costas, atrás)
+    const P = this.look ? new THREE.Color(this.look.shirtColor) : null, K = new THREE.Color('#24323a'), Sk = new THREE.Color(this.look?.gloves || this.look?.skin || '#e0b48e');
+    for (const [m, w, dz] of [[line, settings.armWidth * 1.45, toCam * 0.6], [fill, settings.armWidth, toCam]]) {
+      const pos = m.geometry.attributes.position.array, col = m.geometry.attributes.color.array;
+      for (let i = 0; i <= ARM_SEG; i++) {
+        const u = i / ARM_SEG, a = (1 - u) * (1 - u), b2 = 2 * (1 - u) * u, d = u * u;
+        const px = S.x * a + C.x * b2 + H.x * d, py = S.y * a + C.y * b2 + H.y * d, pz = S.z * a + C.z * b2 + H.z * d;
+        // tangente para a largura
+        const tx = 2 * (1 - u) * (C.x - S.x) + 2 * u * (H.x - C.x), ty = 2 * (1 - u) * (C.y - S.y) + 2 * u * (H.y - C.y), tz = 2 * (1 - u) * (C.z - S.z) + 2 * u * (H.z - C.z);
+        _n.set(ty * fwd.z - tz * fwd.y, tz * fwd.x - tx * fwd.z, tx * fwd.y - ty * fwd.x).normalize().multiplyScalar(w / 2);
+        const ox = fwd.x * dz, oy = fwd.y * dz, oz = fwd.z * dz;
+        pos.set([px + _n.x - ox, py + _n.y - oy, pz + _n.z - oz, px - _n.x - ox, py - _n.y - oy, pz - _n.z - oz], i * 6);
+        const cc = m === line ? K : (u < 0.38 && P ? P : Sk);
+        col.set([cc.r, cc.g, cc.b, cc.r, cc.g, cc.b], i * 6);
+      }
+      m.geometry.attributes.position.needsUpdate = true; m.geometry.attributes.color.needsUpdate = true;
+    }
+  }
   // emote: emoji grande em cima da cabeça + pulinho
   emote(icon) {
     this.hopT = 0.4;
@@ -530,19 +575,10 @@ export class Avatar {
         h2.position.set(-0.3 * hs, 0.5 + bob - swingArm - Math.sin(this.walkT * 2.2) * 0.015, 0.03);
       }
       h1.rotation.y = h2.rotation.y = camYaw;
-      // braços: manga no ombro e duas bolinhas de pele até a mão
-      const showArms = settings.animArms && !this.fallen && this.pose !== 'lie';
-      this.arms.forEach((arm, i) => {
-        const hm = this.hands[i], sxo = (hm.position.x >= 0 ? 1 : -1) * 0.15;
-        const shx = sxo, shy = 0.72 + bob - (this.pose === 'sit' ? 0.2 : 0), shz = this.facingBack ? 0.02 : -0.02;
-        arm.forEach((a, j) => {
-          const t = [0.05, 0.25, 0.45, 0.65, 0.82][j % 5], back = j < 5 ? -0.006 : 0;
-          a.visible = showArms && hm.visible;
-          a.position.set(shx + (hm.position.x - shx) * t, shy + (hm.position.y - shy) * t, shz + (hm.position.z - shz) * t + back);
-          a.rotation.y = camYaw;
-        });
-      });
-    } else if (this.arms) for (const arm of this.arms) for (const a of arm) a.visible = false;
+      // braços: parábola do ombro até a mão
+      const showArms = settings.animArms && !this.fallen && this.pose !== 'lie' && this.look;
+      this.arms.forEach((arm, i) => this.updateArm(arm, this.hands[i], showArms, bob));
+    } else if (this.arms) for (const arm of this.arms) for (const m of arm) m.visible = false;
     let sq = this.kind === 'creature' && moving ? 1 + Math.sin(this.walkT * Math.PI * 2) * 0.1 : 1 + bob * 0.6;
     // parado: respira; golpe: amassa e estica
     if (!moving && !this.fallen) sq *= 1 + Math.sin(performance.now() / 600) * settings.animIdleBreath / 1000;
@@ -709,7 +745,8 @@ export class PlayerController {
       av.x = Math.max(0.3, Math.min(view.room.w - 0.3, av.x)); av.z = Math.max(0.3, Math.min(view.room.h - 0.3, av.z));
       let top = 0;
       for (const [dx, dz] of [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]]) top = Math.max(top, view.heightAt(av.x + dx, av.z + dz), view.ceilingAt ? view.ceilingAt(av.x + dx, av.z + dz) : 0);
-      const want = top + 0.6;
+      const here = view.heightAt(av.x, av.z);
+      const want = top > here + 0.05 ? top + 0.3 : here; // no chão plano fica no chão; só sobe por cima de paredes
       av.py += (want - av.py) * (1 - Math.exp(-8 * dt));
       av.speed = Math.hypot(this.vx, this.vz);
       return;

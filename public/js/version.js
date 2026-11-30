@@ -1,8 +1,13 @@
 // Versão da build e histórico de mudanças (aparece em Configurações → Versão).
 // A cada build nova: aumentar VERSION e acrescentar uma entrada no topo do CHANGELOG.
-export const VERSION = '0.44';
+export const VERSION = '0.45';
 
 export const CHANGELOG = [
+  { v: '0.45', date: '2026-11-30', items: [
+    'Personagem centralizado na colisão: o voo do god mode deixava ele flutuando acima do chão; agora só sobe por cima de paredes.',
+    'Braços novos: uma curva (parábola) do ombro até a mão, com contorno, manga na cor da roupa e mão na cor da pele. Grossura e curva ajustáveis em Animações.',
+    'God mode desligado por padrão, com botão "⚡ God mode" no Menu para ligar e desligar (substitui o antigo "Invencível").',
+  ] },
   { v: '0.44', date: '2026-11-30', items: [
     'Correção: saves da versão 0.42 davam erro ao carregar (o quadrado de treino era criado numa camada do mapa que não existia no save).',
   ] },

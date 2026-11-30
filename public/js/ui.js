@@ -1697,6 +1697,7 @@ export class UI {
     const grid = h('div', { class: 'mgrid' },
       tile('👤', 'Personagem', () => this.openCustomizer(g.look, l => g.setLook(l), 'Seu personagem')),
       tile('😀', 'Emotes', () => this.openEmotes()),
+      tile('⚡', settings.godMode ? 'God mode: LIGADO' : 'God mode: desligado', () => { setSetting('godMode', !settings.godMode); this.toast(settings.godMode ? 'God mode ligado' : 'God mode desligado'); this.closeModal(); }),
       g.roomId === 'sala_testes' ? tile('🧪', 'Criar na sala', () => this.openTestPanel()) : null,
       tile('🔨', 'Construir', () => this.toggleBuild()),
       tile('🧑', 'NPCs', () => this.openNpcs()),
@@ -1707,7 +1708,6 @@ export class UI {
       tile('🗡️', 'Arsenal', () => this.openArsenal()),
       tile('📖', 'Tutoriais', () => this.openTutorials()),
       g.roomId !== 'main' ? tile('⛵', 'Voltar ao hub', () => this.goHome()) : null,
-      tile(settings.godMode ? '🛡️' : '💔', settings.godMode ? 'Invencível: ligado' : 'Invencível: desligado', () => { setSetting('godMode', !settings.godMode); this.toast(settings.godMode ? 'Invencibilidade ligada' : 'Invencibilidade desligada'); }),
     );
     const sTabs = h('div', { class: 'mtabs' }, SETTINGS_CATS.map((c, i) => h('button', { class: 'btn', onclick: () => this.openSettings(i) }, c)));
     this.openModal('Menu', h('div', {}, grid, h('h3', {}, 'Configurações'), sTabs, h('h3', {}, 'Jogo salvo'),

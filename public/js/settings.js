@@ -442,7 +442,9 @@ export const SETTINGS_DEF = [
   { cat: 'Animações', group: 'Direções e corpo', items: [
     { key: 'animDirs', label: 'Personagens em 8 direções', type: 'bool', def: false },
     { key: 'creature8dir', label: 'Bichos e chefes afinam de frente e de costas (8 direções)', type: 'bool', def: false },
-    { key: 'animArms', label: 'Braços ligando o ombro às mãos', type: 'bool', def: false },
+    { key: 'animArms', label: 'Braços em curva do ombro até a mão', type: 'bool', def: false },
+    { key: 'armWidth', label: 'Grossura dos braços', type: 'range', min: 0.02, max: 0.15, step: 0.005, def: 0.06, unit: 'u' },
+    { key: 'armSag', label: 'Curva dos braços (cotovelo)', type: 'range', min: -0.2, max: 0.3, step: 0.01, def: 0.08, unit: 'u' },
   ] },
   { cat: 'Animações', group: 'Andar e correr', items: [
     { key: 'animFrameRate', label: 'Velocidade dos passos (%)', type: 'range', min: 20, max: 300, step: 10, def: 100 },
@@ -525,7 +527,7 @@ export const SETTINGS_DEF = [
     { key: 'showGrid', label: 'Grade no modo construção', type: 'bool', def: true },
   ] },
   { cat: 'Testes', group: 'Depuração', items: [
-    { key: 'godMode', label: 'Invencibilidade (para testes)', type: 'bool', def: false },
+    { key: 'godMode', label: '⚡ God mode (invencível, voa, rápido e dano alto) — desligue aqui', type: 'bool', def: false },
     { key: 'godFly', label: 'God mode: voar por cima de tudo', type: 'bool', def: true },
     { key: 'godSpeed', label: 'God mode: velocidade (%)', type: 'range', min: 100, max: 800, step: 25, def: 300 },
     { key: 'godDamage', label: 'God mode: multiplicador de dano', type: 'range', min: 1, max: 100, step: 1, def: 20 },
