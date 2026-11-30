@@ -65,6 +65,23 @@ export class Sound {
   }
 
   // ---------------- blocos básicos ----------------
+  // fala em balbucio (sílabas curtas com tom variando pelas letras); voice: high, mid, low, squeak, robot, none
+  voice(text = '', voice = 'mid', vol = 1) {
+    if (!this.ctx || voice === 'none' || !settings.voicesOn) return;
+    const V = { high: [520, 'triangle', 0, 1.25], mid: [320, 'square', 1800, 1.18], low: [170, 'sawtooth', 900, 1.12], squeak: [900, 'sine', 0, 1.4], robot: [240, 'square', 1400, 1] }[voice] || [320, 'square', 1800, 1.18];
+    const [base, type, filter, spread] = V;
+    const chars = String(text).replace(/\s+/g, ' ').slice(0, 60);
+    const n = Math.min(14, Math.max(2, Math.ceil(chars.length / 3)));
+    let t = this.ctx.currentTime + 0.02;
+    const v = 0.11 * vol * settings.voiceVolume / 100;
+    for (let i = 0; i < n; i++) {
+      const code = chars.charCodeAt((i * 3) % Math.max(1, chars.length)) || 97;
+      const f = voice === 'robot' ? base : base * Math.pow(spread, ((code * 7) % 9) - 4) ;
+      const dur = 0.05 + ((code % 3) * 0.015);
+      this.tone(f, t, dur, { type, vol: v, attack: 0.006, filter, slide: voice === 'squeak' ? 1.3 : voice === 'robot' ? 1 : 0.92 });
+      t += dur + 0.025 + (code % 5 === 0 ? 0.05 : 0);
+    }
+  }
   tone(f, t, dur, { type = 'sine', vol = 0.3, attack = 0.005, release = null, slide = 0, bus = this.sfxBus, filter = 0, detune = 0 } = {}) {
     const c = this.ctx, o = c.createOscillator(), g = c.createGain();
     o.type = type; o.frequency.setValueAtTime(f, t); o.detune.value = detune;

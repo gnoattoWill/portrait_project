@@ -97,11 +97,49 @@ export class Game extends EventTarget {
     await this.view.setRoom('main');
     if (!this.attract) return;
     this.applyLook();
+    // personagem do save escolhido, parado na ilha
+    if (!this.titleAv) this.titleAv = new Avatar(this.scene, { name: '', look: this.look, labels: this.labels });
+    const r = world.rooms.main;
+    this.titleAv.x = r.spawn.x; this.titleAv.z = r.spawn.z - 1; this.titleAv.rot = 0;
+    this.setTitleCharacter(this._titleChar === undefined ? { inv: null } : this._titleChar);
+  }
+  // tela de título: mostra o personagem com a arma/armadura do save (null = espaço para save novo)
+  setTitleCharacter(info) {
+    this._titleChar = info;
+    const av = this.titleAv;
+    if (!av) return;
+    if (!info) { av.setVisible(false); return; }
+    const inv = info.inv || { weapon: 'sword_shield' };
+    const l = { ...this.look };
+    if (inv.hat && ITEMS[inv.hat]?.hat) l.hat = ITEMS[inv.hat].hat;
+    if (inv.armor && ITEMS[inv.armor]) l.shirtColor = ITEMS[inv.armor].color;
+    av.setProfile('', l);
+    const w = inv.weapon && ITEMS[inv.weapon]?.wtype ? inv.weapon : 'sword_shield', ws = weaponStats(w);
+    av.weaponRanged = false;
+    av.setWeapon(weaponSvg(w), ws ? { len: ws.len, wid: ws.wid, offhand: ws.offhand, twoHanded: ws.twoHanded } : {});
+    av.setVisible(true);
   }
   attractFrame(dt) {
     const A = this.attract, r = this.world?.rooms.main;
     if (!r) { this.renderer.render(this.scene, this.camera); return; }
     A.t += dt;
+    const av = this.titleAv;
+    if (av && av.group.visible !== false && this._titleChar) {
+      // câmera perto do personagem, balançando devagar de um lado para o outro
+      const yaw = Math.sin(A.t * 0.25) * 0.35, pitch = THREE.MathUtils.degToRad(24), dist = 6.4;
+      const hy = this.view.heightAt(av.x, av.z);
+      const tx = av.x, tz = av.z, ty = hy + 0.9;
+      this.camera.position.set(tx + Math.sin(yaw) * Math.cos(pitch) * dist, ty + Math.sin(pitch) * dist, tz + Math.cos(yaw) * Math.cos(pitch) * dist);
+      this.camera.lookAt(tx, ty - 0.1, tz);
+      Avatar.camPos = this.camera.position; Avatar.camQuat = this.camera.quaternion;
+      curveUniforms.uCurveCenter.value.set(tx, 0, tz);
+      av.rot = yaw + Math.sin(A.t * 0.7) * 0.15; av.speed = 0;
+      av.update(dt, yaw, (x, z) => this.view.heightAt(x, z));
+      this.view.update(yaw, dt);
+      this.view.animateWater(this.clock.elapsedTime);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
     // passeio suave em forma de 8 sobre a ilha
     const cx = r.w / 2, cz = r.h / 2, x = cx + Math.sin(A.t * 0.06) * r.w * 0.28, z = cz + Math.sin(A.t * 0.12) * r.h * 0.22;
     this.camTarget.set(x, 0, z);
@@ -432,7 +470,7 @@ export class Game extends EventTarget {
       await this.view.setRoom(this.world.rooms[this.roomId] ? this.roomId : 'main');
       this.emit('world');
     });
-    n.on('chat', m => this.emit('chat', m));
+    n.on('chat', m => { const r = this.remotes.get(m.id); if (r) sound.voice(m.text, r.av.look?.voice || 'mid'); this.emit('chat', m); });
     n.on('party', m => { if (m.room === this.roomId && !this.mission && !this.cutscene && this.running) this.emit('party', m); });
     n.on('saved', () => this.emit('saved', 0));
     n.on('disconnect', () => {
@@ -466,6 +504,7 @@ export class Game extends EventTarget {
   }
 
   sendChat(text) {
+    sound.voice(text, this.look?.voice || 'mid');
     if (this.netOn()) this.net.send({ type: 'chat', text });
     else this.emit('chat', { name: settings.playerName, text });
   }
@@ -733,6 +772,7 @@ export class Game extends EventTarget {
   // ---------------- laço principal ----------------
   frame() {
     const dt = Math.min(0.05, this.clock.getDelta());
+    if (this.titleAv && !this.attract) { this.titleAv.dispose(); this.titleAv = null; }
     this._lastDt = dt;
     if ((!this.running || !this.player) && this.attract) return this.attractFrame(dt);
     if (!this.running || !this.player) { this.renderer.render(this.scene, this.camera); return; }
@@ -742,15 +782,24 @@ export class Game extends EventTarget {
     if (this.workNpc && move.mag > 0.35) this.endWork(); // andar sai da conversa de trabalho
     if (this.talk || this.dead || this.cutscene) move = { x: 0, y: 0, mag: 0 };
     if (this.lockTarget()) move.mag *= settings.lockStrafe / 100;
+    if (this.player?.attackT > 0) move.mag *= 1 - settings.swingSlow / 100; // o golpe pesa: anda mais devagar golpeando
     this.ctrl.step(this.player, dt, move, this.camYaw, this.view);
     this.updateLock(move);
     this.player.hideWeapon = !!(this.workNpc || this.talk || this.cutscene);
+    // na vila (ilha principal) a arma fica guardada; por opção, sempre guardada
+    const sheath = settings.sheathAlways || (settings.sheathInVillage && this.roomId === 'main') || this.player.hideWeapon;
+    this.player.sheath = sheath ? (this.player.hideWeapon && !settings.sheathAlways && !(settings.sheathInVillage && this.roomId === 'main') ? 'hidden' : settings.sheathStyle) : null;
     this.player.update(dt, this.camYaw, (x, z, y) => this.view.surfaceAt(x, z, y));
     this.checkPortals();
     this.updateFocus();
     this.combatFrame(dt);
     // hit-stop: congela inimigos e projéteis por um instante quando um golpe acerta
-    const simDt = this.hitStop > 0 ? (this.hitStop -= dt, dt * 0.05) : dt;
+    // câmera lenta curta ao derrotar um inimigo
+    const slow = this.slowmoT > 0 ? (this.slowmoT -= dt, settings.killSlowmoScale / 100) : 1;
+    const simDt = (this.hitStop > 0 ? (this.hitStop -= dt, dt * 0.05) : dt) * slow;
+    // golpes com atraso (o dano sai no meio do movimento da arma)
+    if (this.pendingHits?.length) for (const ph of [...this.pendingHits]) { ph.t -= dt; if (ph.t <= 0) { this.pendingHits.splice(this.pendingHits.indexOf(ph), 1); ph.fn(); } }
+    this.camPunch = (this.camPunch || 0) * Math.exp(-dt * 9);
     if (this.input.enabled) { this.npcs.update(simDt); this.projectiles.update(simDt); }
     this.updateBossBar();
     this.updateSound(dt);
@@ -802,7 +851,7 @@ export class Game extends EventTarget {
     this.camTarget.z += (fz - this.camTarget.z) * sm;
     this.camTarget.y += (this.player.y - this.camTarget.y) * sm;
     this.camFocus.z += ((offset * this.talkZoomCur) - this.camFocus.z) * sm;
-    const dist = this.camDistanceFor(this.room) * this.zoom * this.talkZoomCur * (this.houseZoomCur || 1);
+    const dist = this.camDistanceFor(this.room) * this.zoom * this.talkZoomCur * (this.houseZoomCur || 1) * (1 - (this.camPunch || 0));
     const pitch = THREE.MathUtils.degToRad(this.talk ? settings.camPitch * 0.8 : settings.camPitch);
     this.workLookCur = (this.workLookCur || 0) + ((this.workLookY || 0) - (this.workLookCur || 0)) * sm;
     const ty = this.camTarget.y + 0.7 + this.workLookCur;
@@ -1465,7 +1514,7 @@ export class Game extends EventTarget {
     const p = this.player;
     p.rot = Math.atan2(s.av.x - p.x, s.av.z - p.z);
     s.av.rot = Math.atan2(p.x - s.av.x, p.z - s.av.z); s.wait = 999; s.target = null;
-    if (s.def.dialog[0]) s.av.say(s.def.dialog[0], 2500);
+    if (s.def.dialog[0]) { s.av.say(s.def.dialog[0], 2500); this.npcVoice(s, s.def.dialog[0]); }
     sound.play('ui');
     this.emit('work', s);
     this.emit('tutorial', 'npcs');
@@ -1486,6 +1535,7 @@ export class Game extends EventTarget {
     p.rot = Math.atan2(s.av.x - p.x, s.av.z - p.z);
     s.wait = 999; s.target = null;
     this.emit('talk', { name: s.def.name, text: lines[0], last: lines.length === 1 });
+    this.npcVoice(s, lines[0]);
     this.emit('tutorial', 'npcs');
   }
 
@@ -1495,6 +1545,13 @@ export class Game extends EventTarget {
     t.i++;
     if (t.i >= t.lines.length) return this.endTalk();
     this.emit('talk', { name: t.npc.def.name, text: t.lines[t.i], last: t.i === t.lines.length - 1 });
+    this.npcVoice(t.npc, t.lines[t.i]);
+  }
+  // voz do NPC: a escolhida na aparência dele, senão uma fixa sorteada pelo id
+  npcVoice(s, text) {
+    const V = ['high', 'mid', 'low', 'squeak', 'robot'];
+    const v = s.def.look?.voice && s.def.look.voice !== 'mid' ? s.def.look.voice : s.def.sprite !== 'person' ? 'squeak' : V[[...s.def.id].reduce((a, c) => a + c.charCodeAt(0), 0) % 3];
+    sound.voice(text, v);
   }
 
   endTalk() {
@@ -1577,10 +1634,17 @@ export class Game extends EventTarget {
     const weapon = this.inv.weapon ? ITEMS[this.inv.weapon] : null;
     const dmg = ws ? ws.damage : settings.attackDamage + (weapon?.damage || 0);
     const bonus = style === 'spin' || style === 'slam' ? 1 : 0; // finalizador do combo bate mais forte
-    this.npcs.knock = ws ? ws.knock : null; // empurrão do tipo de arma
-    const hits = dmg > 0 ? this.npcs.hit(p.x, p.z, rot, range, arc / 2, dmg + bonus, chance) : 0;
-    this.npcs.knock = null;
-    if (!hits) this.hitObjects(rot);
+    // peso: armas grandes batem mais "pesado" (mais trava, tremor e empurrão)
+    this.hitWeight = { greatsword: 1.5, cleaver: 1.4, spear_shield: 1.15, sword_shield: 1, dual_swords: 0.8 }[this.inv.weapon] || 1;
+    const knock = (ws ? ws.knock : settings.knockback) * settings.hitKnockMul / 100;
+    const doHit = () => {
+      this.npcs.knock = knock;
+      const hits = dmg > 0 ? this.npcs.hit(p.x, p.z, rot, range, arc / 2, dmg + bonus, chance) : 0;
+      this.npcs.knock = null;
+      if (!hits) this.hitObjects(rot);
+    };
+    const delay = settings.hitWindup * (this.hitWeight || 1);
+    if (delay > 0.005) (this.pendingHits ||= []).push({ t: delay, fn: doHit }); else doHit();
   }
 
   hitObjects(rot) {
@@ -1644,7 +1708,12 @@ export class Game extends EventTarget {
 
   // resposta de impacto: tremor de tela + hit-stop (configurável)
   hitFeedback(strength = 1, fromPlayer = true) {
-    if (!settings.hitShake) return;
+    // peso da arma: armas pesadas tremem e travam mais a tela
+    if (fromPlayer) {
+      strength *= (this.hitWeight || 1) * settings.hitWeight / 100;
+      this.camPunch = Math.min(0.25, (this.camPunch || 0) + settings.camPunch / 100 * strength);
+    }
+    if (!settings.hitShake) { if (fromPlayer && settings.hitStop > 0) this.hitStop = Math.max(this.hitStop || 0, settings.hitStop * strength); return; }
     const amp = settings.shakeAmount * strength;
     if (amp > (this.shakeT > 0 ? this.shakeAmp * (this.shakeT / this.shakeDur) : 0)) { this.shakeAmp = amp; this.shakeDur = this.shakeT = settings.shakeDuration; }
     if (fromPlayer && settings.hitStop > 0) this.hitStop = Math.max(this.hitStop || 0, settings.hitStop * strength);

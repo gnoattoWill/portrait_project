@@ -20,7 +20,7 @@ function noise(seed) {
 }
 
 // montanha em terraços (níveis 1..levels), sem partes finas, com rampas subindo pelo sul
-export function mountain(r, cx, cz, rx, rz, levels, mat, seed = 1) {
+export function mountain(r, cx, cz, rx, rz, levels, mat, seed = 1, ramps = true) {
   ensureTerrain(r);
   const W = r.w, n = noise(seed);
   for (let L = 1; L <= levels; L++) {
@@ -44,8 +44,8 @@ export function mountain(r, cx, cz, rx, rz, levels, mat, seed = 1) {
     }
     if (!changed) break;
   }
-  // rampas: uma por nível, na face sul, alternando os lados
-  for (let L = 1; L <= levels; L++) {
+  // rampas: uma por nível, na face sul, alternando os lados (montanhas das missões: só escalando)
+  if (ramps) for (let L = 1; L <= levels; L++) {
     let best = null;
     const want = cx + (L % 2 ? -1 : 1) * rx * 0.25;
     for (let z = 2; z < r.h - 2; z++) for (let x = 2; x < W - 2; x++) {
@@ -73,6 +73,7 @@ export function caveRoom(r, x0, z0, w, h, mat = 3) {
 
 // zona grande: contorno de ilha, chão do bioma, rio/lagoas, montanhas, caverna e vegetação
 export function bigZone(H, world, id, name, { W = 60, Hh = 50, seed = 1, biome = 'praia', layout = 'a', caveSize = [9, 7] } = {}) {
+  let towers = [];
   const B = BIOMES[biome] || BIOMES.praia;
   const r = H.createRoom({ id, name, w: W, h: Hh, floor: 'sand', outdoor: true });
   const rnd = H.mulberry32(seed), n = noise(seed), n2 = noise(seed * 3 + 7), ts = H.tilesetMap(world.tileset);
@@ -92,6 +93,20 @@ export function bigZone(H, world, id, name, { W = 60, Hh = 50, seed = 1, biome =
     mountain(r, W * 0.22, Hh * 0.33, W * 0.15, Hh * 0.2, 3, mat, seed);
     mountain(r, W * 0.8, Hh * 0.28, W * 0.12, Hh * 0.16, 2, mat, seed + 5);
     cave = caveRoom(r, Math.floor(W * 0.62), Math.floor(Hh * 0.52), caveSize[0], caveSize[1]);
+  } else if (layout === 'big') {
+    // ilha única e grande: montanhas altas só escaláveis, torres de pedra e a toca do chefe ao norte
+    mountain(r, W * 0.2, Hh * 0.42, W * 0.15, Hh * 0.24, 4, mat, seed, false);
+    mountain(r, W * 0.8, Hh * 0.4, W * 0.14, Hh * 0.22, 4, mat, seed + 9, false);
+    mountain(r, W * 0.3, Hh * 0.78, W * 0.1, Hh * 0.1, 2, mat, seed + 4, false);
+    mountain(r, W * 0.72, Hh * 0.74, W * 0.1, Hh * 0.1, 3, mat, seed + 6, false);
+    cave = caveRoom(r, mid - 8, 5, 17, 12);
+    caveRoom(r, Math.floor(W * 0.08), Math.floor(Hh * 0.64), 8, 6);
+    for (const [tx, tz, L] of [[0.42, 0.42, 2], [0.58, 0.5, 3], [0.12, 0.85, 2], [0.88, 0.86, 2], [0.5, 0.66, 2], [0.62, 0.28, 3]]) {
+      const x0 = Math.floor(W * tx) - 1, z0 = Math.floor(Hh * tz) - 1;
+      if (Math.abs(x0 + 1 - mid) < 4) continue;
+      for (let z = z0; z < z0 + 3; z++) for (let x = x0; x < x0 + 3; x++) { const i = z * W + x; r.lv[i] = Math.max(r.lv[i], L); r.wm[i] = mat; r.ramp[i] = 0; }
+      towers.push([x0 + 1, z0 + 1]);
+    }
   } else {
     mountain(r, W * 0.2, Hh * 0.5, W * 0.13, Hh * 0.26, 4, mat, seed);
     mountain(r, W * 0.83, Hh * 0.55, W * 0.11, Hh * 0.22, 3, mat, seed + 9);
@@ -133,16 +148,17 @@ export function bigZone(H, world, id, name, { W = 60, Hh = 50, seed = 1, biome =
   }
   r.spawn = { x: mid + 0.5, z: Hh - 6.5 };
   world.rooms[id] = r;
-  return { r, cave };
+  return { r, cave, towers };
 }
 
 // lugar livre para um inimigo (chão andável, sem estrutura, longe da chegada)
-function foeSpot(r, rnd, area = null) {
+function foeSpot(r, rnd, area = null, high = false) {
   for (let i = 0; i < 300; i++) {
     const x = area ? area[0] + Math.floor(rnd() * (area[2] - area[0] + 1)) : 4 + Math.floor(rnd() * (r.w - 8));
     const z = area ? area[1] + Math.floor(rnd() * (area[3] - area[1] + 1)) : 4 + Math.floor(rnd() * (r.h - 12));
     const k = z * r.w + x, g = r.ground[k];
-    if (g === 'water' || g === 'deepwater' || r.lv?.[k] || r.ramp?.[k]) continue;
+    if (g === 'water' || g === 'deepwater' || r.ramp?.[k]) continue;
+    if (high ? (r.lv?.[k] || 0) < 2 : r.lv?.[k]) continue; // high: em cima das montanhas
     if (!area && Math.hypot(x - r.spawn.x, z - r.spawn.z) < 10) continue;
     if (Object.values(r.objects).some(o => o.x === x && o.z === z)) continue;
     return [x + 0.5, z + 0.5];
@@ -166,98 +182,115 @@ const F = {
 };
 const BOSS = { behavior: 'idle', radius: 2, ai: 'boss', boss: true, aggro: 9, reach: 1.9, windup: 0.75, projSpeed: 6, projDamage: 1, fireRate: 2.2 };
 export const ISLAND_SPECS = [
-  { id: 'crabs', room: 'isl_crabs', name: 'Ilha dos Caranguejos', biome: 'praia', seed: 11, foes: [['crab', 5], ['siri', 3]], foesB: [['crab', 4], ['siri', 3], ['gull', 2]],
-    boss: { name: 'Caranguejo-rei', sprite: 'slime_blue', hp: 25, damage: 2, speed: 1.4 } },
-  { id: 'reef', room: 'isl_reef', name: 'Recife dos Polvos', biome: 'praia', seed: 23, foes: [['octo', 4], ['urchin', 3]], foesB: [['octo', 3], ['urchin', 3], ['gull', 3]],
-    boss: { name: 'Polvo Ancião', sprite: 'octopus', hp: 32, damage: 2, hue: -60, speed: 1.2, scale: 1.8 } },
-  { id: 'herbs', room: 'isl_herbs', name: 'Bosque das Ervas', biome: 'praia', seed: 37, gather: true, foes: [['gull', 2]], foesB: [['crab', 2]] },
-  { id: 'amazon', room: 'isl_amazon', name: 'Selva Amazônica', biome: 'amazon', seed: 41, foes: [['snake', 5], ['jaguar', 2]], foesB: [['snake', 4], ['jaguar', 3]],
+  { id: 'amazon', room: 'isl_amazon', name: 'Selva Amazônica', biome: 'amazon', seed: 41, foes: [['snake', 9], ['jaguar', 4]], high: [['jaguar', 3], ['snake', 3]],
     boss: { name: 'Onça-pintada', sprite: 'jaguar', hp: 40, damage: 2, speed: 2, scale: 1.5 } },
-  { id: 'caatinga', room: 'isl_caatinga', name: 'Sertão da Caatinga', biome: 'caatinga', seed: 53, foes: [['lizard', 5], ['scorpion', 3]], foesB: [['lizard', 4], ['scorpion', 4]],
+  { id: 'caatinga', room: 'isl_caatinga', name: 'Sertão da Caatinga', biome: 'caatinga', seed: 53, foes: [['lizard', 9], ['scorpion', 6]], high: [['scorpion', 3], ['lizard', 3]],
     boss: { name: 'Escorpião-rei', sprite: 'scorpion', hp: 30, damage: 2, hue: 30, speed: 1.3, scale: 2.2 } },
-  { id: 'pantanal', room: 'isl_pantanal', name: 'Pantanal', biome: 'pantanal', seed: 67, foes: [['caiman', 4], ['snake', 2]], foesB: [['caiman', 4], ['gull', 3]],
+  { id: 'pantanal', room: 'isl_pantanal', name: 'Pantanal', biome: 'pantanal', seed: 67, foes: [['caiman', 8], ['snake', 4], ['gull', 3]], high: [['gull', 3], ['snake', 3]],
     boss: { name: 'Jacaré-açu', sprite: 'caiman', hp: 45, damage: 3, hue: -20, speed: 1.1, scale: 1.8 } },
-  { id: 'cerrado', room: 'isl_cerrado', name: 'Cerrado', biome: 'cerrado', seed: 79, foes: [['wolf', 4], ['lizard', 3]], foesB: [['wolf', 4], ['lizard', 3], ['snake', 2]],
+  { id: 'cerrado', room: 'isl_cerrado', name: 'Cerrado', biome: 'cerrado', seed: 79, foes: [['wolf', 8], ['lizard', 6], ['snake', 2]], high: [['wolf', 3], ['lizard', 3]],
     boss: { name: 'Tamanduá-bandeira', sprite: 'anteater', hp: 42, damage: 3, speed: 1.4, scale: 1.4 } },
 ];
 
 export function buildMissionIslands(H, world) {
   const foe = (room, def, extra = {}) => { const s = H.sanitizeNpc({ id: H.makeId('n'), behavior: 'wander', radius: 3, hostile: true, attackable: true, respawn: 0, ...def, ...extra }); room.npcs[s.id] = s; };
   const ts = H.tilesetMap(world.tileset);
+  for (const k of Object.keys(world.rooms)) if (k.startsWith('isl_')) delete world.rooms[k]; // ilhas antigas saem
   for (const sp of ISLAND_SPECS) {
-    const old = world.rooms[sp.room], oldBoss = old && Object.values(old.npcs).find(n => n.mission === sp.id && n.boss);
-    for (const k of Object.keys(world.rooms)) if (k === sp.room || k.startsWith(sp.room + '_')) delete world.rooms[k];
-    const A = bigZone(H, world, sp.room, sp.name + ' — chegada', { seed: sp.seed, biome: sp.biome, layout: 'a' });
-    const Bz = bigZone(H, world, sp.room + '_b', sp.name + (sp.gather ? ' — clareira' : ' — toca do chefe'), { seed: sp.seed + 1, biome: sp.biome, layout: 'b' });
-    const rnd = H.mulberry32(sp.seed * 13);
-    for (const [k, n] of sp.foes) for (let i = 0; i < n; i++) { const [x, z] = foeSpot(A.r, rnd); foe(A.r, F[k], { x, z }); }
-    // alguns na caverna da primeira zona
-    if (A.cave && sp.foes.length) for (let i = 0; i < 2; i++) { const [x, z] = foeSpot(A.r, rnd, A.cave.inner); foe(A.r, F[sp.foes[0][0]], { x, z, radius: 1 }); }
-    for (const [k, n] of sp.foesB) for (let i = 0; i < n; i++) { const [x, z] = foeSpot(Bz.r, rnd); foe(Bz.r, F[k], { x, z }); }
-    if (sp.boss) {
-      const c = Bz.cave.inner, bx = (c[0] + c[2]) / 2 + 0.5, bz = c[1] + 2.5;
-      foe(Bz.r, { ...BOSS, ...sp.boss, ...(oldBoss ? { hp: oldBoss.hp, damage: oldBoss.damage } : {}) }, { x: bx, z: bz, mission: sp.id, respawn: 0 });
-    }
-    if (sp.gather && ts.has('herbplant')) for (const Z of [A, Bz]) for (let i = 0, n = 0; i < 600 && n < 10; i++) {
-      const [x, z] = foeSpot(Z.r, rnd);
+    const A = bigZone(H, world, sp.room, sp.name, { W: 80, Hh: 70, seed: sp.seed, biome: sp.biome, layout: 'big' });
+    const r = A.r, rnd = H.mulberry32(sp.seed * 13);
+    for (const [k, n] of sp.foes) for (let i = 0; i < n; i++) { const [x, z] = foeSpot(r, rnd); foe(r, F[k], { x, z }); }
+    // em cima das montanhas e das torres (só se chega escalando)
+    for (const [k, n] of sp.high) for (let i = 0; i < n; i++) { const [x, z] = foeSpot(r, rnd, null, true); foe(r, F[k], { x, z, radius: 1.5 }); }
+    A.towers.forEach(([x, z], i) => foe(r, F[sp.high[i % sp.high.length][0]], { x: x + 0.5, z: z + 0.5, radius: 0.6 }));
+    const c = A.cave.inner;
+    foe(r, { ...BOSS, ...sp.boss }, { x: (c[0] + c[2]) / 2 + 0.5, z: c[1] + 2.5, mission: sp.id, respawn: 0 });
+    for (let i = 0; i < 2; i++) { const [x, z] = foeSpot(r, rnd, c); foe(r, F[sp.foes[0][0]], { x, z, radius: 1 }); }
+    // ervas medicinais (a Marta faz poções com elas)
+    if (ts.has('herbplant')) for (let i = 0, n = 0; i < 600 && n < 8; i++) {
+      const [x, z] = foeSpot(r, rnd);
       const o = { id: H.makeId('o'), t: 'herbplant', x: Math.floor(x), z: Math.floor(z) };
-      if (H.canPlace(Z.r, o, ts)) { Z.r.objects[o.id] = o; n++; }
+      if (H.canPlace(r, o, ts)) { r.objects[o.id] = o; n++; }
     }
-    const mid = Math.floor(A.r.w / 2);
-    H.linkZones(world, A.r, Bz.r, mid, 4, mid, Bz.r.h - 5);
   }
 }
 
-// ---------- ilha principal: maior, com uma vila ao norte ----------
-export function growMain(H, world, W = 60, Hh = 54, ox = 13, oz = 16) {
-  const r = world.rooms.main;
-  if (!r || r.w >= W) return;
-  const oW = r.w, oH = r.h, n = noise(5);
-  const ground = new Array(W * Hh);
+// ---------- ilha principal: pequena, com uma vila orgânica ----------
+// casas espalhadas em volta de uma pracinha de areia, caminhos curvos até cada porta,
+// cada NPC de trabalho na frente da sua casa e a casa do jogador com o arsenal.
+export function buildVillage(H, world) {
+  const W = 38, Hh = 34, old = world.rooms.main;
+  const r = H.createRoom({ id: 'main', name: old?.name || 'Ilha principal', w: W, h: Hh, floor: 'grass', outdoor: true });
+  const n = noise(17), n2 = noise(29), rnd = H.mulberry32(99), ts = H.tilesetMap(world.tileset);
   for (let z = 0; z < Hh; z++) for (let x = 0; x < W; x++) {
-    const d = Math.min(x, z, W - 1 - x, Hh - 1 - z) + (n(x * 1.7, z * 1.7) - 0.5) * 4;
-    const gen = d < 3 ? 'deepwater' : d < 5 ? 'water' : d < 9 ? 'sand' : 'grass';
-    const qx = x - ox, qz = z - oz;
-    if (qx >= 0 && qz >= 0 && qx < oW && qz < oH) {
-      const old = r.ground[qz * oW + qx];
-      ground[z * W + x] = (old === 'water' || old === 'deepwater') && d >= 5 ? gen : old;
-    } else ground[z * W + x] = gen;
+    const d = Math.min(x, z, W - 1 - x, Hh - 1 - z) + (n(x * 2, z * 2) - 0.5) * 4;
+    r.ground[z * W + x] = d < 2.5 ? 'deepwater' : d < 4.5 ? 'water' : d < 7 ? 'sand' : n2(x * 2.2, z * 2.2) > 0.72 ? 'sand' : 'grass';
   }
-  const move = arr => { if (!Array.isArray(arr)) return arr; const g = new Array(W * Hh).fill(0); for (let z = 0; z < oH; z++) for (let x = 0; x < oW; x++) g[(z + oz) * W + x + ox] = arr[z * oW + x]; return g; };
-  for (const k of ['lv', 'ramp', 'plat', 'wm', 'pm']) if (r[k]) r[k] = move(r[k]);
-  r.ground = ground; r.w = W; r.h = Hh;
-  for (const o of Object.values(r.objects)) { o.x += ox; o.z += oz; }
-  for (const npc of Object.values(r.npcs)) { npc.x += ox; npc.z += oz; }
-  r.spawn = { x: r.spawn.x + ox, z: r.spawn.z + oz };
-  // portais de outras salas que levam à ilha principal
-  for (const room of Object.values(world.rooms)) for (const o of Object.values(room.objects)) if (o.link?.room === 'main') { o.link.x += ox; o.link.z += oz; }
-  village(H, world, ox, oz, oW);
-}
-
-// vila: casinhas com janela e telhado, cada NPC de trabalho na frente da sua porta (bem à vista)
-function village(H, world, ox, oz, oW) {
-  const r = world.rooms.main, W = r.w;
   ensureTerrain(r);
-  const z0 = oz - 9, hw = 5, hh = 4;
-  const xs = [ox, ox + 7, ox + oW - 13, ox + oW - 6];
-  const roles = ['vendor', 'smith', 'quest', 'net'];
-  const signs = { vendor: 'Loja da Marta', smith: 'Ferraria do Bruno', quest: 'Posto da Capitã Iara', net: 'Rede da Lia' };
-  // rua de deque na frente das casas e caminho até a praça
-  for (let x = xs[0] - 1; x <= xs[3] + hw; x++) for (let z = z0 + hh + 1; z <= z0 + hh + 2; z++) if (x >= 0 && x < W) r.ground[z * W + x] = 'path';
-  const midX = Math.floor(ox + oW / 2) - 1;
-  for (let z = z0 + hh + 1; z <= oz + 6; z++) for (const x of [midX, midX + 1]) r.ground[z * W + x] = 'path';
-  const ts = H.tilesetMap(world.tileset);
-  xs.forEach((x0, k) => {
-    const door = [x0 + 2, z0 + hh - 1];
-    house(r, x0, z0, hw, hh, 2, door, k % 2 ? 2 : 5, 6);
-    // janelas na parede da frente (sul)
-    for (let x = x0 + 1; x < x0 + hw - 1; x++) if (x !== door[0]) r.wm[(z0 + hh - 1) * W + x] = k % 2 ? 8 : 7;
-    for (let z = z0; z < z0 + hh; z++) for (let x = x0; x < x0 + hw; x++) r.ground[z * W + x] = 'wood';
-    // tira objetos que ficaram dentro ou na frente da casa
-    for (const [id, o] of Object.entries(r.objects)) if (o.x >= x0 - 1 && o.x <= x0 + hw && o.z >= z0 - 1 && o.z <= z0 + hh + 2) delete r.objects[id];
-    const npc = Object.values(r.npcs).find(n => n.role === roles[k]);
-    if (npc) { npc.x = door[0] + 0.5; npc.z = z0 + hh + 0.75; npc.behavior = 'idle'; }
-    // placa ao lado da porta
-    if (ts.has('sign')) { const o = { id: H.makeId('o'), t: 'sign', x: x0 + hw - 1, z: z0 + hh + 1, label: signs[roles[k]] }; if (H.canPlace(r, o, ts)) r.objects[o.id] = o; }
-  });
+  const set = (x, z, t) => { if (x >= 0 && z >= 0 && x < W && z < Hh && r.ground[z * W + x] !== 'deepwater' && !r.lv[z * W + x]) r.ground[z * W + x] = t; };
+  // pracinha redonda de areia
+  const pc = [19, 20];
+  for (let z = -4; z <= 4; z++) for (let x = -4; x <= 4; x++) if (Math.hypot(x, z) + (n(x + 50, z + 50) - 0.5) * 1.2 < 3.6) set(pc[0] + x, pc[1] + z, 'sand');
+  // caminho curvo (bezier) com largura irregular
+  const path = (ax, az, bx, bz, bend) => {
+    const mx = (ax + bx) / 2 + (bz - az) * bend, mz = (az + bz) / 2 - (bx - ax) * bend;
+    for (let t = 0; t <= 1; t += 0.02) {
+      const x = (1 - t) ** 2 * ax + 2 * (1 - t) * t * mx + t * t * bx, z = (1 - t) ** 2 * az + 2 * (1 - t) * t * mz + t * t * bz;
+      const w = 0.6 + n(x * 3, z * 3) * 0.6;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (Math.hypot(dx, dz) <= w) set(Math.floor(x + dx), Math.floor(z + dz), 'sand');
+    }
+  };
+  // casas: [x0, z0, w, h, lado da porta, material, papel]
+  const homes = [
+    [8, 9, 5, 4, 'S', 7, 'vendor'], [17, 7, 4, 4, 'S', 8, 'smith'], [25, 9, 5, 4, 'S', 9, 'quest'],
+    [6, 17, 4, 5, 'E', 8, 'player'], [29, 16, 4, 5, 'W', 7, 'net'],
+  ];
+  const labels = { vendor: 'Loja da Marta', smith: 'Ferraria do Bruno', quest: 'Posto da Capitã Iara', net: 'Rede da Lia', player: 'Sua casa (arsenal)' };
+  const fronts = {};
+  for (const [x0, z0, w, h, side, mat, role] of homes) {
+    const door = side === 'S' ? [x0 + Math.floor(w / 2), z0 + h - 1] : side === 'E' ? [x0 + w - 1, z0 + Math.floor(h / 2)] : [x0, z0 + Math.floor(h / 2)];
+    house(r, x0, z0, w, h, 2, door, mat === 9 ? 1 : mat === 8 ? 2 : 5, 6);
+    // janelas só na parede da frente
+    for (let x = x0 + 1; x < x0 + w - 1; x++) { const i = (z0 + h - 1) * W + x; if (r.lv[i] && x !== door[0]) r.wm[i] = mat; }
+    for (let z = z0; z < z0 + h; z++) for (let x = x0; x < x0 + w; x++) r.ground[z * W + x] = 'wood';
+    const f = side === 'S' ? [door[0] + 0.5, door[1] + 1.75] : side === 'E' ? [door[0] + 1.75, door[1] + 0.5] : [door[0] - 0.75, door[1] + 0.5];
+    fronts[role] = { f, door, x0, z0, w, h, side };
+    path(f[0], f[1], pc[0] + 0.5, pc[1] + 0.5, (rnd() - 0.5) * 0.5);
+  }
+  // caminho da praia (chegada do pássaro) até a praça
+  path(pc[0] + 0.5, pc[1] + 0.5, 18.5, Hh - 5, 0.18);
+  // objetos e NPCs
+  const put = (t, x, z, extra = {}) => { if (!ts.has(t)) return null; const o = { id: H.makeId('o'), t, x, z, ...extra }; if (H.canPlace(r, o, ts)) { r.objects[o.id] = o; return o; } return null; };
+  for (const [role, fr] of Object.entries(fronts)) {
+    const sx = fr.side === 'S' ? fr.x0 + fr.w - 1 : fr.side === 'E' ? fr.x0 + fr.w : fr.x0 - 1;
+    const sz = fr.side === 'S' ? fr.z0 + fr.h : fr.z0 + fr.h;
+    put('sign', sx, sz, { label: labels[role] });
+  }
+  if (fronts.vendor) put('stall', fronts.vendor.x0 - 2, fronts.vendor.z0 + fronts.vendor.h + 1);
+  if (fronts.smith) put('anvil', fronts.smith.x0 + fronts.smith.w, fronts.smith.z0 + fronts.smith.h);
+  if (fronts.player) put('weaponrack', fronts.player.x0 + 1, fronts.player.z0 + 1); // arsenal dentro da sua casa
+  put('lamp', pc[0] + 3, pc[1] + 2);
+  // árvores e arbustos em volta, longe dos caminhos e das casas
+  const nearHouse = (x, z) => homes.some(([x0, z0, w, h]) => x >= x0 - 2 && x <= x0 + w + 1 && z >= z0 - 2 && z <= z0 + h + 2);
+  for (let i = 0; i < 400; i++) {
+    const x = 2 + Math.floor(rnd() * (W - 4)), z = 2 + Math.floor(rnd() * (Hh - 4));
+    const g = r.ground[z * W + x];
+    if (g !== 'grass' && !(g === 'sand' && rnd() < 0.2 && Math.hypot(x - pc[0], z - pc[1]) > 7)) continue;
+    if (nearHouse(x, z) || Math.hypot(x - pc[0], z - pc[1]) < 5 || n2(x, z) < 0.35) continue;
+    const t = g === 'sand' ? 'tree' : ['tree', 'fruittree', 'bush', 'bush', 'rock'][Math.floor(rnd() * 5)];
+    put(t, x, z);
+  }
+  // NPCs: os de trabalho na frente da casa; bonecos de treino na praça
+  const npcs = old ? Object.values(old.npcs) : [];
+  for (const nd of npcs) {
+    const fr = nd.role && fronts[nd.role];
+    if (fr) { nd.x = fr.f[0]; nd.z = fr.f[1]; nd.behavior = 'idle'; }
+    else if (nd.dummy || nd.sprite === 'dummy') { nd.x = pc[0] + 3.5 + rnd() * 2; nd.z = pc[1] - 1 + rnd() * 2; }
+    else continue;
+    r.npcs[nd.id] = nd;
+  }
+  r.spawn = { x: pc[0] + 0.5, z: pc[1] + 4.5 };
+  world.rooms.main = r;
+  // salas antigas (cabana, quiosque, cavernas) ficam sem porta: saem
+  for (const k of Object.keys(world.rooms)) if (k !== 'main' && !k.startsWith('isl_')) delete world.rooms[k];
 }

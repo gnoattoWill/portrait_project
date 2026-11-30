@@ -34,7 +34,7 @@ export function h(tag, attrs = {}, ...kids) {
 }
 const $ = s => document.querySelector(s);
 
-const CAT_LABEL = { ground: 'Chão', struct: 'Estruturas', object: 'Objetos', portal: 'Portais', wall: 'Paredes', creature: 'Criaturas' };
+const CAT_LABEL = { ground: 'Chão', mat: 'Materiais', struct: 'Estruturas', object: 'Objetos', portal: 'Portais', wall: 'Paredes', creature: 'Criaturas' };
 // ferramentas de estruturas (polígonos simples sobre o mundo plano)
 const TERRAIN_TOOLS = [
   ['T:raise', '🧱', 'Parede', 'Parede: cada toque sobe um nível (escalável andando contra ela)'],
@@ -49,8 +49,8 @@ const TERRAIN_TOOLS = [
 const STRUCT_MATS = [[0, 'Padrão'], [1, 'Pedra'], [9, 'Pedra c/ janela'], [2, 'Madeira'], [8, 'Madeira c/ janela'], [3, 'Rocha'], [4, 'Arenito'], [5, 'Casa'], [7, 'Casa c/ janela'], [6, 'Telhado']];
 const BUILD_CATS = ['ground', 'struct', 'object', 'portal', 'wall'];
 // abas do painel do tileset (direita) e seus ícones
-const TILE_CATS = ['ground', 'object', 'portal', 'wall'];
-const TILE_ICON = { ground: '🟩', object: '🌴', portal: '🚪', wall: '🧱' };
+const TILE_CATS = ['ground', 'object', 'mat'];
+const TILE_ICON = { ground: '🟩', object: '🌴', mat: '🧱' };
 
 const thumbCache = new Map();
 export async function thumb(entry, sheets) {
@@ -78,7 +78,7 @@ export class UI {
     this.modal.addEventListener('pointerdown', e => { if (!e.target.closest('.box')) this.closeModal(); });
     this.buildCat = 'ground';
     this.invIdx = 0;
-    onSettings(() => { this.renderCoins(); this.renderInv(); this.applyTitle(); this._ghKey = null; this.renderGestHint(); this.applyHud(); });
+    onSettings(() => { this.game.emit('hp'); this.game.emit('stamina'); this.renderCoins(); this.renderInv(); this.applyTitle(); this._ghKey = null; this.renderGestHint(); this.applyHud(); });
     addEventListener('resize', () => this.applyHud());
     setTimeout(() => this.applyHud(), 0);
     this.bindHud();
@@ -165,35 +165,66 @@ export class UI {
     this.applyTitle();
     this.game.startAttract();
     $('#start').classList.remove('hidden');
+    $('#start').classList.add('titlemode');
     $('#hud').classList.add('hidden');
     $('#buildbar').classList.add('hidden');
     const body = $('#start-body');
-    const saves = listSaves();
-    const savesEl = h('div', { class: 'saves' }, saves.length ? saves.map(s => h('div', { class: 'save' },
-      h('div', { class: 'n' }, s.name, h('small', {}, new Date(s.updated).toLocaleString() + ' · ' + Math.round(s.size / 1024) + ' KB')),
-      h('button', { class: 'btn primary', onclick: () => this.play(s.slot, loadGame(s.slot)) }, 'Jogar'),
-      h('button', { class: 'btn', title: 'Renomear', onclick: async () => { const n = await this.prompt('Novo nome:', s.name); if (n) { renameSave(s.slot, n); this.showStart(); } } }, '✏️'),
-      h('button', { class: 'btn', title: 'Exportar (mundo + configurações)', onclick: () => this.exportJson(`${s.name}.json`, { ...loadGame(s.slot), settings: exportableSettings() }) }, '⬇'),
-      h('button', { class: 'btn danger', title: 'Excluir', onclick: async () => { if (await this.confirm(`Excluir "${s.name}"?`)) { deleteSave(s.slot); this.showStart(); } } }, '🗑'),
-    )) : h('div', { class: 'muted' }, 'Nenhum jogo salvo ainda.'));
-
-    const name = h('input', { value: settings.playerName, maxlength: 20, oninput: e => setSetting('playerName', e.target.value || 'Aldeão') });
-    const face = h('img', { class: 'face', src: svgToDataUrl(lookSvg(this.game.look)), alt: 'Seu personagem' });
+    // saves + um espaço em branco no fim para criar um novo
+    const slots = [...listSaves(), { new: true }];
+    this.titleIdx = Math.max(0, Math.min(slots.length - 1, this.titleIdx ?? 0));
+    const info = h('div', { class: 'tinfo' }), dots = h('div', { class: 'tdots' }), paper = h('div', { class: 'tpaper' }, h('b', {}, '＋'), 'Toque para criar um novo jogo');
+    const play = h('div', { class: 'tplay' }, 'Toque para jogar');
+    const tools = h('div', { class: 'tbar' });
+    const show = () => {
+      const sl = slots[this.titleIdx];
+      paper.hidden = !sl.new;
+      play.textContent = sl.new ? 'Toque para criar' : 'Toque para jogar';
+      if (sl.new) { info.replaceChildren(h('b', {}, 'Novo jogo'), h('small', {}, 'Deslize para os lados para escolher outro save')); this.game.setTitleCharacter(null); }
+      else {
+        const d = loadGame(sl.slot);
+        info.replaceChildren(h('b', {}, sl.name), h('small', {}, new Date(sl.updated).toLocaleString() + (slots.length > 2 ? ' · deslize para trocar' : '')));
+        this.game.setTitleCharacter({ inv: d?.player?.inv || null });
+      }
+      dots.replaceChildren(...slots.map((x, k) => h('i', { class: (k === this.titleIdx ? 'on' : '') + (x.new ? ' new' : '') })));
+      const cur = sl.new ? null : sl;
+      tools.replaceChildren(...[
+        h('button', { title: 'Personagem', onclick: () => this.openCustomizer(this.game.look, l => { this.game.setLook(l); this.showStart(); }, settings.playerName) }, '👤', h('small', {}, 'Personagem')),
+        h('button', { title: 'Seu nome', onclick: async () => { const n = await this.prompt('Seu nome:', settings.playerName); if (n) setSetting('playerName', n.slice(0, 20)); } }, '✏️', h('small', {}, 'Nome')),
+        cur ? h('button', { title: 'Renomear save', onclick: async () => { const n = await this.prompt('Nome do save:', cur.name); if (n) { renameSave(cur.slot, n); this.showStart(); } } }, '🏷️', h('small', {}, 'Renomear')) : null,
+        cur ? h('button', { title: 'Exportar save', onclick: () => this.exportJson(`${cur.name}.json`, { ...loadGame(cur.slot), settings: exportableSettings() }) }, '⬇', h('small', {}, 'Exportar')) : null,
+        cur ? h('button', { title: 'Excluir save', onclick: async () => { if (await this.confirm(`Excluir "${cur.name}"?`)) { deleteSave(cur.slot); this.showStart(); } } }, '🗑', h('small', {}, 'Excluir')) : null,
+        h('button', { title: 'Importar save', onclick: () => this.importSave() }, '📂', h('small', {}, 'Importar')),
+        STANDALONE ? null : h('button', { title: 'Multijogador LAN', onclick: () => this.openLan() }, '🌐', h('small', {}, 'LAN')),
+        h('button', { title: 'Configurações', onclick: () => this.openSettings() }, '⚙️', h('small', {}, 'Ajustes')),
+      ].filter(Boolean));
+    };
+    const go = d => { this.titleIdx = (this.titleIdx + d + slots.length) % slots.length; sound.play('ui'); show(); };
+    const start = () => { const sl = slots[this.titleIdx]; if (sl.new) this.play('s' + Date.now().toString(36), null); else this.play(sl.slot, loadGame(sl.slot)); };
+    const area = h('div', { class: 'tarea' }, paper,
+      h('button', { class: 'tarrow l', 'aria-label': 'Save anterior', onclick: e => { e.stopPropagation(); go(-1); } }, '‹'),
+      h('button', { class: 'tarrow r', 'aria-label': 'Próximo save', onclick: e => { e.stopPropagation(); go(1); } }, '›'));
+    // deslizar para os lados troca de save; tocar joga
+    let p0 = null;
+    area.onpointerdown = e => { if (e.target.closest('button')) return; p0 = { x: e.clientX, y: e.clientY, t: performance.now() }; };
+    area.onpointerup = e => {
+      if (!p0) return;
+      const dx = e.clientX - p0.x, dy = e.clientY - p0.y; p0 = null;
+      if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) go(dx < 0 ? 1 : -1);
+      else if (Math.hypot(dx, dy) < 14) start();
+    };
+    play.onclick = start;
+    body.replaceChildren(area, h('div', { class: 'tbottom' }, info, dots, play, tools));
+    show();
+  }
+  // multijogador pela LAN (servidor do projeto)
+  openLan() {
     const host = h('input', { value: location.host, placeholder: 'ip:porta' });
-
-    body.replaceChildren(...[
-      h('div', { class: 'split', style: 'align-items:center' }, face, h('div', {}, h('label', { class: 'field' }, 'Seu nome', name),
-        h('button', { class: 'btn', onclick: () => this.openCustomizer(this.game.look, l => { this.game.setLook(l); this.showStart(); }, 'Seu personagem') }, '👤 Personalizar personagem'))),
-      h('button', { class: 'big primary', onclick: () => this.play('s' + Date.now().toString(36), null) }, '🌱 Novo mundo'),
-      h('h3', {}, 'Mundos salvos'),
-      savesEl,
-      h('button', { class: 'big', onclick: () => this.importSave() }, '📂 Importar save (.json)'),
-      STANDALONE ? null : h('h3', {}, 'Multijogador LAN'),
-      STANDALONE ? h('p', { class: 'muted' }, 'O multijogador LAN funciona quando o jogo é aberto pelo servidor do projeto (npm start).') : [h('div', { class: 'muted' }, 'Rode "npm start" em um computador; os outros abrem o endereço LAN mostrado no terminal. O servidor guarda o mundo compartilhado.'),
-      h('div', { class: 'split', style: 'align-items:end' }, h('label', { class: 'field' }, 'Servidor', host),
-        h('button', { class: 'big', style: 'flex:0 0 auto;width:auto;padding:8px 14px', onclick: e => this.connect(host.value.trim(), e.target) }, '🌐 Entrar'))],
-      h('button', { class: 'big', onclick: () => this.openSettings() }, '⚙️ Configurações'),
-    ].flat().filter(Boolean));
+    this.openModal('🌐 Multijogador LAN', h('div', {},
+      h('p', { class: 'muted' }, 'Rode "npm start" em um computador; os outros abrem o endereço LAN mostrado no terminal. O servidor guarda o mundo compartilhado.'),
+      h('label', { class: 'field' }, 'Servidor', host)), [
+      ['Fechar', () => this.closeModal()],
+      ['🌐 Entrar', e => { this.closeModal(); this.connect(host.value.trim(), e?.target); }, 'primary'],
+    ]);
   }
 
   async play(slot, data) {
@@ -364,40 +395,39 @@ export class UI {
 
   renderBuildbar() {
     const g = this.game, b = g.build, bar = $('#buildbar');
-    const left = bar.querySelector('.bleft'), right = bar.querySelector('.bright');
+    const top = bar.querySelector('.bleft'), tiles = bar.querySelector('.bright');
     const btn = (on, ic, label, onclick, title = label, cls = '') => h('button', { class: (on ? 'on ' : '') + cls, title, 'aria-label': title, onclick }, h('span', { class: 'ic' }, ic), label ? h('small', {}, label) : null);
     const pickEntry = id => { b.entry = id; b.tool = 'place'; this.renderBuildbar(); };
-    // ---- esquerda: ferramentas de construção ----
-    left.replaceChildren(
+    // ---- faixa 1: ferramentas de construção ----
+    top.replaceChildren(
       btn(false, '✔', 'Sair', () => this.toggleBuild(), 'Sair da construção', 'exit'),
-      h('h5', {}, 'Construir'),
       ...TERRAIN_TOOLS.map(([id, ic, name, tip]) => btn(b.tool === 'place' && b.entry === id, ic, name, () => { pickEntry(id); this.toast(tip + (id === 'T:raise' ? ` · escalável até ${settings.maxClimbLevels} níveis` : '')); }, tip)),
-      h('h5', {}, 'Material'),
-      ...STRUCT_MATS.map(([m, name]) => {
-        const set = STRUCT_SETS[m], e = set && g.view.ts.get(set[m === 6 ? 'plat' : 'wall']);
-        return h('button', { class: 'mat' + ((b.smat || 0) === m ? ' on' : ''), title: 'Material: ' + name, onclick: () => { b.smat = m; this.renderBuildbar(); } },
-          e?.svg ? h('img', { src: svgToDataUrl(e.svg), alt: name }) : h('span', { class: 'ic' }, '◌'), h('small', {}, name));
-      }),
-      h('h5', {}, 'Ferramentas'),
+      h('span', { class: 'sep' }),
       btn(b.tool === 'erase', '🧽', 'Apagar', () => { b.tool = 'erase'; this.renderBuildbar(); }, 'Apagar objeto'),
       btn(b.tool === 'pick', '💧', 'Copiar', () => { b.tool = 'pick'; this.renderBuildbar(); }, 'Conta-gotas'),
-      btn(b.tool === 'link', '🔗', 'Portal', () => { b.tool = 'link'; this.renderBuildbar(); }, 'Ligar portal'),
       btn(b.flip, '↔', 'Espelhar', () => { b.flip = !b.flip; this.renderBuildbar(); }),
-      h('h5', {}, 'Pincel'),
-      h('div', { class: 'pair' }, ...[1, 2, 3, 5].map(n => h('button', { class: b.brush === n ? 'on' : '', title: `Pincel ${n}×${n}`, onclick: () => { b.brush = n; this.renderBuildbar(); } }, String(n)))),
-      h('small', { style: 'font-size:9px;text-align:center;color:#5a6a70' }, 'toque: coloca · segure e arraste: pinta · arraste: anda'),
+      ...[1, 2, 3, 5].map(n => btn(b.brush === n, String(n), 'Pincel', () => { b.brush = n; this.renderBuildbar(); }, `Pincel ${n}×${n}`)),
     );
-    // ---- direita: tileset ----
+    // ---- faixa 2: tileset (chão, objetos e materiais das estruturas) ----
     const cur = g.view.ts.get(b.entry);
     if (b.entry !== this._lastEntry) { this._lastEntry = b.entry; if (cur && TILE_CATS.includes(cur.cat)) this.buildCat = cur.cat; }
     if (!TILE_CATS.includes(this.buildCat)) this.buildCat = 'ground';
-    const list = g.world.tileset.filter(e => e.cat === this.buildCat && e.id !== 'exitmat' || (this.buildCat === 'portal' && e.id === 'exitmat'));
-    right.replaceChildren(
-      btn(false, '🎨', 'Editar', () => this.openTileset(), 'Editar tileset'),
-      h('div', { class: 'pair' }, ...TILE_CATS.map(c => h('button', { class: this.buildCat === c ? 'on' : '', title: CAT_LABEL[c], onclick: () => { this.buildCat = c; this.renderBuildbar(); } }, TILE_ICON[c]))),
-      h('h5', {}, CAT_LABEL[this.buildCat]),
-      ...list.map(e => tileButton(e, g.world.sheets, b.entry === e.id && b.tool === 'place', () => pickEntry(e.id))),
-      ...(this.buildCat === 'wall' && g.room.outdoor ? [h('small', { style: 'font-size:9px;text-align:center' }, 'Papel de parede só em interiores.')] : []),
+    let items;
+    if (this.buildCat === 'mat') {
+      items = STRUCT_MATS.map(([m, name]) => {
+        const set = STRUCT_SETS[m], e = set && g.view.ts.get(set[m === 6 ? 'plat' : 'wall']);
+        return h('button', { class: 'tile mat' + ((b.smat || 0) === m ? ' on' : ''), title: 'Material das paredes e lajes: ' + name, onclick: () => { b.smat = m; if (!b.entry?.startsWith('T:')) b.entry = 'T:raise'; b.tool = 'place'; this.renderBuildbar(); } },
+          e?.svg ? h('img', { src: svgToDataUrl(e.svg), alt: name }) : h('span', { class: 'ic' }, '◌'), h('span', {}, name));
+      });
+    } else {
+      const list = g.world.tileset.filter(e => e.cat === this.buildCat);
+      items = list.map(e => tileButton(e, g.world.sheets, b.entry === e.id && b.tool === 'place', () => pickEntry(e.id)));
+    }
+    tiles.replaceChildren(
+      ...TILE_CATS.map(c => h('button', { class: 'tab' + (this.buildCat === c ? ' on' : ''), onclick: () => { this.buildCat = c; this.renderBuildbar(); } }, TILE_ICON[c], h('small', {}, CAT_LABEL[c]))),
+      h('button', { class: 'tab', title: 'Editar tileset', onclick: () => this.openTileset() }, '🎨', h('small', {}, 'Editar')),
+      h('span', { class: 'sep' }),
+      ...items,
     );
   }
 
@@ -827,32 +857,50 @@ export class UI {
     else { clearTimeout(el._lagT); lag.style.transition = 'none'; el._lagT = setTimeout(() => { lag.style.transition = ''; lag.style.width = (f * 100) + '%'; }, 450); }
     el._f = f;
     el.classList.toggle('low', f < 0.3);
+    el.querySelector('.num').style.display = settings.barNumbers === false ? 'none' : '';
     el.querySelector('.num').textContent = `${fmtNum(v * sc)} / ${fmtNum(max * sc)}` + (chance != null && settings.showHitChance ? `  ·  ${chance}%` : '');
     el.title = `${name}: ${fmtNum(v * sc)} de ${fmtNum(max * sc)}`;
   }
 
   // ---------- personalização de personagem ----------
+  // personalização: o personagem grande à esquerda e as opções à direita (como a conversa com NPCs)
   openCustomizer(look, onSave, title = 'Personagem') {
-    let L = normalizeLook(look);
-    const front = h('img', { alt: 'frente' }), back = h('img', { alt: 'costas' });
-    const body = h('div', { class: 'cust-opts' });
+    this.closeModal();
+    document.getElementById('custpanel')?.remove();
+    let L = normalizeLook(look), cat = null, showBack = false;
+    const img = h('img', { alt: 'personagem' });
+    const side = h('div', { class: 'cust-side' });
+    const panel = h('div', { id: 'custpanel' },
+      h('div', { class: 'cust-stage' }, h('div', { class: 'cust-name' }, title), img,
+        h('button', { class: 'btn', onclick: () => { showBack = !showBack; draw(); } }, '↻ Virar')),
+      side);
+    const close = () => panel.remove();
+    const label = (k) => { const o = LOOK_OPTIONS[k]; return o.type === 'color' ? '' : (o.options.find(x => x[0] === L[k])?.[1] || ''); };
     const draw = () => {
-      front.src = svgToDataUrl(lookSvg(L, 0, false));
-      back.src = svgToDataUrl(lookSvg(L, 0, true));
-      body.replaceChildren(...Object.entries(LOOK_OPTIONS).map(([k, o]) => h('div', { class: 'cust-row' },
-        h('span', { class: 'cust-label' }, o.label),
-        h('div', { class: 'cust-choices' }, o.type === 'color'
-          ? [...o.swatches.map(c => h('button', { class: 'swatch' + (L[k] === c ? ' on' : ''), style: `background:${c}`, title: c, onclick: () => { L[k] = c; draw(); } })),
-             h('input', { type: 'color', value: L[k], title: 'Outra cor', oninput: e => { L[k] = e.target.value; front.src = svgToDataUrl(lookSvg(L)); back.src = svgToDataUrl(lookSvg(L, 0, true)); }, onchange: () => draw() })]
-          : o.options.map(([v, l]) => h('button', { class: 'btn' + (L[k] === v ? ' on' : ''), onclick: () => { L[k] = v; draw(); } }, l))))));
+      img.src = svgToDataUrl(lookSvg(L, 0, showBack));
+      if (!cat) {
+        side.replaceChildren(
+          h('div', { class: 'who' }, 'Personalizar', h('small', {}, 'Escolha o que mudar')),
+          h('div', { class: 'wlist' }, Object.entries(LOOK_OPTIONS).map(([k, o]) => this.wbtn({ icon: o.icon || '•', title: o.label,
+            lines: [o.type === 'color' ? h('i', { class: 'cust-dot', style: `background:${L[k]}` }) : label(k)], onClick: () => { cat = k; draw(); } }))),
+          h('div', { class: 'cust-actions' },
+            h('button', { onclick: () => { L = normalizeLook({ ...randomLook(), voice: L.voice }); draw(); } }, h('span', {}, '🎲'), 'Aleatório'),
+            h('button', { onclick: close }, h('span', {}, '✕'), 'Cancelar'),
+            h('button', { class: 'primary', onclick: () => { onSave(L); close(); } }, h('span', {}, '✔'), 'Salvar')));
+        return;
+      }
+      const o = LOOK_OPTIONS[cat];
+      const back = h('button', { onclick: () => { cat = null; draw(); } }, h('span', {}, '←'), 'Voltar');
+      let body;
+      if (o.type === 'color') body = h('div', { class: 'cust-swatches' },
+        ...o.swatches.map(c => h('button', { class: 'swatch' + (L[cat] === c ? ' on' : ''), style: `background:${c}`, title: c, onclick: () => { L[cat] = c; draw(); } })),
+        h('input', { type: 'color', value: L[cat], title: 'Outra cor', oninput: e => { L[cat] = e.target.value; img.src = svgToDataUrl(lookSvg(L, 0, showBack)); }, onchange: () => draw() }));
+      else body = h('div', { class: 'wlist' }, o.options.map(([v, l]) => this.wbtn({ icon: cat === 'voice' ? '🔊' : '', title: l, check: L[cat] === v,
+        onClick: () => { L[cat] = v; if (cat === 'voice') sound.voice('Olá! Tudo bem por aqui?', v); draw(); } })));
+      side.replaceChildren(h('div', { class: 'who' }, (o.icon || '') + ' ' + o.label, h('small', {}, cat === 'voice' ? 'Toque para ouvir' : 'Toque para escolher')), body, back);
     };
     draw();
-    this.openModal(title, h('div', { class: 'cust' }, h('div', { class: 'cust-prev' }, front, back), body), [
-      ['🎲 Aleatório', () => { L = normalizeLook(randomLook()); draw(); }],
-      ['↺ Padrão', () => { L = { ...DEFAULT_LOOK }; draw(); }],
-      ['Cancelar', () => this.closeModal()],
-      ['✔ Salvar', () => { onSave(L); this.closeModal(); }, 'primary'],
-    ]);
+    document.body.append(panel);
   }
 
   // ---------- NPCs ----------
@@ -1339,6 +1387,12 @@ export class UI {
     const hash = id => '#' + [...id].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) & 0xffffff, 7).toString(16).padStart(6, '8');
     for (let z = 0; z < r.h; z++) for (let x = 0; x < r.w; x++) { const t = r.ground[z * r.w + x]; c.fillStyle = GROUND[t] || ts.get(t)?.side || hash(t); c.fillRect(x * cell, z * cell, cell, cell); }
     if (!r.outdoor) { c.strokeStyle = '#24323a'; c.lineWidth = 2; c.strokeRect(1, 1, r.w * cell - 2, r.h * cell - 2); }
+    // estruturas: paredes/montanhas mais escuras quanto mais altas, lajes em madeira
+    if (r.lv || r.plat) for (let z = 0; z < r.h; z++) for (let x = 0; x < r.w; x++) {
+      const i = z * r.w + x, L = r.lv?.[i] || 0, P = r.plat?.[i] || 0;
+      if (L) { c.fillStyle = `rgba(60,48,38,${Math.min(0.85, 0.3 + L * 0.14)})`; c.fillRect(x * cell, z * cell, cell, cell); }
+      else if (P) { c.fillStyle = 'rgba(140,90,58,0.55)'; c.fillRect(x * cell, z * cell, cell, cell); }
+    }
     const legend = [];
     // objetos: árvores verdes, pedras cinza, portas em laranja com destino, resto marrom
     for (const o of Object.values(r.objects)) {
@@ -1368,6 +1422,22 @@ export class UI {
       c.beginPath(); c.arc(s.av.x * cell, s.av.z * cell, R, 0, Math.PI * 2); c.fill(); c.stroke();
       if (d.role || boss) { c.fillStyle = '#fff'; c.font = `bold ${Math.max(8, R * 1.3)}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(boss ? '★' : { vendor: '$', smith: 'F', quest: '!', net: 'R' }[d.role], s.av.x * cell, s.av.z * cell + 0.5); }
     }
+    // objetivo da missão: alvo pulsando no chefe e linha tracejada até ele
+    const mDef = g.mission && MISSIONS.find(m => m.id === g.mission.id);
+    const goal = mDef && [...g.npcs.list.values()].find(s => s.def.mission === mDef.id && s.def.boss && !s.deadUntil);
+    let goalText = null;
+    if (mDef) {
+      if (goal) {
+        const gx = goal.av.x * cell, gz = goal.av.z * cell, R = Math.max(8, cell * 1.6);
+        c.setLineDash([6, 5]); c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = 2;
+        c.beginPath(); c.moveTo(g.player.x * cell, g.player.z * cell); c.lineTo(gx, gz); c.stroke(); c.setLineDash([]);
+        c.strokeStyle = '#ffd84a'; c.lineWidth = 3;
+        for (const k of [1, 1.6]) { c.beginPath(); c.arc(gx, gz, R * k, 0, Math.PI * 2); c.stroke(); }
+        const dist = Math.round(Math.hypot(goal.av.x - g.player.x, goal.av.z - g.player.z));
+        const dir = (() => { const dx = goal.av.x - g.player.x, dz = goal.av.z - g.player.z; return Math.abs(dz) > Math.abs(dx) ? (dz < 0 ? 'norte' : 'sul') : (dx < 0 ? 'oeste' : 'leste'); })();
+        goalText = `Derrote ${goal.def.name} — ${dist} passos ao ${dir}`;
+      } else goalText = 'Chefe derrotado! Volte de pássaro.';
+    }
     // você: seta na direção em que olha
     const p = g.player, a = p.rot;
     c.save(); c.translate(p.x * cell, p.z * cell); c.rotate(-a + Math.PI);
@@ -1380,10 +1450,11 @@ export class UI {
     const count = arr => Object.entries(arr.reduce((m, n) => (m[n] = (m[n] || 0) + 1, m), {})).map(([n, k]) => k > 1 ? `${n} ×${k}` : n).join(', ');
     const dot = col => h('i', { class: 'mdot', style: `background:${col}` });
     this.openModal(`🗺️ ${r.name}`, h('div', { class: 'mapwrap' },
+      goalText ? h('div', { class: 'mapgoal' }, '🎯 ', h('b', {}, 'Objetivo: '), goalText) : null,
       h('div', { class: 'mapbox' }, cv),
       h('div', { class: 'maplegend' },
         h('span', {}, h('i', { class: 'marrow' }, '▲'), 'Você'), h('span', {}, dot('#d8453a'), 'Inimigo'), h('span', {}, dot('#7a1712'), 'Chefe'),
-        h('span', {}, dot('#e0a83a'), 'Vendedora / ferreiro / missões'), h('span', {}, dot('#3f8fa0'), 'Morador'), h('span', {}, dot('#ffd84a'), 'Item no chão'), h('span', {}, h('i', { class: 'msq' }), 'Porta')),
+        h('span', {}, dot('#e0a83a'), 'Vendedora / ferreiro / missões'), h('span', {}, dot('#3f8fa0'), 'Morador'), h('span', {}, dot('#ffd84a'), 'Item no chão'), h('span', {}, h('i', { class: 'msq' }), 'Porta'), h('span', {}, dot('rgba(60,48,38,.8)'), 'Parede / montanha'), mDef ? h('span', {}, dot('#ffd84a'), 'Objetivo') : null),
       h('div', { class: 'mapinfo' },
         Object.entries(groups).map(([k, v]) => h('p', {}, h('b', {}, k + ': '), count(v))),
         legend.length ? h('p', {}, h('b', {}, 'Lugares: '), [...new Set(legend.map(([i, n]) => i + ' ' + n))].join(' · ')) : null,

@@ -110,6 +110,8 @@ export class NpcManager {
     s.hp -= dmg;
     g.floatText(s.av.x, s.av.z, '-' + shownNum(dmg), 'dmg', s.av.h);
     s.av.hurt(fromX ?? g.player.x, fromZ ?? g.player.z); s.av.setHp(s.hp, s.maxHp);
+    if (settings.hitFlash) s.av.whiteT = 0.09; // clarão branco no impacto
+    if (s.hp <= 0 && settings.killSlowmo > 0) g.slowmoT = settings.killSlowmo;
     s.combatT = 5;
     g.hitFeedback(s.hp <= 0 ? 1.6 : 1, true);
     g.comicHit(s.av.x, s.av.z, s.av.h, s.hp <= 0);
@@ -166,6 +168,15 @@ export class NpcManager {
         av.setVisible(true);
       }
       const toP = Math.hypot(p.x - av.x, p.z - av.z);
+      // escalando uma parede: sobe colado nela e depois entra no topo
+      if (s.climb) {
+        const c = s.climb;
+        av.py = Math.min(c.top, (av.py ?? av.y) + settings.climbSpeed * settings.npcClimbSpeed / 100 * dt);
+        av.x = c.x; av.z = c.z; av.speed = 1;
+        if (av.py >= c.top - 0.001) { av.x += c.nx * 0.45; av.z += c.nz * 0.45; av.y = c.top; av.py = null; s.climb = null; }
+        av.update(dt, g.camYaw, (x, z, y) => this.view.surfaceAt(x, z, y));
+        continue;
+      }
       // barra de vida só em combate e de perto (sendo atacado, atacando ou na mira)
       s.combatT = Math.max(0, (s.combatT || 0) - dt);
       if (def.hostile && !g.dead && toP < def.aggro * settings.enemyAggroMul / 100) s.combatT = Math.max(s.combatT, 1.5);
@@ -217,7 +228,14 @@ export class NpcManager {
       av.x += (s.vx + s.kx) * dt; av.z += (s.vz + s.kz) * dt;
       s.kx *= Math.exp(-10 * dt); s.kz *= Math.exp(-10 * dt);
       const bx = av.x, bz = av.z;
+      av.cliff = null;
       resolve(av, NPC_R * (def.boss ? 2.2 : 1), this.view);
+      // inimigos também escalam: empurrando uma parede baixa o bastante na direção do alvo
+      if (def.hostile && !def.boss && settings.npcClimb && av.cliff && tx != null && av.cliff.top - (av.y || 0) <= settings.maxClimbLevels * (+settings.levelHeight || 1) + 0.01) {
+        const c = av.cliff, push = -(c.nx * wx + c.nz * wz) / (Math.hypot(wx, wz) || 1);
+        s.climbT = push > 0.4 ? (s.climbT || 0) + dt : 0;
+        if (s.climbT > settings.climbTime + 0.2) { s.climb = { top: c.top, x: av.x, z: av.z, nx: -c.nx, nz: -c.nz }; s.climbT = 0; }
+      } else s.climbT = 0;
       if (s.ai.state === 'charge' && Math.hypot(av.x - bx, av.z - bz) > 0.02) { s.ai.state = 'recover'; s.ai.t = settings.aiRecover * 2; g.floatText(av.x, av.z, 'tonto!', 'miss', av.h); } // bateu na parede
       // não atravessa o jogador
       const pd = Math.hypot(av.x - p.x, av.z - p.z), minD = NPC_R + settings.playerRadius;

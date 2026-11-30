@@ -51,8 +51,8 @@ A câmera é fixa. Portas só abrem tocando nelas.
   meio da célula (só ela colide); áreas largas têm folhas nas bordas e um topo. Cada material é um conjunto de
   sprites (`STRUCT_SETS`). Paredes + laje formam casas e cavernas. Paredes de até `maxClimbLevels` níveis são
   escaladas andando contra elas; paredes na frente do jogador e tudo acima de uma laje sobre ele ficam transparentes.
-- **Ilhas de missão** (`shared/islands.js`): 60×50 com duas zonas ligadas por trilha, montanhas em terraços,
-  cavernas de paredes com teto e biomas (praia, Amazônia, Caatinga, Pantanal, Cerrado). Vila na ilha principal.
+- **Ilhas de missão** (`shared/islands.js`): uma zona 80×70 por bioma (Amazônia, Caatinga, Pantanal, Cerrado), montanhas
+  só escaláveis, torres de pedra e a toca do chefe ao norte. Ilha principal pequena com uma vila orgânica.
 - **Dentro de casa**: ao ficar sob um teto cercado de paredes, zoom, o resto escurece e a parede sul e o teto somem.
 - **Tema praia**: coqueiros, deque, guarda-sóis e cabanas em gráficos planos e simples, com traço fino e cores naturais.
 - **Mundo cilíndrico**: o mundo é plano na lógica e é enrolado no vertex shader

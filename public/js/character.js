@@ -5,16 +5,22 @@ const L = '#24323a';
 const O = `stroke="${L}" stroke-width="1.6" stroke-linejoin="round"`;
 
 export const LOOK_OPTIONS = {
-  skin: { label: 'Pele', type: 'color', swatches: ['#f0d2b4', '#e0b48e', '#c99872', '#8a5a3c', '#5e3c28'] },
-  hair: { label: 'Cabelo', type: 'choice', options: [['short', 'Curto'], ['long', 'Longo'], ['tied', 'Preso'], ['bald', 'Raspado']] },
-  hairColor: { label: 'Cor do cabelo', type: 'color', swatches: ['#2a1e18', '#5e3c28', '#d6b26a', '#8a8a88', '#a8442e'] },
-  shirt: { label: 'Roupa', type: 'choice', options: [['tee', 'Camiseta'], ['tank', 'Regata'], ['open', 'Camisa aberta']] },
-  shirtColor: { label: 'Cor da roupa', type: 'color', swatches: ['#f2ede2', '#3f8fa0', '#d0614a', '#e0a83a', '#24323a'] },
-  pantsColor: { label: 'Cor do short', type: 'color', swatches: ['#24323a', '#3f6a8a', '#d0614a', '#c4b08a'] },
-  hat: { label: 'Chapéu', type: 'choice', options: [['none', 'Nenhum'], ['cap', 'Boné'], ['straw', 'Chapéu de palha']] },
+  skin: { label: 'Pele', icon: '🖐️', type: 'color', swatches: ['#f6dcc4', '#f0d2b4', '#e0b48e', '#d2a27a', '#c99872', '#a8744e', '#8a5a3c', '#5e3c28'] },
+  hair: { label: 'Cabelo', icon: '💇', type: 'choice', options: [['short', 'Curto'], ['fringe', 'Franja'], ['long', 'Longo'], ['tied', 'Preso'], ['bun', 'Coque'], ['curly', 'Cacheado'], ['afro', 'Black power'], ['mohawk', 'Moicano'], ['bald', 'Raspado']] },
+  hairColor: { label: 'Cor do cabelo', icon: '🎨', type: 'color', swatches: ['#2a1e18', '#5e3c28', '#8a5a34', '#d6b26a', '#f0dca0', '#8a8a88', '#a8442e', '#c06aa8', '#3f6a8a'] },
+  eyes: { label: 'Olhos', icon: '👀', type: 'choice', options: [['round', 'Redondos'], ['big', 'Grandes'], ['happy', 'Felizes'], ['sleepy', 'Sonolentos'], ['wink', 'Piscando']] },
+  mouth: { label: 'Boca', icon: '👄', type: 'choice', options: [['smile', 'Sorriso'], ['grin', 'Sorrisão'], ['flat', 'Sério'], ['o', 'Surpreso'], ['tongue', 'Língua']] },
+  glasses: { label: 'Óculos', icon: '👓', type: 'choice', options: [['none', 'Nenhum'], ['round', 'Redondos'], ['sun', 'Escuros']] },
+  beard: { label: 'Barba', icon: '🧔', type: 'choice', options: [['none', 'Nenhuma'], ['mustache', 'Bigode'], ['beard', 'Barba']] },
+  shirt: { label: 'Roupa', icon: '👕', type: 'choice', options: [['tee', 'Camiseta'], ['tank', 'Regata'], ['open', 'Camisa aberta'], ['striped', 'Listrada'], ['hawaii', 'Floral']] },
+  shirtColor: { label: 'Cor da roupa', icon: '🎨', type: 'color', swatches: ['#f2ede2', '#3f8fa0', '#2f6a8a', '#5e8f4c', '#d0614a', '#e0a83a', '#b06a9a', '#24323a'] },
+  pantsColor: { label: 'Cor do short', icon: '🩳', type: 'color', swatches: ['#24323a', '#3f6a8a', '#5e8f4c', '#d0614a', '#c4b08a', '#f2ede2'] },
+  hat: { label: 'Chapéu', icon: '🎩', type: 'choice', options: [['none', 'Nenhum'], ['cap', 'Boné'], ['straw', 'Chapéu de palha'], ['bandana', 'Bandana'], ['beanie', 'Gorro'], ['flower', 'Flor']] },
+  accessory: { label: 'Acessório', icon: '📿', type: 'choice', options: [['none', 'Nenhum'], ['shells', 'Colar de conchas'], ['scarf', 'Lenço']] },
+  voice: { label: 'Voz', icon: '🗣️', type: 'choice', options: [['mid', 'Média'], ['high', 'Aguda'], ['low', 'Grave'], ['squeak', 'Fininha'], ['robot', 'Robô'], ['none', 'Muda']] },
 };
 
-export const DEFAULT_LOOK = { skin: '#e0b48e', hair: 'short', hairColor: '#2a1e18', shirt: 'tee', shirtColor: '#3f8fa0', pantsColor: '#24323a', hat: 'none' };
+export const DEFAULT_LOOK = { skin: '#e0b48e', hair: 'short', hairColor: '#2a1e18', eyes: 'round', mouth: 'smile', glasses: 'none', beard: 'none', shirt: 'tee', shirtColor: '#3f8fa0', pantsColor: '#24323a', hat: 'none', accessory: 'none', voice: 'mid' };
 
 const valid = (k, v) => {
   const o = LOOK_OPTIONS[k];
@@ -58,7 +64,22 @@ export function lookSvg(look, frame = 0, back = false, mode = 'full') {
   const sk = P.skin, hc = P.hairColor, sc = P.shirtColor, pc = P.pantsColor;
   const p = [];
   // rosto: olhos redondos com brilho, boquinha e bochechas leves
-  const face = `<circle cx="25.5" cy="35" r="2.6" fill="${L}"/><circle cx="38.5" cy="35" r="2.6" fill="${L}"/><circle cx="26.3" cy="34.1" r=".9" fill="#fff"/><circle cx="39.3" cy="34.1" r=".9" fill="#fff"/><ellipse cx="21" cy="40.5" rx="2.6" ry="1.5" fill="#e8907a" opacity=".45"/><ellipse cx="43" cy="40.5" rx="2.6" ry="1.5" fill="#e8907a" opacity=".45"/><path d="M29.5 41q2.5 2 5 0" stroke="${L}" stroke-width="1.5" fill="none" stroke-linecap="round"/>`;
+  const eye = (cx, kind) => kind === 'big' ? `<circle cx="${cx}" cy="35" r="3.4" fill="${L}"/><circle cx="${cx + 1}" cy="33.8" r="1.2" fill="#fff"/><circle cx="${cx - 1}" cy="36.2" r=".5" fill="#fff"/>`
+    : kind === 'happy' ? `<path d="M${cx - 2.6} 36q2.6 -3.4 5.2 0" stroke="${L}" stroke-width="1.8" fill="none" stroke-linecap="round"/>`
+    : kind === 'sleepy' ? `<path d="M${cx - 2.6} 34.6q2.6 2.4 5.2 0" stroke="${L}" stroke-width="1.8" fill="none" stroke-linecap="round"/>`
+    : `<circle cx="${cx}" cy="35" r="2.6" fill="${L}"/><circle cx="${cx + 0.8}" cy="34.1" r=".9" fill="#fff"/>`;
+  const eyes = P.eyes === 'wink' ? eye(25.5, 'round') + eye(38.5, 'happy') : eye(25.5, P.eyes) + eye(38.5, P.eyes);
+  const mouth = {
+    grin: `<path d="M28.5 40.4q3.5 4.4 7 0z" fill="#fff" stroke="${L}" stroke-width="1.3" stroke-linejoin="round"/>`,
+    flat: `<path d="M29.5 41.6h5" stroke="${L}" stroke-width="1.5" stroke-linecap="round"/>`,
+    o: `<ellipse cx="32" cy="42" rx="1.5" ry="1.9" fill="${L}"/>`,
+    tongue: `<path d="M29.5 41q2.5 2 5 0" stroke="${L}" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M31 42q1 2.4 2 0" fill="#e0614a"/>`,
+  }[P.mouth] || `<path d="M29.5 41q2.5 2 5 0" stroke="${L}" stroke-width="1.5" fill="none" stroke-linecap="round"/>`;
+  const beard = P.beard === 'mustache' ? `<path d="M27 39.6q2.5 -1.8 5 0q2.5 -1.8 5 0q-2.5 2 -5 .7q-2.5 1.3 -5 -.7z" fill="${hc}" ${O}/>`
+    : P.beard === 'beard' ? `<path d="M15.5 37q1 14 16.5 14q15.5 0 16.5 -14q-3 5 -6.5 5q-3 -2.6 -10 -2.6q-7 0 -10 2.6q-3.5 0 -6.5 -5z" fill="${hc}" ${O}/><path d="M29.5 43q2.5 1.5 5 0" stroke="${L}" stroke-width="1.3" fill="none"/>` : '';
+  const glasses = P.glasses === 'round' ? `<circle cx="25.5" cy="35" r="4.4" fill="none" stroke="${L}" stroke-width="1.5"/><circle cx="38.5" cy="35" r="4.4" fill="none" stroke="${L}" stroke-width="1.5"/><path d="M29.9 35h4.2M21.1 34l-6 -1M42.9 34l6 -1" stroke="${L}" stroke-width="1.4"/>`
+    : P.glasses === 'sun' ? `<rect x="20.4" y="31.6" width="10" height="7" rx="3" fill="${L}"/><rect x="33.6" y="31.6" width="10" height="7" rx="3" fill="${L}"/><path d="M30.4 34h3.2M20.4 33.5l-5.4 -1M43.6 33.5l5.4 -1" stroke="${L}" stroke-width="1.4"/><path d="M22 33.5l3 -1" stroke="#fff" stroke-width="1" opacity=".6"/>` : '';
+  const face = `${eyes}<ellipse cx="21" cy="40.5" rx="2.6" ry="1.5" fill="#e8907a" opacity=".45"/><ellipse cx="43" cy="40.5" rx="2.6" ry="1.5" fill="#e8907a" opacity=".45"/>${beard}${P.beard === 'beard' ? '' : mouth}${glasses}`;
   // rosto de dor: olhos espremidos (> <), boquinha aberta tremida
   // rosto de morto: olhos em X e boquinha reta
   if (mode === 'dead') return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 96"><path d="M22.8 32.3l5.4 5.4M28.2 32.3l-5.4 5.4M35.8 32.3l5.4 5.4M41.2 32.3l-5.4 5.4" stroke="${L}" stroke-width="2" stroke-linecap="round"/><path d="M29 42.5h6" stroke="${L}" stroke-width="1.6" stroke-linecap="round"/></svg>`;
@@ -74,13 +95,21 @@ export function lookSvg(look, frame = 0, back = false, mode = 'full') {
   if (P.shirt === 'open') p.push(`<rect x="20" y="52" width="24" height="24" rx="9" fill="${sk}" ${O}/><path d="M20 61q0 -9 9 -9h1v24h-1q-9 0 -9 -9zM44 61q0 -9 -9 -9h-1v24h1q9 0 9 -9z" fill="${sc}" ${O}/>`);
   else p.push(`<rect x="20" y="52" width="24" height="24" rx="9" fill="${sc}" ${O}/>`);
   if (P.shirt === 'tank') p.push(`<path d="M25 53q7 6 14 0" stroke="${sk}" stroke-width="3" fill="none"/>`);
+  if (P.shirt === 'striped') p.push(`<path d="M21.5 59h21M20.5 65h23M21 71h22" stroke="${shade(sc, 0.72)}" stroke-width="2.6"/>`);
+  if (P.shirt === 'hawaii') p.push([[26, 58, '#f2ede2'], [37, 61, '#e0a83a'], [29, 68, '#e0a83a'], [39, 70, '#f2ede2'], [23, 64, '#e8907a']].map(([x, y, c]) => `<circle cx="${x}" cy="${y}" r="2.2" fill="${c}"/><circle cx="${x}" cy="${y}" r=".8" fill="${shade(sc, 0.6)}"/>`).join(''));
+  if (P.accessory === 'shells' && !back) p.push(`<path d="M24 53q8 7 16 0" stroke="#c4a27a" stroke-width="1.2" fill="none"/>` + [[25.5, 54.6], [28.6, 56.8], [32, 57.6], [35.4, 56.8], [38.5, 54.6]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.6" fill="#f2ede2" ${O}/>`).join(''));
+  if (P.accessory === 'scarf') p.push(back ? `<path d="M23 52h18l-2 5h-14z" fill="#d0614a" ${O}/>` : `<path d="M22.5 51.5h19l-3 5h-13z" fill="#d0614a" ${O}/><path d="M36 55l4 9l-5 -2z" fill="#b84a3a" ${O}/>`);
   if (mode === 'full') p.push(`<circle cx="13" cy="63" r="4" fill="${sk}" ${O}/><circle cx="51" cy="63" r="4" fill="${sk}" ${O}/>`);
   // cabeça grande
   if (P.hair === 'long') p.push(`<path d="M13 34q0 -21 19 -21q19 0 19 21v18q-4 3 -8 0h-22q-4 3 -8 0z" fill="${hc}" ${O}/>`);
+  if (P.hair === 'afro') p.push(`<circle cx="32" cy="27" r="23" fill="${hc}" ${O}/>`);
   p.push(`<circle cx="32" cy="34" r="17.5" fill="${sk}" ${O}/>`);
   if (back) {
-    if (P.hair !== 'bald') p.push(`<path d="M14.3 36q-1 -20 17.7 -20q18.7 0 17.7 20q-4 12 -17.7 12q-13.7 0 -17.7 -12z" fill="${hc}" ${O}/>`);
+    if (P.hair === 'mohawk') p.push(`<path d="M28 9h8l1 30h-10z" fill="${hc}" ${O}/>`);
+    else if (P.hair !== 'bald') p.push(`<path d="M14.3 36q-1 -20 17.7 -20q18.7 0 17.7 20q-4 12 -17.7 12q-13.7 0 -17.7 -12z" fill="${hc}" ${O}/>`);
     if (P.hair === 'tied') p.push(`<circle cx="32" cy="14" r="5" fill="${hc}" ${O}/>`);
+    if (P.hair === 'bun') p.push(`<circle cx="32" cy="12" r="7" fill="${hc}" ${O}/>`);
+    if (P.hair === 'curly') p.push([18, 25, 32, 39, 46].map(x => `<circle cx="${x}" cy="${x === 32 ? 16 : 20}" r="5.5" fill="${hc}" ${O}/>`).join(''));
   } else {
     if (mode !== 'body') p.push(face);
     const H = {
@@ -88,10 +117,18 @@ export function lookSvg(look, frame = 0, back = false, mode = 'full') {
       long: `<path d="M14 36q0 -19.5 18 -19.5q18 0 18 19.5q-4 -10 -18 -11q-14 1 -18 11z" fill="${hc}" ${O}/>`,
       tied: `<circle cx="32" cy="13" r="5" fill="${hc}" ${O}/><path d="M14.5 31q0 -14.5 17.5 -14.5q17.5 0 17.5 14.5q-7 -6 -17.5 -6q-10.5 0 -17.5 6z" fill="${hc}" ${O}/>`,
       bald: '',
+      fringe: `<path d="M14.5 31q0 -15.5 17.5 -15.5q17.5 0 17.5 15.5l-3.5 -4l-3 5l-3.5 -6l-3 5.5l-3.5 -6l-3 6l-3.5 -5.5l-3 5z" fill="${hc}" ${O}/>`,
+      bun: `<circle cx="32" cy="11" r="7" fill="${hc}" ${O}/><path d="M14.5 31q0 -14.5 17.5 -14.5q17.5 0 17.5 14.5q-7 -6 -17.5 -6q-10.5 0 -17.5 6z" fill="${hc}" ${O}/>`,
+      curly: [17, 23.5, 30, 36.5, 43, 47].map((x, i) => `<circle cx="${x}" cy="${[26, 20, 18, 18, 20, 26][i]}" r="5.4" fill="${hc}" ${O}/>`).join(''),
+      afro: `<path d="M12 30q2 -16 20 -16q18 0 20 16q-6 -6 -20 -6q-14 0 -20 6z" fill="${hc}" ${O}/>`,
+      mohawk: `<path d="M27.5 6h9l-1 22h-7z" fill="${hc}" ${O}/>`,
     };
     p.push(H[P.hair] ?? H.short);
   }
   if (P.hat === 'cap') p.push(back ? `<path d="M14.5 28q0 -12 17.5 -12q17.5 0 17.5 12z" fill="${sc}" ${O}/>` : `<path d="M14.5 28q0 -12 17.5 -12q17.5 0 17.5 12z" fill="${sc}" ${O}/><path d="M12 28h24q9 0 11 4h-35z" fill="${shade(sc, 0.8)}" ${O}/>`);
+  if (P.hat === 'bandana') p.push(`<path d="M14.6 27q17.4 -8 34.8 0v4.4q-17.4 -7 -34.8 0z" fill="${sc}" ${O}/>` + (back ? `<path d="M30 28l-4 9l6 -3l6 3l-4 -9z" fill="${shade(sc, 0.8)}" ${O}/>` : ''));
+  if (P.hat === 'beanie') p.push(`<path d="M15 29q0 -15 17 -15q17 0 17 15z" fill="${sc}" ${O}/><rect x="14" y="25.5" width="36" height="5.5" rx="2.5" fill="${shade(sc, 0.78)}" ${O}/><circle cx="32" cy="13" r="3.6" fill="#f2ede2" ${O}/>`);
+  if (P.hat === 'flower') p.push(`<g transform="translate(${back ? 18 : 45} 21)">` + [0, 72, 144, 216, 288].map(a => `<circle cx="${Math.cos(a * Math.PI / 180) * 3.4}" cy="${Math.sin(a * Math.PI / 180) * 3.4}" r="2.8" fill="#f28aa8" ${O}/>`).join('') + `<circle r="2" fill="#f2d060"/></g>`);
   if (P.hat === 'straw') p.push(`<ellipse cx="32" cy="22" rx="24" ry="5" fill="#d8c08a" ${O}/><path d="M20 22q0 -12 12 -12q12 0 12 12z" fill="#e2cc98" ${O}/><path d="M20 19.5h24" stroke="#8a6a48" stroke-width="2.4"/>`);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 96">${p.join('')}</svg>`;
 }

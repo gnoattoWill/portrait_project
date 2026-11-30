@@ -379,7 +379,7 @@ export class WorldView {
       const o = r.objects[id];
       const oe = o && this.ts.get(o.t);
       // objeto em cima da plataforma não bloqueia quem passa por baixo
-      if (oe && oe.solid && !(P > 0 && !onPlat && y < P - 1)) return true;
+      if (oe && oe.solid && settings.objCollision !== false && !(P > 0 && !onPlat && y < P - 1)) return true;
     }
     if (!onPlat && y != null && terrainBlock(r, cx, cz, y, px, pz)) return true;
     // teto baixo: não dá para entrar embaixo de uma laje sem espaço para a cabeça (ex.: subindo rampa)

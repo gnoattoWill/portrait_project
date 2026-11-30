@@ -5,9 +5,9 @@
 
 import { DEFAULT_TILESET, TILESET_VERSION, RETIRED_IDS, GROUND_REMAP, tilesetMap } from './tileset.js';
 import { sanitizeTerrain, resizeTerrain, applyTerrainOp, plateau, bridge, house, ensureTerrain } from './terrain.js';
-import { buildMissionIslands, growMain } from './islands.js';
+import { buildMissionIslands, buildVillage } from './islands.js';
 
-export const WORLD_VERSION = 8;
+export const WORLD_VERSION = 9;
 
 export function makeId(prefix = '') {
   // crypto.randomUUID não existe em contextos http (LAN), então usamos Math.random
@@ -377,7 +377,7 @@ export function normalizeWorld(w) {
   if ((w.version || 1) < 5) ensureHub(out); // ilha das ervas e NPC da rede
   if ((w.version || 1) < 6) addVerticality(out); // cavernas com níveis e casa de pedra
   else if ((w.version || 1) < 7) hubHouse(out); // 0.36 → estruturas de polígonos simples (casa de pedra)
-  if ((w.version || 1) < 8) bigIslands(out); // 0.39: ilhas grandes com montanhas e cavernas, biomas e a vila
+  if ((w.version || 1) < 9) bigIslands(out); // 0.40: só as ilhas dos biomas (grandes, uma zona) e a ilha principal pequena com a vila
   out.rooms.main.outdoor = true;
   out.rooms.main.wall = null;
   return out;
@@ -386,14 +386,10 @@ export function normalizeWorld(w) {
 // ---------- Hub e missões ----------
 // Missões: ir a outra ilha (ou à caverna) e derrotar o chefe. Repetíveis.
 export const MISSIONS = [
-  { id: 'crabs', folder: 'easy', name: 'Ilha dos Caranguejos', desc: 'Caranguejos e siris dominaram a ilha. Derrote o Caranguejo-rei.', room: 'isl_crabs', reward: 30 },
-  { id: 'reef', folder: 'medium', name: 'Recife dos Polvos', desc: 'Polvos, ouriços e gaivotas protegem o recife. Derrote o Polvo Ancião.', room: 'isl_reef', reward: 45 },
-  { id: 'herbs', folder: 'supply', type: 'gather', item: 'herb', name: 'Bosque das Ervas', desc: 'Colete ervas medicinais no bosque. A Marta faz poções com elas.', room: 'isl_herbs', reward: 20 },
   { id: 'caatinga', folder: 'easy', name: 'Sertão da Caatinga', desc: 'Calangos e escorpiões no sertão seco, entre mandacarus. Derrote o Escorpião-rei na toca.', room: 'isl_caatinga', reward: 40 },
   { id: 'amazon', folder: 'medium', name: 'Selva Amazônica', desc: 'Jararacas e onças na mata fechada, entre samaúmas e rios. Derrote a Onça-pintada.', room: 'isl_amazon', reward: 55 },
   { id: 'cerrado', folder: 'medium', name: 'Cerrado', desc: 'Lobos-guará e calangos entre ipês, buritis e cupinzeiros. Derrote o Tamanduá-bandeira.', room: 'isl_cerrado', reward: 55 },
   { id: 'pantanal', folder: 'hard', name: 'Pantanal', desc: 'Jacarés nas lagoas e brejos com tuiuiús. Derrote o Jacaré-açu.', room: 'isl_pantanal', reward: 75 },
-  { id: 'cave', folder: 'hard', name: 'Caverna do Polvo Gigante', desc: 'Desça até o fundo da caverna e derrote o Polvo Gigante.', room: 'cave', reward: 70 },
 ];
 
 // pastas de missões (por dificuldade + suprimentos)
@@ -401,7 +397,6 @@ export const MISSION_FOLDERS = [
   { id: 'easy', name: 'Missões fáceis', icon: '🟢' },
   { id: 'medium', name: 'Missões médias', icon: '🟡' },
   { id: 'hard', name: 'Missões difíceis', icon: '🔴' },
-  { id: 'supply', name: 'Missões de suprimentos', icon: '🌿' },
 ];
 
 // ilha simples: mar em volta, areia, um pouco de grama e coqueiros
@@ -560,7 +555,7 @@ function linkZones(world, a, b, ax, az, bx, bz) {
 function bigIslands(world) {
   const H = { createRoom, sanitizeNpc, makeId, canPlace, tilesetMap, mulberry32, linkZones };
   buildMissionIslands(H, world);
-  growMain(H, world);
+  buildVillage(H, world);
 }
 export function addVerticality(world) {
   for (const r of Object.values(world.rooms)) {

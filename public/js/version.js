@@ -1,8 +1,21 @@
 // Versão da build e histórico de mudanças (aparece em Configurações → Versão).
 // A cada build nova: aumentar VERSION e acrescentar uma entrada no topo do CHANGELOG.
-export const VERSION = '0.39';
+export const VERSION = '0.40';
 
 export const CHANGELOG = [
+  { v: '0.40', date: '2026-11-30', items: [
+    'Tela de título nova: seu personagem aparece na ilha com a arma e a armadura do save, e "Toque para jogar" pulsando. Deslize para os lados para trocar de save; no fim há uma folha em branco para criar um jogo novo.',
+    'Personalização em tela cheia: personagem à esquerda e opções à direita (como a conversa com NPCs), com novos cabelos, olhos, bocas, óculos, barba, estampas, chapéus, acessórios e mais cores.',
+    'Vozes: escolha a voz do seu personagem (média, aguda, grave, fininha, robô ou muda); os NPCs falam com som ao conversar.',
+    'Golpes com peso: o dano sai no meio do movimento, tranco da câmera, clarão branco, empurrão mais forte, câmera lenta ao derrotar e armas grandes mais pesadas (Configurações → Combate → Peso dos golpes).',
+    'Ficaram só as missões dos biomas. Cada ilha é uma zona grande (80×70) com o chefe na toca ao norte, sem trilha no caminho.',
+    'Montanhas maiores e só escaláveis (sem rampas), torres de pedra, e inimigos que escalam paredes e ficam em cima das montanhas.',
+    'Objetivo da missão no mapa: alvo no chefe, linha até ele, distância e direção.',
+    'Ilha principal bem menor, com uma vila orgânica: casinhas em volta de uma pracinha, caminhos curvos de areia e a sua casa com o arsenal.',
+    'Na vila a arma fica guardada; opções para guardar sempre e para deixar nas costas ou invisível (Configurações → Jogador → Arma guardada).',
+    'Opções para desligar a colisão com objetos e para tirar os números das barras de vida e stamina.',
+    'Menu de construção no topo da tela em duas faixas: ferramentas em cima e tileset (chão, objetos e materiais) embaixo; sem papel de parede e portais.',
+  ] },
   { v: '0.39', date: '2026-11-30', items: [
     'Quatro ilhas novas de biomas brasileiros: Selva Amazônica, Sertão da Caatinga, Pantanal e Cerrado, com chão, plantas, animais e chefes próprios (Onça-pintada, Escorpião-rei, Jacaré-açu e Tamanduá-bandeira).',
     'Todas as ilhas de missão ficaram bem maiores (60×50), com duas zonas, montanhas grandes em terraços com rampas e cavernas feitas de paredes; o chefe fica na toca da segunda zona.',

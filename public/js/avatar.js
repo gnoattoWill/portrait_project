@@ -397,8 +397,24 @@ export class Avatar {
     for (let i = 0; i < 3; i++) this.grip[i] += (gT[i] - this.grip[i]) * kg;
     const [gx, gy, gz] = this.grip;
     // conversando com NPC: guarda a arma para não cobrir o NPC
-    if (this.weaponKey && this.weaponMat.map) this.weapon.visible = !this.hideWeapon && !this.fallen;
-    if (this.weaponKey && !this.fallen) {
+    // arma guardada (na vila ou por opção): nas costas ou invisível; volta à mão durante o golpe
+    const sheathed = !!(this.sheath || this.hideWeapon) && !(this.attackT > 0);
+    const onBack = sheathed && (this.sheath || settings.sheathStyle) === 'back' && !this.weaponRanged;
+    if (this.weaponKey && this.weaponMat.map) this.weapon.visible = !this.fallen && (!sheathed || onBack);
+    if (this.weaponKey && !this.fallen && onBack) {
+      const g = this.wGeoHilt;
+      if (this.weapon.geometry !== g) this.weapon.geometry = g;
+      this.weapon.position.set(-0.16 * hs, HAND_Y - 0.3 + bob, 0);
+      this.faceCamera(this.weapon, -0.7 * hs, camYaw);
+      const M = this.wMeta || {};
+      this.weapon.scale.set((M.wid || 1) * 0.75, (M.len || 1) * 0.75, 1);
+      const c = Avatar.camPos;
+      if (this.facingBack) this.pullToCamera(this.weapon, 0);
+      else if (c) { // atrás do corpo: afasta da câmera
+        const vx = this.group.position.x - c.x, vz = this.group.position.z - c.z, d = Math.hypot(vx, vz) || 1;
+        this.weapon.position.x += vx / d * 0.1; this.weapon.position.z += vz / d * 0.1;
+      }
+    } else if (this.weaponKey && !this.fallen) {
       const g = this.weaponRanged ? this.wGeoMid : this.wGeoHilt;
       if (this.weapon.geometry !== g) this.weapon.geometry = g;
       // de costas: a arma (e a mão que a segura) fica atrás do corpo
@@ -414,7 +430,7 @@ export class Avatar {
     // mão de apoio: escudo ou segunda espada (escondidos ao morrer)
     const oh = this.offMesh;
     if (oh) {
-      oh.visible = !!this.offKind && !!this.weaponKey && !this.fallen && !this.corpse && this.weapon.visible;
+      oh.visible = !!this.offKind && !!this.weaponKey && !this.fallen && !this.corpse && this.weapon.visible && !sheathed;
       if (oh.visible) {
         const ox = -0.3 * hs, oy = HAND_Y - 0.12 + bob - swingArm0 * 0.5;
         if (this.offKind === 'shield') {
@@ -491,7 +507,8 @@ export class Avatar {
     const fm = deadF && this.tex?.dead ? this.tex.dead : closed && this.tex?.pain ? this.tex.pain : this.tex?.face;
     if (fm && this.faceMat.map !== fm) { this.faceMat.map = fm; this.faceMat.needsUpdate = true; }
     if (this.spr?.tex && !this.corpse) { const sm = deadF && this.spr.dead ? this.spr.dead : closed && this.spr.blink ? this.spr.blink : this.spr.tex; if (this.mat.map !== sm) { this.mat.map = sm; this.mat.needsUpdate = true; } }
-    if (this.flashT > 0) { this.flashT -= dt; this.mat.color.setRGB(1, 0.35, 0.35); }
+    if (this.whiteT > 0) { this.whiteT -= dt; this.mat.color.setRGB(2.4, 2.4, 2.4); }
+    else if (this.flashT > 0) { this.flashT -= dt; this.mat.color.setRGB(1, 0.35, 0.35); }
     else if (this.windup > 0) { const k = 0.5 + 0.5 * Math.sin(performance.now() / 50); this.mat.color.setRGB(1, 0.75 + 0.25 * k, 0.45 + 0.3 * k); this.sprite.scale.y *= 1 + 0.06 * k; }
     else if (!this.corpse) this.mat.color.setRGB(1, 1, 1);
     this.faceMat.color.copy(this.mat.color); this.handMat.color.copy(this.mat.color);
