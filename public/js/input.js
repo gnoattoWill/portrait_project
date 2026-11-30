@@ -43,9 +43,10 @@ export class Input {
   fire(name, e) { this.handlers[name]?.(e); }
 
   // modo "tela inteira": qualquer lugar é joystick; ações viram gestos (configuráveis)
-  // só existe o controle de tela inteira; o modo construção ainda usa as áreas (baixo move, cima constrói)
-  get fullMode() { return !this.buildMode; }
-  zoneOf(y) { if (this.fullMode) return 'full'; return y > innerHeight * (1 - settings.moveZone) ? 'move' : 'act'; }
+  // só existe o controle de tela inteira, também no modo construção:
+  // arrastar anda, tocar constrói na célula tocada, segurar e arrastar pinta
+  get fullMode() { return true; }
+  zoneOf() { return 'full'; }
 
   layout() {
     const s = settings.joystickSize;
@@ -54,7 +55,7 @@ export class Input {
     this.base.style.setProperty('--joy-op', settings.joystickOpacity);
     this.line.style.top = ((1 - settings.moveZone) * 100) + '%';
     document.documentElement.style.setProperty('--mz', (settings.moveZone * 100) + '%');
-    this.line.hidden = !this.buildMode;
+    this.line.hidden = true;
   }
   layoutJoystick() { this.layout(); }
   setBuildMode(on) { this.buildMode = on; this.layout(); }
@@ -66,7 +67,7 @@ export class Input {
     const p = { zone, x0: e.clientX, y0: e.clientY, cx: e.clientX, cy: e.clientY, t0: e.timeStamp || performance.now(), moved: 0, gesture: null };
     // pinça: dois dedos na tela ao mesmo tempo podem dar zoom
     const others = [...this.pointers.entries()];
-    if (settings.pinchZoom && !this.buildMode && others.length === 1) {
+    if (settings.pinchZoom && others.length === 1) {
       const [oid, o] = others[0];
       this.pinch = { a: oid, b: e.pointerId, d0: Math.hypot(e.clientX - o.cx, e.clientY - o.cy), on: false };
       this.pinch.dPrev = this.pinch.d0;
@@ -78,7 +79,13 @@ export class Input {
       const other = [...this.pointers.values()].find(q => q.zone === 'full' && !q.second);
       if (other) { other.used = true; p.second = true; this.pointers.set(e.pointerId, p); return; }
       // segurar parado = "toque longo"
-      p.lpTimer = setTimeout(() => { if (this.pointers.get(e.pointerId) === p && p.moved < 18 && !p.used) { p.used = true; this.gesture('long'); } }, settings.longPressTime * 1000);
+      p.lpTimer = setTimeout(() => {
+        if (this.pointers.get(e.pointerId) !== p || p.moved >= 18 || p.used) return;
+        p.used = true;
+        // construção: segurar começa a pintar (arrastando)
+        if (this.buildMode) { p.painting = true; if (this.joy.active && this.joy.id === e.pointerId) this.endJoy(); this.fire('buildDown', { clientX: p.cx, clientY: p.cy }); }
+        else this.gesture('long');
+      }, (this.buildMode ? 0.35 : settings.longPressTime) * 1000);
     }
     this.pointers.set(e.pointerId, p);
     if ((zone === 'move' || zone === 'full') && !this.joy.active) {
@@ -98,6 +105,7 @@ export class Input {
     if (!p) { if (e.pointerType === 'mouse') this.fire('hover', e); return; }
     p.moved = Math.max(p.moved, Math.hypot(e.clientX - p.x0, e.clientY - p.y0));
     p.cx = e.clientX; p.cy = e.clientY;
+    if (p.painting) { this.fire('buildMove', e); return; }
     const pin = this.pinch;
     if (pin && (e.pointerId === pin.a || e.pointerId === pin.b)) {
       const A = this.pointers.get(pin.a), B = this.pointers.get(pin.b);
@@ -139,6 +147,7 @@ export class Input {
     this.pointers.delete(e.pointerId);
     if (this.pinch && (e.pointerId === this.pinch.a || e.pointerId === this.pinch.b)) { if (this.pinch.on) this.fire('pinchEnd'); this.pinch = null; }
     if (p.pinched) { clearTimeout(p.lpTimer); if (this.joy.active && e.pointerId === this.joy.id) this.endJoy(); return; }
+    if (p.painting) { this.fire('buildUp', e); return; }
     // usa o horário do próprio evento: com FPS baixo o processamento atrasa e o toque pareceria longo
     const quick = ((e.timeStamp || performance.now()) - p.t0) < settings.tapTime * 1000 && p.moved < 24;
     if (this.joy.active && e.pointerId === this.joy.id) this.endJoy();
@@ -157,6 +166,7 @@ export class Input {
   // classifica o gesto ao soltar (modo tela inteira)
   fullUp(e, p) {
     const dt = (e.timeStamp || performance.now()) - p.t0;
+    if (this.buildMode) { if (!p.second && !p.used && dt < settings.tapTime * 1000 && p.moved < 24) this.fire('buildTap', e); return; }
     if (p.second) { if (dt < settings.tapTime * 1000 && p.moved < 30) this.gesture('two'); return; }
     if (p.used) return;
     const dx = e.clientX - p.x0, dy = e.clientY - p.y0, d = Math.hypot(dx, dy);

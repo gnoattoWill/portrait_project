@@ -61,9 +61,25 @@ export function groundHeight(r, x, z) {
 }
 export function platHeight(r, cx, cz) { const P = platAt(r, cx, cz); return P ? P * LH() : 0; }
 // superfície onde algo na altura y fica em pé: a plataforma se estiver em cima dela, senão o chão/parede
+// altura da laje num ponto, incluindo a meia célula em que o teto encosta numa parede fina
+export function platHeightAt(r, x, z) {
+  if (!r.plat) return 0;
+  const cx = Math.floor(x), cz = Math.floor(z);
+  if (cx < 0 || cz < 0 || cx >= r.w || cz >= r.h) return 0;
+  let P = platAt(r, cx, cz);
+  if (!P && r.lv) {
+    const m = thinMask(r)[cz * r.w + cx];
+    if (m) {
+      const L = lvAt(r, cx, cz), fx = x - cx, fz = z - cz;
+      const dx = fx > 0.5 ? 1 : -1, dz = fz > 0.5 ? 1 : -1;
+      for (const [ax, az] of [[dx, 0], [0, dz], [dx, dz]]) { const q = platAt(r, cx + ax, cz + az); if (q && q <= L) P = Math.max(P, q); }
+    }
+  }
+  return P ? P * LH() : 0;
+}
 export function surfaceAt(r, x, z, y) {
   const g = groundHeight(r, x, z);
-  const P = platHeight(r, Math.floor(x), Math.floor(z));
+  const P = platHeightAt(r, x, z);
   if (P > g + 0.01 && y != null && y >= P - (+settings.stepHeight || 0.35) - 0.02) return P;
   return g;
 }
@@ -121,7 +137,7 @@ export async function buildStructAtlas(world) {
   if (structAtlas) { structAtlas.mat.map.dispose(); structAtlas.mat.dispose(); }
   const tex = canvasTexture(c);
   // folhas finas, sem luz (como os outros sprites); ficam transparentes quando escondem o jogador
-  const mat = curved(new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.3 }), { front: true, cut: true });
+  const mat = curved(new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.3 }), { front: true, cut: true, struct: true });
   structAtlas = { uv, mat }; structKey = key;
   return structAtlas;
 }
@@ -147,9 +163,10 @@ export function buildTerrainGroup(view) {
     const shade = k => col(k);
     const sideC = shade(0.86), topC = shade(1), rampC = shade(0.95), underC = shade(0.72);
     // folha em pé de (ax,az) a (bx,bz), do chão y0 até y1, em faixas de 1 nível; u0..u1 = parte da textura
-    const sheet = (ax, az, bx, bz, y0, y1, t, uA = 0, uB = 1) => {
+    const sheet = (ax, az, bx, bz, y0, y1, t0, uA = 0, uB = 1, tUp = t0) => {
       const N = [bz - az, 0, ax - bx];
       for (let y = y0; y < y1 - 0.001; y += H) {
+        const t = y < 0.01 ? t0 : tUp; // a janela só no nível do chão
         const ya = y, yb = Math.min(y1, y + H), f = (yb - ya) / H;
         const u = { u0: t.u0 + (t.u1 - t.u0) * uA, u1: t.u0 + (t.u1 - t.u0) * uB, v0: t.v1 - (t.v1 - t.v0) * f, v1: t.v1 };
         st.quadC([[ax, ya, az], [bx, ya, bz], [bx, yb, bz], [ax, yb, az]], N, u, sideC);
@@ -165,20 +182,20 @@ export function buildTerrainGroup(view) {
         const qq = q.slice(rot).concat(q.slice(0, rot));
         st.quadC(qq, [0, 1, 0], t, rampC);
       } else if (L) {
-        const s = wset(x, z), tw = tex(s.wall), m = thin[i];
+        const s = wset(x, z), tw = tex(s.wall), tu = tex(s.wallUp || s.wall), m = thin[i];
         if (m) { // parede fina: meias-folhas a partir do centro
           const cx = x + 0.5, cz = z + 0.5, top = L * H;
-          if (m & 1) sheet(cx, z, cx, cz, 0, top, tw, 0, 0.5);
-          if (m & 4) sheet(cx, cz, cx, z + 1, 0, top, tw, 0.5, 1);
-          if (m & 8) sheet(x, cz, cx, cz, 0, top, tw, 0, 0.5);
-          if (m & 2) sheet(cx, cz, x + 1, cz, 0, top, tw, 0.5, 1);
+          if (m & 1) sheet(cx, z, cx, cz, 0, top, tw, 0, 0.5, tu);
+          if (m & 4) sheet(cx, cz, cx, z + 1, 0, top, tw, 0.5, 1, tu);
+          if (m & 8) sheet(x, cz, cx, cz, 0, top, tw, 0, 0.5, tu);
+          if (m & 2) sheet(cx, cz, x + 1, cz, 0, top, tw, 0.5, 1, tu);
         } else { // área larga: folhas nas bordas viradas para baixo + topo
           const top = L * H;
           for (const [dx, dz, ax, az, bx, bz] of [[0, -1, x + 1, z, x, z], [1, 0, x + 1, z + 1, x + 1, z], [0, 1, x, z + 1, x + 1, z + 1], [-1, 0, x, z, x, z + 1]]) {
             const nl = lvAt(r, x + dx, z + dz), nthin = thin[(z + dz) * r.w + x + dx];
             if (nl >= L && !nthin && !rampAt(r, x + dx, z + dz)) continue;
             const from = nthin || rampAt(r, x + dx, z + dz) ? 0 : Math.min(nl, L) * H;
-            sheet(ax, az, bx, bz, from, top, tw);
+            sheet(ax, az, bx, bz, from, top, tw, 0, 1, tu);
           }
           st.quadC([[x, top, z + 1], [x + 1, top, z + 1], [x + 1, top, z], [x, top, z]], [0, 1, 0], tex((cave && s.topCave) || s.top), topC);
         }

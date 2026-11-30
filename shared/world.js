@@ -5,8 +5,9 @@
 
 import { DEFAULT_TILESET, TILESET_VERSION, RETIRED_IDS, GROUND_REMAP, tilesetMap } from './tileset.js';
 import { sanitizeTerrain, resizeTerrain, applyTerrainOp, plateau, bridge, house, ensureTerrain } from './terrain.js';
+import { buildMissionIslands, growMain } from './islands.js';
 
-export const WORLD_VERSION = 7;
+export const WORLD_VERSION = 8;
 
 export function makeId(prefix = '') {
   // crypto.randomUUID não existe em contextos http (LAN), então usamos Math.random
@@ -68,6 +69,7 @@ export function sanitizeNpc(n) {
     dialog: Array.isArray(n.dialog) ? n.dialog.map(l => String(l).slice(0, 200)).filter(Boolean).slice(0, 30) : [],
   };
   if (n.look && typeof n.look === 'object') out.look = { ...n.look };
+  if (Number(n.scale) && Number(n.scale) !== 1) out.scale = Math.max(0.3, Math.min(4, Number(n.scale)));
   return out;
 }
 
@@ -373,8 +375,9 @@ export function normalizeWorld(w) {
   if ((w.version || 1) < 2) ensureHub(out); // saves antigos ganham o hub e as ilhas de missão
   if ((w.version || 1) < 3) compactHub(out); // hub menor, só com os NPCs novos
   if ((w.version || 1) < 5) ensureHub(out); // ilha das ervas e NPC da rede
-  if ((w.version || 1) < 6) addVerticality(out); // zonas de missão com morros, rampas e pontes; cavernas com níveis
-  else if ((w.version || 1) < 7) { missionZones(out); hubHouse(out); } // 0.36 → estruturas de polígonos simples (montanhas de rocha, casa de pedra)
+  if ((w.version || 1) < 6) addVerticality(out); // cavernas com níveis e casa de pedra
+  else if ((w.version || 1) < 7) hubHouse(out); // 0.36 → estruturas de polígonos simples (casa de pedra)
+  if ((w.version || 1) < 8) bigIslands(out); // 0.39: ilhas grandes com montanhas e cavernas, biomas e a vila
   out.rooms.main.outdoor = true;
   out.rooms.main.wall = null;
   return out;
@@ -386,6 +389,10 @@ export const MISSIONS = [
   { id: 'crabs', folder: 'easy', name: 'Ilha dos Caranguejos', desc: 'Caranguejos e siris dominaram a ilha. Derrote o Caranguejo-rei.', room: 'isl_crabs', reward: 30 },
   { id: 'reef', folder: 'medium', name: 'Recife dos Polvos', desc: 'Polvos, ouriços e gaivotas protegem o recife. Derrote o Polvo Ancião.', room: 'isl_reef', reward: 45 },
   { id: 'herbs', folder: 'supply', type: 'gather', item: 'herb', name: 'Bosque das Ervas', desc: 'Colete ervas medicinais no bosque. A Marta faz poções com elas.', room: 'isl_herbs', reward: 20 },
+  { id: 'caatinga', folder: 'easy', name: 'Sertão da Caatinga', desc: 'Calangos e escorpiões no sertão seco, entre mandacarus. Derrote o Escorpião-rei na toca.', room: 'isl_caatinga', reward: 40 },
+  { id: 'amazon', folder: 'medium', name: 'Selva Amazônica', desc: 'Jararacas e onças na mata fechada, entre samaúmas e rios. Derrote a Onça-pintada.', room: 'isl_amazon', reward: 55 },
+  { id: 'cerrado', folder: 'medium', name: 'Cerrado', desc: 'Lobos-guará e calangos entre ipês, buritis e cupinzeiros. Derrote o Tamanduá-bandeira.', room: 'isl_cerrado', reward: 55 },
+  { id: 'pantanal', folder: 'hard', name: 'Pantanal', desc: 'Jacarés nas lagoas e brejos com tuiuiús. Derrote o Jacaré-açu.', room: 'isl_pantanal', reward: 75 },
   { id: 'cave', folder: 'hard', name: 'Caverna do Polvo Gigante', desc: 'Desça até o fundo da caverna e derrote o Polvo Gigante.', room: 'cave', reward: 70 },
 ];
 
@@ -548,92 +555,14 @@ function linkZones(world, a, b, ax, az, bx, bz) {
   }
   for (const [r, o] of [[a, pa], [b, pb]]) { for (const k of Object.keys(r.objects)) { const q = r.objects[k], e = ts.get(q.t); if (e && Math.abs(q.x - o.x) < 2 && Math.abs(q.z - o.z) < 2) delete r.objects[k]; } r.objects[o.id] = o; }
 }
-// zona com morros: planaltos de 1 e 2 níveis com rampas e uma ponte (plataforma) entre eles
-function hillZone(world, id, name, W, H, seed, layout = 'hills') {
-  const r = createRoom({ id, name, w: W, h: H, floor: 'sand', outdoor: true });
-  const rnd = mulberry32(seed), ts = tilesetMap(world.tileset);
-  for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
-    const d = Math.min(x, z, W - 1 - x, H - 1 - z) + Math.sin(x * 0.5 + z * 0.3 + seed) * 1.1;
-    r.ground[z * W + x] = d < 2.5 ? 'deepwater' : d < 4 ? 'water' : d < 7 ? 'sand' : 'grass';
-  }
-  if (layout === 'hills') {
-    plateau(r, 6, 7, 8, 7, 1, 1, null, 3);  // montanha esquerda de rocha (sobe pelo sul)
-    plateau(r, 8, 8, 4, 3, 2, 4, null, 3);  // topo da montanha (sobe pelo leste)
-    plateau(r, W - 14, 9, 8, 7, 1, 1, null, 3); // montanha direita
-    const zb = 10; bridge(r, Array.from({ length: W - 28 }, (_, i) => [14 + i, zb]), 1, 2); // ponte de madeira entre as montanhas
-  } else if (layout === 'arena') {
-    // arena do chefe: anel de saliências em volta, centro plano
-    plateau(r, 5, 5, W - 10, 3, 1, 0, null, 3); plateau(r, 5, 5, 3, H - 12, 1, 0, null, 3); plateau(r, W - 8, 5, 3, H - 12, 1, 0, null, 3);
-    plateau(r, 9, 8, 2, 1, 1, 3, null, 3); plateau(r, W - 11, 8, 2, 1, 1, 3, null, 3); // rampas descem para a arena
-    ensureTerrain(r); r.lv[8 * W + 9] = 0; r.ramp[8 * W + 9] = 1; r.lv[8 * W + (W - 10)] = 0; r.ramp[8 * W + (W - 10)] = 1;
-  } else if (layout === 'beach') {
-    plateau(r, W - 13, 6, 7, 5, 1, 4, null, 4); // duna de arenito com rampa
-    bridge(r, [[W - 16, 8], [W - 15, 8], [W - 14, 8]], 1, 2);
-    house(r, 5, 8, 4, 4, 2, [8, 10], 2, 6);     // cabana de madeira com telhado (dá para escalar e andar no teto)
-  }
-  // vegetação fora das áreas altas e longe da chegada
-  for (let i = 0; i < 50; i++) {
-    const x = 4 + Math.floor(rnd() * (W - 8)), z = 4 + Math.floor(rnd() * (H - 8));
-    if (Math.abs(x - W / 2) < 4 && z > H - 12) continue;
-    if (r.lv && r.lv[z * W + x]) continue;
-    if (r.plat && r.plat[z * W + x]) continue;
-    const o = { id: makeId('o'), t: rnd() < 0.5 ? 'tree' : rnd() < 0.5 ? 'rock' : 'bush', x, z };
-    if (canPlace(r, o, ts)) r.objects[o.id] = o;
-  }
-  r.spawn = { x: W / 2, z: H - 6.5 };
-  world.rooms[id] = r;
-  return r;
-}
-// recria as ilhas de missão em 2 ou 3 zonas ligadas por trilhas; o chefe fica na última
-function missionZones(world) {
-  const foe = (room, n) => { const s = sanitizeNpc({ id: makeId('n'), behavior: 'wander', hostile: true, attackable: true, ...n }); room.npcs[s.id] = s; };
-  const old = { crabs: world.rooms.isl_crabs, reef: world.rooms.isl_reef, herbs: world.rooms.isl_herbs };
-  const moveFoes = (from, to, filter) => { if (!from) return; for (const n of Object.values(from.npcs)) if (filter(n)) to.npcs[n.id] = { ...n }; };
-  // caranguejos: praia → morros → arena do chefe
-  {
-    const a = hillZone(world, 'isl_crabs', 'Ilha dos Caranguejos — praia', 34, 32, 11, 'beach');
-    const b = hillZone(world, 'isl_crabs_b', 'Ilha dos Caranguejos — morros', 40, 30, 12, 'hills');
-    const c = hillZone(world, 'isl_crabs_c', 'Ilha dos Caranguejos — toca do rei', 32, 28, 13, 'arena');
-    foe(a, { name: 'Caranguejo', sprite: 'slime', x: 10.5, z: 12.5, radius: 3, speed: 1.5, ai: 'melee', hp: 3, damage: 1, respawn: 0 });
-    foe(a, { name: 'Siri-corredor', sprite: 'slime', x: 20.5, z: 18.5, radius: 3, speed: 1.8, ai: 'charger', hp: 3, damage: 1, windup: 0.6, respawn: 0 });
-    foe(b, { name: 'Caranguejo', sprite: 'slime', x: 9.5, z: 9.5, radius: 2, speed: 1.5, ai: 'melee', hp: 3, damage: 1, respawn: 0 });
-    foe(b, { name: 'Caranguejo', sprite: 'slime', x: 29.5, z: 11.5, radius: 2, speed: 1.5, ai: 'melee', hp: 3, damage: 1, respawn: 0 });
-    foe(b, { name: 'Siri-corredor', sprite: 'slime', x: 20.5, z: 20.5, radius: 3, speed: 1.8, ai: 'charger', hp: 3, damage: 1, windup: 0.6, respawn: 0 });
-    const boss = old.crabs && Object.values(old.crabs.npcs).find(n => n.mission === 'crabs');
-    foe(c, { name: 'Caranguejo-rei', sprite: 'slime_blue', ...(boss || {}), id: makeId('n'), x: 16, z: 11.5, behavior: 'idle', radius: 3, speed: 1.4, ai: 'boss', boss: true, mission: 'crabs', hp: boss?.hp || 25, damage: boss?.damage || 2, aggro: 8, reach: 1.8, windup: 0.7, projSpeed: 6, projDamage: 1, fireRate: 2.4, respawn: 0 });
-    linkZones(world, a, b, 16, 6, 19, 25); linkZones(world, b, c, 19, 5, 15, 23);
-  }
-  // recife: praia → morros (chefe no topo do morro)
-  {
-    const a = hillZone(world, 'isl_reef', 'Recife dos Polvos — praia', 36, 32, 23, 'beach');
-    const b = hillZone(world, 'isl_reef_b', 'Recife dos Polvos — penhascos', 40, 30, 24, 'hills');
-    foe(a, { name: 'Polvo', sprite: 'octopus', x: 10.5, z: 12.5, radius: 2, speed: 1.2, ai: 'ranged', hp: 4, damage: 1, aggro: 8, projSpeed: 6, projDamage: 1, fireRate: 2, respawn: 0 });
-    foe(a, { name: 'Ouriço', sprite: 'urchin', x: 22.5, z: 18.5, behavior: 'idle', radius: 0, speed: 0, ai: 'ranged', hp: 2, damage: 1, aggro: 6, projSpeed: 5, fireRate: 2.6, respawn: 0 });
-    foe(b, { name: 'Gaivota', sprite: 'bat', x: 20.5, z: 16.5, radius: 5, speed: 2.4, ai: 'melee', hp: 2, damage: 1, windup: 0.3, respawn: 0 });
-    foe(b, { name: 'Polvo', sprite: 'octopus', x: 9.5, z: 9.5, radius: 1, speed: 1.2, ai: 'ranged', hp: 4, damage: 1, aggro: 8, projSpeed: 6, projDamage: 1, fireRate: 2, respawn: 0 });
-    foe(b, { name: 'Ouriço', sprite: 'urchin', x: 29.5, z: 12.5, behavior: 'idle', radius: 0, speed: 0, ai: 'ranged', hp: 2, damage: 1, aggro: 6, projSpeed: 5, fireRate: 2.6, respawn: 0 });
-    const boss = old.reef && Object.values(old.reef.npcs).find(n => n.mission === 'reef');
-    foe(b, { name: 'Polvo Ancião', sprite: 'octopus', ...(boss || {}), id: makeId('n'), x: 29.5, z: 12, behavior: 'idle', radius: 2, speed: 1.2, ai: 'boss', boss: true, mission: 'reef', hp: boss?.hp || 32, damage: boss?.damage || 2, hue: boss?.hue ?? -60, aggro: 9, reach: 2, windup: 0.8, projSpeed: 6, projDamage: 1, fireRate: 2, respawn: 0 });
-    linkZones(world, a, b, 17, 6, 19, 25);
-  }
-  // bosque das ervas: duas zonas com ervas espalhadas, inclusive em cima dos morros e das pontes
-  {
-    const a = hillZone(world, 'isl_herbs', 'Bosque das Ervas — clareira', 34, 32, 37, 'beach');
-    const b = hillZone(world, 'isl_herbs_b', 'Bosque das Ervas — colinas', 40, 30, 38, 'hills');
-    const ts = tilesetMap(world.tileset), rnd = mulberry32(5);
-    for (const r of [a, b]) for (let i = 0, n = 0; i < 300 && n < 8; i++) {
-      const x = 5 + Math.floor(rnd() * (r.w - 10)), z = 5 + Math.floor(rnd() * (r.h - 10));
-      const o = { id: makeId('o'), t: 'herbplant', x, z };
-      if (ts.has('herbplant') && canPlace(r, o, ts)) { r.objects[o.id] = o; n++; }
-    }
-    foe(a, { name: 'Gaivota', sprite: 'bat', x: 10.5, z: 10.5, radius: 5, speed: 2.2, ai: 'melee', hp: 2, damage: 1, windup: 0.35, respawn: 0 });
-    foe(b, { name: 'Caranguejo', sprite: 'slime', x: 24.5, z: 18.5, radius: 3, speed: 1.4, ai: 'melee', hp: 3, damage: 1, respawn: 0 });
-    linkZones(world, a, b, 16, 6, 19, 25);
-  }
-}
 // cavernas com saliências e o hub com um morrinho de mirante
+// ilhas das missões grandes (montanhas, cavernas, biomas) e a ilha principal maior com a vila
+function bigIslands(world) {
+  const H = { createRoom, sanitizeNpc, makeId, canPlace, tilesetMap, mulberry32, linkZones };
+  buildMissionIslands(H, world);
+  growMain(H, world);
+}
 export function addVerticality(world) {
-  missionZones(world);
   for (const r of Object.values(world.rooms)) {
     if (r.kind !== 'cave' || r.lv) continue;
     if (r.w >= 14 && r.h >= 10) {
@@ -758,6 +687,7 @@ export function createDefaultWorld(seed = 1234, W = 56, H = 56) {
   ensureHub(world);
   compactHub(world);
   addVerticality(world);
+  bigIslands(world);
   const shopRoom = Object.values(world.rooms).find(r => r.name === 'Quiosque');
   if (shopRoom) npc(shopRoom, { name: 'Dona Rosa', x: 5.5, z: 2.5, behavior: 'idle', look: { skin: '#e0b48e', hair: 'tied', hairColor: '#8a8a88', shirt: 'tee', shirtColor: '#f2ede2', pantsColor: '#3f8fa0', hat: 'straw' },
     dialog: ['Bem-vinda ao quiosque.', 'Água de coco geladinha... quando o gerador funcionar.', 'Volte mais tarde.'] });

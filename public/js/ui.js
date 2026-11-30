@@ -46,8 +46,11 @@ const TERRAIN_TOOLS = [
   ['T:flat', '🧽', 'Apagar', 'Apaga a estrutura da célula'],
 ];
 // materiais = conjuntos de sprites do tileset (folha da parede / laje)
-const STRUCT_MATS = [[0, 'Padrão'], [1, 'Pedra'], [2, 'Madeira'], [3, 'Rocha'], [4, 'Arenito'], [5, 'Casa'], [6, 'Telhado']];
+const STRUCT_MATS = [[0, 'Padrão'], [1, 'Pedra'], [9, 'Pedra c/ janela'], [2, 'Madeira'], [8, 'Madeira c/ janela'], [3, 'Rocha'], [4, 'Arenito'], [5, 'Casa'], [7, 'Casa c/ janela'], [6, 'Telhado']];
 const BUILD_CATS = ['ground', 'struct', 'object', 'portal', 'wall'];
+// abas do painel do tileset (direita) e seus ícones
+const TILE_CATS = ['ground', 'object', 'portal', 'wall'];
+const TILE_ICON = { ground: '🟩', object: '🌴', portal: '🚪', wall: '🧱' };
 
 const thumbCache = new Map();
 export async function thumb(entry, sheets) {
@@ -294,6 +297,7 @@ export class UI {
     g.addEventListener('world', () => { this.updateBadge(); if (g.build.active) this.renderBuildbar(); });
     g.addEventListener('saved', e => this.toast(g.mode === 'online' ? 'Mundo salvo no servidor' : `Jogo salvo (${Math.round(e.detail / 1024)} KB)`));
     g.addEventListener('togglebuild', () => this.toggleBuild());
+    g.addEventListener('closemodal', () => this.closeModal());
     g.addEventListener('hp', () => this.renderBars());
     g.addEventListener('closemodal', () => this.closeModal());
     // (a descrição antiga da interação foi substituída pelas dicas de gesto)
@@ -360,40 +364,41 @@ export class UI {
 
   renderBuildbar() {
     const g = this.game, b = g.build, bar = $('#buildbar');
-    // barra compacta: ferramentas só com ícone (nome no title), pincel e sair na mesma linha
-    const tools = [['place', '✋', 'Colocar'], ['erase', '🧽', 'Apagar'], ['pick', '💧', 'Conta-gotas'], ['link', '🔗', 'Ligar portal']];
-    const tb = bar.querySelector('.tools');
-    tb.replaceChildren(
-      ...tools.map(([t, i, l]) => h('button', { class: b.tool === t ? 'on' : '', title: l, 'aria-label': l, onclick: () => { b.tool = t; this.renderBuildbar(); } }, i)),
-      h('span', { class: 'sep' }),
-      ...[1, 2, 3, 5].map(s => h('button', { class: b.brush === s ? 'on' : '', title: `Pincel ${s}×${s}`, onclick: () => { b.brush = s; this.renderBuildbar(); } }, String(s))),
-      h('button', { class: b.flip ? 'on' : '', title: 'Espelhar', onclick: () => { b.flip = !b.flip; this.renderBuildbar(); } }, '↔'),
-      h('button', { title: 'Editar tileset', onclick: () => this.openTileset() }, '🎨'),
-      h('button', { class: 'exit', title: 'Sair da construção', onclick: () => this.toggleBuild() }, '✔'),
+    const left = bar.querySelector('.bleft'), right = bar.querySelector('.bright');
+    const btn = (on, ic, label, onclick, title = label, cls = '') => h('button', { class: (on ? 'on ' : '') + cls, title, 'aria-label': title, onclick }, h('span', { class: 'ic' }, ic), label ? h('small', {}, label) : null);
+    const pickEntry = id => { b.entry = id; b.tool = 'place'; this.renderBuildbar(); };
+    // ---- esquerda: ferramentas de construção ----
+    left.replaceChildren(
+      btn(false, '✔', 'Sair', () => this.toggleBuild(), 'Sair da construção', 'exit'),
+      h('h5', {}, 'Construir'),
+      ...TERRAIN_TOOLS.map(([id, ic, name, tip]) => btn(b.tool === 'place' && b.entry === id, ic, name, () => { pickEntry(id); this.toast(tip + (id === 'T:raise' ? ` · escalável até ${settings.maxClimbLevels} níveis` : '')); }, tip)),
+      h('h5', {}, 'Material'),
+      ...STRUCT_MATS.map(([m, name]) => {
+        const set = STRUCT_SETS[m], e = set && g.view.ts.get(set[m === 6 ? 'plat' : 'wall']);
+        return h('button', { class: 'mat' + ((b.smat || 0) === m ? ' on' : ''), title: 'Material: ' + name, onclick: () => { b.smat = m; this.renderBuildbar(); } },
+          e?.svg ? h('img', { src: svgToDataUrl(e.svg), alt: name }) : h('span', { class: 'ic' }, '◌'), h('small', {}, name));
+      }),
+      h('h5', {}, 'Ferramentas'),
+      btn(b.tool === 'erase', '🧽', 'Apagar', () => { b.tool = 'erase'; this.renderBuildbar(); }, 'Apagar objeto'),
+      btn(b.tool === 'pick', '💧', 'Copiar', () => { b.tool = 'pick'; this.renderBuildbar(); }, 'Conta-gotas'),
+      btn(b.tool === 'link', '🔗', 'Portal', () => { b.tool = 'link'; this.renderBuildbar(); }, 'Ligar portal'),
+      btn(b.flip, '↔', 'Espelhar', () => { b.flip = !b.flip; this.renderBuildbar(); }),
+      h('h5', {}, 'Pincel'),
+      h('div', { class: 'pair' }, ...[1, 2, 3, 5].map(n => h('button', { class: b.brush === n ? 'on' : '', title: `Pincel ${n}×${n}`, onclick: () => { b.brush = n; this.renderBuildbar(); } }, String(n)))),
+      h('small', { style: 'font-size:9px;text-align:center;color:#5a6a70' }, 'toque: coloca · segure e arraste: pinta · arraste: anda'),
     );
-    // a aba acompanha o item só quando o item muda (ex.: conta-gotas); tocar numa aba troca de verdade
+    // ---- direita: tileset ----
     const cur = g.view.ts.get(b.entry);
-    if (b.entry !== this._lastEntry) { this._lastEntry = b.entry; if (b.entry?.startsWith('T:')) this.buildCat = 'struct'; else if (cur && BUILD_CATS.includes(cur.cat)) this.buildCat = cur.cat; }
-    const tabs = bar.querySelector('.tabs');
-    tabs.replaceChildren(...Object.entries(CAT_LABEL).filter(([c]) => BUILD_CATS.includes(c)).map(([c, l]) => h('button', { class: this.buildCat === c ? 'on' : '', onclick: () => { this.buildCat = c; this.renderBuildbar(); } }, l)),
-      );
-    const pal = bar.querySelector('.palette');
-    if (this.buildCat === 'struct') {
-      pal.replaceChildren(...TERRAIN_TOOLS.map(([id, ic, name, tip]) => h('button', { class: 'tile' + (b.entry === id && b.tool === 'place' ? ' on' : ''), title: tip, onclick: () => { b.entry = id; b.tool = 'place'; this.renderBuildbar(); this.toast(tip + (id === 'T:raise' ? ` · escalável até ${settings.maxClimbLevels} níveis` : '')); } },
-        h('span', { style: 'font-size:26px;line-height:1.2;display:block' }, ic), h('small', {}, name))),
-        ...STRUCT_MATS.map(([m, name]) => {
-          const set = STRUCT_SETS[m], e = set && g.view.ts.get(set[m === 6 ? 'plat' : 'wall']);
-          return h('button', { class: 'tile' + ((b.smat || 0) === m ? ' on' : ''), title: 'Material: ' + name, onclick: () => { b.smat = m; this.renderBuildbar(); } },
-            e?.svg ? h('img', { src: svgToDataUrl(e.svg), alt: name, style: 'display:block;width:30px;height:30px;margin:2px auto;border-radius:4px' }) : h('span', { style: 'display:block;width:30px;height:30px;margin:2px auto;border-radius:4px;background:repeating-linear-gradient(45deg,#ddd 0 4px,#fff 4px 8px)' }),
-            h('small', {}, name));
-        }));
-      return;
-    }
+    if (b.entry !== this._lastEntry) { this._lastEntry = b.entry; if (cur && TILE_CATS.includes(cur.cat)) this.buildCat = cur.cat; }
+    if (!TILE_CATS.includes(this.buildCat)) this.buildCat = 'ground';
     const list = g.world.tileset.filter(e => e.cat === this.buildCat && e.id !== 'exitmat' || (this.buildCat === 'portal' && e.id === 'exitmat'));
-    pal.replaceChildren(...list.map(e => tileButton(e, g.world.sheets, b.entry === e.id && b.tool === 'place', () => {
-      b.entry = e.id; b.tool = 'place'; this.renderBuildbar();
-    })));
-    if (this.buildCat === 'wall' && g.room.outdoor) pal.append(h('div', { class: 'muted', style: 'grid-column:1/-1' }, 'Entre em um interior para trocar o papel de parede.'));
+    right.replaceChildren(
+      btn(false, '🎨', 'Editar', () => this.openTileset(), 'Editar tileset'),
+      h('div', { class: 'pair' }, ...TILE_CATS.map(c => h('button', { class: this.buildCat === c ? 'on' : '', title: CAT_LABEL[c], onclick: () => { this.buildCat = c; this.renderBuildbar(); } }, TILE_ICON[c]))),
+      h('h5', {}, CAT_LABEL[this.buildCat]),
+      ...list.map(e => tileButton(e, g.world.sheets, b.entry === e.id && b.tool === 'place', () => pickEntry(e.id))),
+      ...(this.buildCat === 'wall' && g.room.outdoor ? [h('small', { style: 'font-size:9px;text-align:center' }, 'Papel de parede só em interiores.')] : []),
+    );
   }
 
   // diálogo para ligar um portal a um cômodo novo/existente

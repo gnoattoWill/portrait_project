@@ -127,8 +127,8 @@ export function weaponStats(id) {
     len: Math.max(0.5, (g('range') - 0.42) / 0.62) * (g('size') || 100) / 100 };
 }
 // que parte cada monstro solta (pelo sprite); chefes soltam a parte rara
-export const PART_BY_SPRITE = { slime: 'claw', slime_blue: 'claw', bat: 'feather', octopus: 'tentacle', urchin: 'spine', kraken: 'tentacle' };
-export const BOSS_PART = { slime_blue: 'crown', octopus: 'ink', kraken: 'eye' };
+export const PART_BY_SPRITE = { slime: 'claw', slime_blue: 'claw', bat: 'feather', octopus: 'tentacle', urchin: 'spine', kraken: 'tentacle', snake: 'spine', jaguar: 'claw', lizard: 'claw', scorpion: 'spine', caiman: 'claw', wolf: 'feather', anteater: 'claw' };
+export const BOSS_PART = { slime_blue: 'crown', octopus: 'ink', kraken: 'eye', jaguar: 'eye', scorpion: 'crown', caiman: 'crown', anteater: 'eye' };
 // receitas do ferreiro: partes necessárias (além das moedas)
 export const RECIPES = {
   sword_shield: { claw: 2 },

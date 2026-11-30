@@ -8,7 +8,7 @@
 //  objetos: w,h (tamanho em unidades do mundo), solid, flat (deitado no chão),
 //           fw,fd (pegada em tiles: largura x profundidade)
 
-export const TILESET_VERSION = 15;
+export const TILESET_VERSION = 17;
 
 const L = '#24323a'; // traço
 const O = `stroke="${L}" stroke-width="1.8" stroke-linejoin="round"`;
@@ -42,6 +42,18 @@ export const DEFAULT_TILESET = [
   { id: 'rock', name: 'Chão de rocha', cat: 'ground', walk: true, side: '#3a3632',
     svg: g('<path d="M0 22l14 -4l18 6l16 -6l16 4M0 46l20 -4l14 6l14 -4l16 2" stroke="#4e4842" stroke-width="1.6" fill="none"/>' + dots('#6e665c', [[10, 10], [44, 30], [24, 56], [54, 54]], 1.6), '#5e5850') },
 
+  // ---------------- CHÃOS DOS BIOMAS ----------------
+  { id: 'jungle', name: 'Chão da selva', cat: 'ground', walk: true, side: '#3e5a2e',
+    svg: g('<path d="M8 14q6 -6 10 2q-6 4 -10 -2zM40 40q6 -6 10 2q-6 4 -10 -2zM34 8q4 -4 8 1q-4 3 -8 -1zM12 46q4 -4 8 1q-4 3 -8 -1z" fill="#6a8a3e"/>' + dots('#3e5a2e', [[26, 26], [52, 18], [22, 58], [56, 54]], 1.6), '#4f7238') },
+  { id: 'dryearth', name: 'Terra seca rachada', cat: 'ground', walk: true, side: '#9a7a52',
+    svg: g('<path d="M4 18l12 6l6 -10l14 4M22 24l-4 16l10 8M36 18l10 12l14 -4M46 30l-4 14l12 10M28 48l-10 12" stroke="#a88654" stroke-width="1.6" fill="none"/>', '#c9a774') },
+  { id: 'marsh', name: 'Brejo', cat: 'ground', walk: true, side: '#4e6a4a',
+    svg: g('<path d="M6 40q6 -3 12 0t12 0M36 18q6 -3 12 0t12 0" stroke="#9cc6b8" stroke-width="1.6" fill="none"/><path d="M14 20l1 -7l1 7M44 46l1 -7l1 7M52 30l1 -6l1 6M22 54l1 -6l1 6" stroke="#4e7a3e" stroke-width="1.4" fill="none"/>', '#6f9466') },
+  { id: 'cerrado', name: 'Capim do cerrado', cat: 'ground', walk: true, side: '#8a7a3e',
+    svg: g('<path d="M8 22l2 -7l2 7M30 42l2 -7l2 7M46 16l2 -7l2 7M52 50l2 -7l2 7M16 56l2 -7l2 7" stroke="#9a8a3e" stroke-width="1.4" fill="none"/>' + dots('#c8b468', [[24, 12], [40, 30], [10, 40]], 1.4), '#b3a35a') },
+  { id: 'redearth', name: 'Terra vermelha', cat: 'ground', walk: true, side: '#8a4a2e',
+    svg: g(dots('#a85a3a', [[10, 12], [30, 24], [50, 10], [18, 42], [44, 48], [56, 30]]) + dots('#d08a62', [[22, 32], [40, 8], [8, 54]], 1.1), '#b8673f') },
+
   // ---------------- PAREDES (interiores) ----------------
   { id: 'wallpaper', name: 'Ripas de madeira clara', cat: 'wall',
     svg: S('0 0 64 160', '<rect width="64" height="160" fill="#e8dcc4"/><path d="M0 20h64M0 40h64M0 60h64M0 80h64M0 100h64M0 120h64" stroke="#cdbd9e" stroke-width="1.2"/><rect y="128" width="64" height="32" fill="#8a6a48"/>') },
@@ -63,6 +75,13 @@ export const DEFAULT_TILESET = [
     svg: g('<path d="M0 18q16 -4 32 0t32 0M0 40q16 -4 32 0t32 0" stroke="#bf9f68" stroke-width="2.2" fill="none"/>' + dots('#f2e4c0', [[12, 8], [44, 28], [24, 52], [54, 54]], 1.4), '#d9bf86') },
   { id: 'sw_plaster', name: 'Parede de casa', cat: 'struct', kind: 'wall',
     svg: g(dots('#d8cdb8', [[10, 12], [40, 20], [24, 40], [52, 48], [14, 56]], 1.8) + '<path d="M0 62h64" stroke="#c4b69c" stroke-width="3"/>', '#ece4d4') },
+  // janelas: o vidro é um buraco transparente na folha da parede
+  { id: 'sw_plaster_win', name: 'Parede de casa com janela', cat: 'struct', kind: 'wall',
+    svg: S('0 0 64 64', '<path fill-rule="evenodd" fill="#ece4d4" d="M0 0h64v64h-64zM18 14h28v30h-28z"/>' + dots('#d8cdb8', [[8, 8], [54, 54], [8, 56]], 1.8) + `<path d="M17 13h30v32h-30z" fill="none" ${O}/><path d="M32 14v30M18 29h28" stroke="#8a6a48" stroke-width="2.6"/><rect x="14" y="44" width="36" height="5" fill="#b88452" ${O}/><path d="M0 62h64" stroke="#c4b69c" stroke-width="3"/>`) },
+  { id: 'sw_wood_win', name: 'Parede de tábuas com janela', cat: 'struct', kind: 'wall',
+    svg: S('0 0 64 64', '<path fill-rule="evenodd" fill="#b88452" d="M0 0h64v64h-64zM18 16h28v26h-28z"/><path d="M16 0v16M32 0v16M48 0v16M16 42v22M32 42v22M48 42v22M0 0v64" stroke="#87593a" stroke-width="1.6"/>' + `<path d="M17 15h30v28h-30z" fill="none" stroke="#5e4632" stroke-width="2.4"/><path d="M32 16v26" stroke="#5e4632" stroke-width="2.4"/>`) },
+  { id: 'sw_stone_win', name: 'Muro de pedra com janela', cat: 'struct', kind: 'wall',
+    svg: S('0 0 64 64', '<path fill-rule="evenodd" fill="#b9b2a4" d="M0 0h64v64h-64zM20 16q12 -10 24 0v26h-24z"/><path d="M0 16h20M44 16h20M0 32h20M44 32h20M0 48h64M12 48v16M42 48v16M8 16v16M54 16v16" stroke="#8f887c" stroke-width="2"/>' + `<path d="M19 16q13 -12 26 0v27h-26z" fill="none" ${O}/>`) },
   { id: 'sp_stone', name: 'Laje de pedra', cat: 'struct', kind: 'plat',
     svg: g('<path d="M0 32h64M32 0v64" stroke="#9a9284" stroke-width="2"/>' + dots('#d8d2c6', [[12, 12], [46, 18], [18, 46], [50, 52]], 1.6), '#c4bdb0') },
   { id: 'sp_wood', name: 'Tábuas', cat: 'struct', kind: 'plat',
@@ -106,6 +125,44 @@ export const DEFAULT_TILESET = [
   { id: 'plant', name: 'Vaso com planta', cat: 'object', w: 0.7, h: 1.0, solid: true,
     svg: S('0 0 44 64', `<path d="M10 42h24l-4 20h-16z" fill="#c07a52" ${O}/><path d="M22 44q-16 -10 -14 -32q10 8 14 32zM22 44q16 -10 14 -32q-10 8 -14 32zM22 44q-2 -22 0 -40q4 18 0 40z" fill="#4f8a54" ${O}/>`) },
 
+  // ---------------- PLANTAS DOS BIOMAS ----------------
+  // Amazônia
+  { id: 'samauma', name: 'Samaúma', cat: 'object', w: 3.4, h: 4.6, solid: true, fw: 2,
+    svg: S('0 0 96 128', `<path d="M38 126q2 -40 4 -70h12q2 30 4 70z" fill="#9a8a6e" ${O}/><path d="M38 126q-14 0 -22 -4q14 -2 22 -14M58 126q14 0 22 -4q-14 -2 -22 -14" fill="#8a7a5e" ${O}/><path d="M6 52q-4 -22 18 -26q2 -20 24 -20q22 0 26 20q22 4 18 26q-6 14 -42 12q-38 2 -44 -12z" fill="#3f7a3e" ${O}/><path d="M20 40q10 -8 20 0M52 30q10 -6 18 2M40 52q12 -6 22 2" stroke="#5e9a52" stroke-width="2.4" fill="none"/>`) },
+  { id: 'jtree', name: 'Árvore da selva', cat: 'object', w: 2.0, h: 3.2, solid: true,
+    svg: S('0 0 64 102', `<path d="M28 100q0 -30 2 -52h6q2 22 2 52z" fill="#7a5a3a" ${O}/><path d="M30 70q-12 -2 -18 -10M36 62q10 0 16 -8" stroke="#5e8a3e" stroke-width="2"/><ellipse cx="32" cy="34" rx="28" ry="26" fill="#2f6a3a" ${O}/><path d="M16 30q8 -8 16 0M34 22q8 -6 14 2" stroke="#4e8a4a" stroke-width="2.4" fill="none"/><circle cx="20" cy="44" r="3" fill="#e0614a"/><circle cx="44" cy="40" r="3" fill="#e0614a"/>`) },
+  { id: 'fern', name: 'Samambaia', cat: 'object', w: 1.3, h: 0.95, solid: true,
+    svg: S('0 0 64 46', [[-60, 1], [-25, 1], [10, 1], [45, 1], [-90, 0.8], [80, 0.8]].map(([a, k]) => { const r = a * Math.PI / 180; return `<path d="M32 44Q${32 + Math.sin(r) * 18} ${44 - 26 * k} ${32 + Math.sin(r) * 30 * k} ${44 - Math.cos(r) * 34 * k}" stroke="#3f7a3e" stroke-width="6" stroke-linecap="round" fill="none"/>`; }).join('') + `<path d="M24 44h16" stroke="${L}" stroke-width="2"/>`) },
+  { id: 'bromelia', name: 'Bromélia', cat: 'object', w: 0.8, h: 0.65, solid: false,
+    svg: S('0 0 48 40', `<path d="M24 38l-18 -14l14 4l-6 -20l12 16l2 -22l4 22l10 -16l-4 20l12 -4l-16 14z" fill="#4e8a4a" ${O}/><path d="M20 22l4 -10l4 10z" fill="#e0614a" ${O}/>`) },
+  { id: 'vitoria', name: 'Vitória-régia', cat: 'object', w: 1.5, h: 1.5, solid: false, flat: true,
+    svg: S('0 0 64 64', `<path d="M32 32L56 22A26 26 0 1 1 46 9z" fill="#5e9a4a" ${O}/><path d="M32 32L56 22A26 26 0 0 0 46 9z" fill="none"/><circle cx="32" cy="32" r="24" fill="none" stroke="#8ac06a" stroke-width="3" opacity=".8"/><circle cx="24" cy="38" r="5" fill="#f2c0d0" ${O}/>`) },
+  // Caatinga
+  { id: 'mandacaru', name: 'Mandacaru', cat: 'object', w: 1.3, h: 2.6, solid: true,
+    svg: S('0 0 52 104', `<path d="M20 102v-90q6 -8 12 0v90z" fill="#5e8a52" ${O}/><path d="M20 60h-10v-24q4 -6 8 0v14h2M32 48h10v-22q-4 -6 -8 0v14h-2" fill="#5e8a52" ${O}/><path d="M26 16v84M14 38v12M38 28v12" stroke="#7aa86a" stroke-width="1.6"/><circle cx="26" cy="9" r="3" fill="#f2ede2" ${O}/>`) },
+  { id: 'xiquexique', name: 'Xique-xique', cat: 'object', w: 1.1, h: 0.9, solid: true,
+    svg: S('0 0 56 46', `<path d="M8 44q-4 -20 6 -22q8 0 6 22zM22 44q-2 -34 10 -34q10 0 8 34zM40 44q-2 -18 8 -18q8 2 4 18z" fill="#6a8a4a" ${O}/>` + dots('#f2ede2', [[14, 30], [30, 18], [34, 30], [46, 32]], 1)) },
+  { id: 'drybush', name: 'Galhos secos', cat: 'object', w: 1.3, h: 1.0, solid: true,
+    svg: S('0 0 64 50', `<path d="M32 48v-18M32 30l-14 -14M32 30l16 -16M32 38l-20 -6M32 36l22 -4M18 16l-6 -8M48 14l6 -8M18 16l2 -10M48 14l-4 -10" stroke="#8a6a48" stroke-width="2.6" stroke-linecap="round" fill="none"/><path d="M22 48h20" stroke="${L}" stroke-width="2"/>`) },
+  { id: 'juazeiro', name: 'Juazeiro', cat: 'object', w: 2.3, h: 2.5, solid: true,
+    svg: S('0 0 72 80', `<path d="M32 78q0 -22 2 -36h6q2 14 2 36z" fill="#7a5a3a" ${O}/><path d="M6 36q-4 -18 14 -22q6 -12 18 -10q14 -4 20 8q16 4 10 24q-4 12 -30 10q-28 2 -32 -10z" fill="#5e8a3e" ${O}/>` + dots('#e0c060', [[20, 26], [44, 18], [54, 32], [30, 36]], 2.2)) },
+  // Pantanal
+  { id: 'caranda', name: 'Carandá', cat: 'object', w: 1.8, h: 3.4, solid: true,
+    svg: S('0 0 64 120', `<path d="M28 118q-2 -50 2 -82h6q2 34 0 82z" fill="#8a7a5e" ${O}/><path d="M28 104h8M28 86h8M29 68h8M30 52h7" stroke="#6a5a42" stroke-width="1.6"/>` + Array.from({ length: 9 }, (_, i) => { const a = Math.PI + i / 8 * Math.PI; return `<path d="M33 36L${33 + Math.cos(a) * 30} ${36 + Math.sin(a) * 26}" stroke="#5e8a4a" stroke-width="5" stroke-linecap="round"/>`; }).join('') + `<circle cx="33" cy="36" r="6" fill="#4e7a3e" ${O}/>`) },
+  { id: 'aguape', name: 'Aguapé', cat: 'object', w: 1.1, h: 1.1, solid: false, flat: true,
+    svg: S('0 0 64 64', `<circle cx="22" cy="26" r="12" fill="#5e9a4a" ${O}/><circle cx="40" cy="38" r="13" fill="#4e8a42" ${O}/><circle cx="40" cy="20" r="9" fill="#6aaa52" ${O}/><circle cx="30" cy="32" r="5" fill="#b090d8" ${O}/><circle cx="30" cy="32" r="1.6" fill="#f2d060"/>`) },
+  { id: 'tuiuiu', name: 'Tuiuiú', cat: 'object', w: 0.9, h: 1.6, solid: false,
+    svg: S('0 0 48 86', `<path d="M20 84v-24M28 84v-24" stroke="${L}" stroke-width="2.4"/><ellipse cx="24" cy="50" rx="14" ry="12" fill="#f2f2ee" ${O}/><path d="M22 40q-2 -14 2 -24h6q2 10 -2 24z" fill="#24323a"/><path d="M24 30q0 6 4 8" stroke="#d0614a" stroke-width="4"/><circle cx="27" cy="13" r="6" fill="#24323a"/><path d="M30 12l16 14l-14 -10z" fill="#3a3632" ${O}/>`) },
+  { id: 'cupim', name: 'Cupinzeiro', cat: 'object', w: 1.0, h: 1.3, solid: true,
+    svg: S('0 0 48 62', `<path d="M6 60q2 -30 10 -40q4 -16 10 -18q6 4 8 16q10 12 8 42z" fill="#b8673f" ${O}/><path d="M16 30q6 -4 12 0M14 44q10 -4 20 0" stroke="#8a4a2e" stroke-width="2" fill="none"/>` + dots('#8a4a2e', [[24, 20], [20, 52], [32, 36]], 1.6)) },
+  // Cerrado
+  { id: 'pequi', name: 'Pequizeiro', cat: 'object', w: 2.3, h: 2.6, solid: true,
+    svg: S('0 0 72 82', `<path d="M34 80q2 -12 -6 -22q-4 -6 4 -18M36 58q8 -6 12 -18" stroke="#6a4a32" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M8 34q-4 -16 14 -20q6 -12 18 -10q14 -2 18 10q14 6 8 20q-6 8 -28 6q-26 2 -30 -6z" fill="#6a8a3e" ${O}/>` + dots('#e0c060', [[24, 28], [46, 22], [52, 32]], 2.6)) },
+  { id: 'ipe', name: 'Ipê-amarelo', cat: 'object', w: 2.4, h: 3.2, solid: true,
+    svg: S('0 0 72 100', `<path d="M34 98q0 -30 2 -48h6q2 18 2 48z" fill="#6a4a32" ${O}/><path d="M36 64q-10 -6 -14 -14M40 58q8 -4 12 -12" stroke="#6a4a32" stroke-width="3"/><path d="M6 40q-4 -20 16 -24q6 -14 18 -12q16 -2 20 12q16 6 8 24q-6 10 -30 8q-28 2 -32 -8z" fill="#f2c43a" ${O}/>` + dots('#f8e080', [[20, 30], [44, 22], [56, 34], [32, 40]], 3)) },
+  { id: 'buriti', name: 'Buriti', cat: 'object', w: 2.0, h: 3.6, solid: true,
+    svg: S('0 0 64 124', `<path d="M29 122q-1 -56 2 -86h5q3 34 1 86z" fill="#9a8a6e" ${O}/>` + Array.from({ length: 11 }, (_, i) => { const a = Math.PI * 0.95 + i / 10 * Math.PI * 1.1; return `<path d="M33 34L${33 + Math.cos(a) * 30} ${34 + Math.sin(a) * 28}" stroke="${i % 2 ? '#4e8a4a' : '#3f7a3e'}" stroke-width="4" stroke-linecap="round"/>`; }).join('') + `<circle cx="33" cy="38" r="5" fill="#a8603a" ${O}/>`) },
+
   // ---------------- CRIATURAS (sprites para NPCs) ----------------
   { id: 'dummy', name: 'Boneco de treino', cat: 'creature', w: 0.85, h: 1.35,
     svg: S('0 0 54 86', `<rect x="24" y="44" width="6" height="40" fill="#8a6a48" ${O}/><path d="M18 84h18" stroke="${L}" stroke-width="3"/><rect x="6" y="40" width="42" height="6" rx="2" fill="#8a6a48" ${O}/><path d="M12 46q-2 24 15 26q17 -2 15 -26z" fill="#d8c08a" ${O}/><path d="M18 52l18 12M36 52l-18 12" stroke="#b89a62" stroke-width="2"/><circle cx="27" cy="22" r="14" fill="#d8c08a" ${O}/><path d="M21 19l4 4M25 19l-4 4M29 19l4 4M33 19l-4 4" stroke="${L}" stroke-width="1.8"/><path d="M22 29h10" stroke="${L}" stroke-width="1.6"/><circle cx="27" cy="58" r="5" fill="none" stroke="#d0614a" stroke-width="2"/><circle cx="27" cy="58" r="1.6" fill="#d0614a"/>`) },
@@ -124,6 +181,21 @@ export const DEFAULT_TILESET = [
     svg: S('0 0 96 92', `<path d="M14 64q-10 14 -12 26M26 68q-4 12 -8 22M40 70q-2 12 -4 20M56 70q2 12 4 20M70 68q4 12 8 22M82 64q10 14 12 26" stroke="#6a3a6a" stroke-width="8" stroke-linecap="round" fill="none"/><path d="M8 50q0 -46 40 -46q40 0 40 46q0 22 -40 22q-40 0 -40 -22z" fill="#7e4a80" ${O}/><path d="M30 46l10 -4M66 46l-10 -4" stroke="${L}" stroke-width="3"/><circle cx="34" cy="52" r="6" fill="#ffd27a" ${O}/><circle cx="62" cy="52" r="6" fill="#ffd27a" ${O}/><circle cx="34" cy="53" r="2.4" fill="${L}"/><circle cx="62" cy="53" r="2.4" fill="${L}"/>` + [[26, 20], [48, 12], [70, 22], [60, 32], [36, 30]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.5" fill="#a06aa2"/>`).join('') + `<path d="M30 6l6 8l6 -10l6 10l6 -10l6 10l6 -8l-2 10h-32z" fill="#e0a83a" ${O}/>`) },
   { id: 'urchin', name: 'Ouriço', cat: 'creature', w: 0.75, h: 0.6,
     svg: S('0 0 60 48', Array.from({ length: 13 }, (_, i) => { const a = Math.PI + i / 12 * Math.PI; return `<path d="M30 34L${30 + Math.cos(a) * 28} ${34 + Math.sin(a) * 30}" stroke="#2a2440" stroke-width="2.4"/>`; }).join('') + `<ellipse cx="30" cy="36" rx="18" ry="12" fill="#3e3460" ${O}/><circle cx="24" cy="34" r="2" fill="#ffd27a"/><circle cx="36" cy="34" r="2" fill="#ffd27a"/>`) },
+  // animais dos biomas
+  { id: 'snake', name: 'Jararaca', cat: 'creature', w: 1.1, h: 0.55,
+    svg: S('0 0 80 40', `<path d="M6 30q10 -14 22 -2t22 0t20 -10" stroke="${L}" stroke-width="11" fill="none" stroke-linecap="round"/><path d="M6 30q10 -14 22 -2t22 0t20 -10" stroke="#8a7a4a" stroke-width="8" fill="none" stroke-linecap="round"/><path d="M16 22l4 4M30 30l4 -2M44 28l4 -4M58 22l3 -4" stroke="#5e4a2e" stroke-width="3"/><ellipse cx="72" cy="16" rx="7" ry="5" fill="#8a7a4a" ${O}/><circle cx="74" cy="14" r="1.4" fill="${L}"/><path d="M79 17l5 1l-4 2" stroke="#d0614a" stroke-width="1.4" fill="none"/>`) },
+  { id: 'jaguar', name: 'Onça-pintada', cat: 'creature', w: 1.8, h: 1.1,
+    svg: S('0 0 96 58', `<path d="M14 26q-12 -6 -12 -18" stroke="#e0a83a" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M22 54v-14M34 56v-14M62 56v-14M74 54v-14" stroke="${L}" stroke-width="7" stroke-linecap="round"/><path d="M22 54v-14M34 56v-14M62 56v-14M74 54v-14" stroke="#e0a83a" stroke-width="4" stroke-linecap="round"/><ellipse cx="48" cy="34" rx="34" ry="14" fill="#e0a83a" ${O}/><circle cx="80" cy="22" r="12" fill="#e0a83a" ${O}/><path d="M72 12l2 -6l5 4M86 12l1 -6l-5 4" fill="#e0a83a" ${O}/><circle cx="84" cy="20" r="1.8" fill="${L}"/><circle cx="77" cy="20" r="1.8" fill="${L}"/><path d="M80 26l-2 2h4z" fill="${L}"/>` + [[30, 30], [42, 26], [54, 32], [64, 26], [36, 40], [50, 40], [62, 38]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3" fill="none" stroke="#4e3a24" stroke-width="2"/>`).join('')) },
+  { id: 'lizard', name: 'Calango', cat: 'creature', w: 0.95, h: 0.45,
+    svg: S('0 0 72 34', `<path d="M4 22q14 -4 22 0" stroke="#6a8a4a" stroke-width="4" stroke-linecap="round"/><path d="M28 18l-6 12M44 18l6 12M30 26l-8 6M42 26l8 6" stroke="${L}" stroke-width="2.4"/><ellipse cx="36" cy="22" rx="14" ry="7" fill="#7a9a52" ${O}/><ellipse cx="56" cy="20" rx="9" ry="6" fill="#7a9a52" ${O}/><circle cx="60" cy="18" r="1.4" fill="${L}"/><path d="M30 20h12" stroke="#4e6a32" stroke-width="2"/>`) },
+  { id: 'scorpion', name: 'Escorpião', cat: 'creature', w: 1.0, h: 0.7,
+    svg: S('0 0 72 50', `<path d="M36 34q-4 -26 12 -28q10 0 8 10" stroke="#8a5a2e" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M54 14l6 -4l-2 8z" fill="#3a3632" ${O}/><path d="M18 40l-10 6M22 42l-6 8M50 40l10 6M46 42l6 8" stroke="${L}" stroke-width="2.4"/><ellipse cx="36" cy="38" rx="16" ry="8" fill="#a86a3a" ${O}/><path d="M22 34l-12 -8l-4 4l4 -10l8 4M50 34l12 -8l4 4l-4 -10l-8 4" fill="#a86a3a" ${O}/><circle cx="32" cy="34" r="1.4" fill="${L}"/><circle cx="40" cy="34" r="1.4" fill="${L}"/>`) },
+  { id: 'caiman', name: 'Jacaré', cat: 'creature', w: 1.9, h: 0.6,
+    svg: S('0 0 112 36', `<path d="M4 22q20 -4 30 0" stroke="#5e7a4a" stroke-width="7" stroke-linecap="round"/><path d="M38 26l-4 8M52 26l-2 8M70 26l2 8M82 26l4 8" stroke="${L}" stroke-width="3"/><ellipse cx="58" cy="22" rx="28" ry="9" fill="#5e7a4a" ${O}/><path d="M80 16h22q8 2 8 6q0 4 -8 4h-22z" fill="#6a8a52" ${O}/><path d="M86 22h20" stroke="${L}" stroke-width="1.4"/><circle cx="84" cy="14" r="3" fill="#f2d060" ${O}/><circle cx="84" cy="14" r="1.2" fill="${L}"/><path d="M40 16l4 -4l4 4l4 -4l4 4l4 -4l4 4l4 -4l4 4" stroke="#3e5a32" stroke-width="2" fill="none"/>`) },
+  { id: 'wolf', name: 'Lobo-guará', cat: 'creature', w: 1.3, h: 1.3,
+    svg: S('0 0 72 72', `<path d="M10 40q-8 -2 -8 -12" stroke="#c4553e" stroke-width="5" stroke-linecap="round" fill="none"/><path d="M20 70v-22M30 70v-22M48 70v-22M58 70v-22" stroke="${L}" stroke-width="5" stroke-linecap="round"/><path d="M20 70v-12M30 70v-12M48 70v-12M58 70v-12" stroke="#3a3632" stroke-width="3"/><ellipse cx="38" cy="42" rx="24" ry="10" fill="#d0703e" ${O}/><path d="M54 36q4 -14 8 -16l8 6q-2 6 -8 6z" fill="#d0703e" ${O}/><path d="M58 22l2 -12l5 10M64 22l4 -10l2 12" fill="#d0703e" ${O}/><circle cx="64" cy="24" r="1.4" fill="${L}"/><path d="M50 34q4 -6 8 -6" stroke="#3a3632" stroke-width="4"/>`) },
+  { id: 'anteater', name: 'Tamanduá-bandeira', cat: 'creature', w: 2.0, h: 1.2,
+    svg: S('0 0 104 62', `<path d="M4 30q4 -22 22 -16q-4 14 -10 22z" fill="#5e4a3a" ${O}/><path d="M28 58v-14M40 60v-14M64 60v-14M74 58v-14" stroke="${L}" stroke-width="6" stroke-linecap="round"/><ellipse cx="52" cy="36" rx="30" ry="14" fill="#8a7a64" ${O}/><path d="M40 26l34 12l-6 6l-34 -10z" fill="#24323a"/><path d="M80 30q12 -2 22 8l-2 2q-12 -4 -20 -2z" fill="#8a7a64" ${O}/><circle cx="84" cy="30" r="1.4" fill="${L}"/>`) },
 
   // ---------------- PORTAIS (levam a cômodos) ----------------
   { id: 'house_red', name: 'Cabana', cat: 'portal', w: 3.0, h: 3.0, solid: true, fw: 3, fd: 2,

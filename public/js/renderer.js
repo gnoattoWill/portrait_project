@@ -6,7 +6,7 @@ import { buildGroundAtlas, drawEntry, canvasTexture, entryAspect } from './textu
 import { tilesetMap } from '/shared/tileset.js';
 import { footprint, objCenter, buildOccupancy } from '/shared/world.js';
 import { settings } from './settings.js';
-import { buildTerrainGroup, buildStructAtlas, thinMask, thinBoxes, groundHeight, surfaceAt, platHeight, terrainBlock } from './terrain-view.js';
+import { buildTerrainGroup, buildStructAtlas, thinMask, thinBoxes, platHeightAt, groundHeight, surfaceAt, platHeight, terrainBlock } from './terrain-view.js';
 
 const WALL_H = 2.6;
 
@@ -287,7 +287,7 @@ export class WorldView {
       const mat = curved(new THREE.MeshBasicMaterial({
         map: tex, transparent: !!e.flat, alphaTest: e.flat ? 0.02 : 0.5, side: THREE.DoubleSide,
         depthWrite: !e.flat, polygonOffset: !!e.flat, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
-      }), { cut: true, front: e.cat === 'wall' });
+      }), { cut: true, front: !e.flat, obj: true });
       let geo;
       // deitados: subdivididos para acompanhar a curvatura sem afundar no chão
       if (e.flat) geo = new THREE.PlaneGeometry(e.w, e.h, Math.ceil(e.w * 3), Math.ceil(e.h * 3)).rotateX(-Math.PI / 2);
@@ -382,6 +382,11 @@ export class WorldView {
       if (oe && oe.solid && !(P > 0 && !onPlat && y < P - 1)) return true;
     }
     if (!onPlat && y != null && terrainBlock(r, cx, cz, y, px, pz)) return true;
+    // teto baixo: não dá para entrar embaixo de uma laje sem espaço para a cabeça (ex.: subindo rampa)
+    if (P > 0 && !onPlat && y != null) {
+      const g = this.heightAt(px ?? cx + 0.5, pz ?? cz + 0.5);
+      if (g + 0.9 > P && g < P) return true;
+    }
     return false;
   }
   // caixas de colisão de uma célula bloqueada (paredes finas são só uma folha no meio)
@@ -395,6 +400,8 @@ export class WorldView {
     if (e?.walk === false || oe?.solid) return null;
     return thinBoxes(cx, cz, m);
   }
+  // laje acima de um ponto (para não atravessar plataformas vindo de baixo)
+  ceilingAt(x, z) { return this.room?.plat ? platHeightAt(this.room, x, z) : 0; }
   // penhasco que bloqueia: devolve a altura do topo (para escalar) ou null
   cliffAt(cx, cz, y, px, pz) { const b = this.room?.lv && terrainBlock(this.room, cx, cz, y, px, pz); return b ? b.top : null; }
 

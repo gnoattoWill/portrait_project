@@ -248,6 +248,8 @@ export class Game extends EventTarget {
     this.setLock(null); if (this.talk) this.endTalk(); this.endWork();
     this.projectiles?.clear();
     this.player.x = clamp(x, 0.3, r.w - 0.3); this.player.z = clamp(z, 0.3, r.h - 0.3);
+    // posição salva que ficou dentro de água/parede (a ilha mudou de tamanho): vai para a chegada
+    if (this.view.isBlocked(Math.floor(this.player.x), Math.floor(this.player.z), 0)) { this.player.x = r.spawn.x; this.player.z = r.spawn.z; }
     this.ctrl.vx = this.ctrl.vz = 0; this.ctrl.vy = 0; this.ctrl.climb = null;
     this.player.py = this.view.heightAt(this.player.x, this.player.z);
     this.portalArmed = false;
@@ -274,6 +276,7 @@ export class Game extends EventTarget {
     else if (kind === 'indoor') { bg = settings.indoorBg; fogNear = far * 2; fogFar = far * 3; curve = settings.curveIndoor / 100; }
     else { bg = settings.skyColor; fogNear = far * 0.45; fogFar = far; curve = 1; }
     const sky = new THREE.Color(bg);
+    this._baseSky = sky.clone();
     this.scene.background = sky;
     this.scene.fog.color.copy(sky);
     this.scene.fog.near = fogNear; this.scene.fog.far = fogFar;
@@ -639,9 +642,17 @@ export class Game extends EventTarget {
   updateFade() {
     const p = this.player, U = fadeUniforms, r = this.room;
     const terrain = !!(r && (r.lv || r.plat));
-    U.uFadeOn.value = terrain && settings.fadeWalls ? 1 : 0;
+    U.uFadeWalls.value = terrain && settings.fadeWalls ? 1 : 0;
+    U.uFadeObj.value = settings.fadeObjects ? 1 : 0;
+    U.uFadeOn.value = U.uFadeWalls.value || U.uFadeObj.value ? 1 : 0;
     U.uFadeKeep.value = settings.fadeOpacity / 100;
     U.uFadeRadius.value = settings.fadeRadius / 100;
+    U.uFadeShape.value.set(settings.fadeWidth / 100, settings.fadeTall / 100);
+    U.uFadeOffset.value = settings.fadeOffsetY / 50; // % da tela -> NDC
+    U.uFadeSoft.value = Math.max(0.001, settings.fadeSoft / 100);
+    U.uFadeMargin.value = settings.fadeMargin;
+    U.uFadeMinH.value = settings.fadeMinHeight;
+    this.updateInterior();
     const y = p.y || 0;
     U.uFadeFeet.value = y;
     // embaixo de plataforma (procura na célula e em volta, para não piscar na borda)
@@ -668,9 +679,61 @@ export class Game extends EventTarget {
     U.uFadeRes.value.copy(sz);
   }
 
+  // casa onde o jogador está: células com teto (laje) cercadas de paredes, achadas a partir da célula dele
+  findInterior() {
+    const r = this.room, p = this.player;
+    if (!r?.plat || !r.lv) return null;
+    const lh = +settings.levelHeight || 1, W = r.w;
+    const ok = (x, z) => x >= 0 && z >= 0 && x < W && z < r.h && r.plat[z * W + x] > 0 && !r.lv[z * W + x] && !(r.ramp && r.ramp[z * W + x]);
+    // célula do jogador, ou a vizinha mais perto (encostado numa parede fina ele fica na célula da parede)
+    let cx = Math.floor(p.x), cz = Math.floor(p.z);
+    if (!ok(cx, cz)) {
+      const c = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dz]) => [cx + dx, cz + dz]).filter(([x, z]) => ok(x, z) && Math.abs(x + 0.5 - p.x) < 1.2 && Math.abs(z + 0.5 - p.z) < 1.2)
+        .sort((a, b) => Math.hypot(a[0] + 0.5 - p.x, a[1] + 0.5 - p.z) - Math.hypot(b[0] + 0.5 - p.x, b[1] + 0.5 - p.z))[0];
+      if (!c) return null;
+      [cx, cz] = c;
+    }
+    if (r.plat[cz * W + cx] * lh < (p.y || 0) + 1) return null;
+    const seen = new Set([cz * W + cx]), q = [[cx, cz]], cells = [];
+    let walls = 0, open = 0;
+    while (q.length) {
+      const [x, z] = q.pop(); cells.push([x, z]);
+      if (cells.length > 400) return null;
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, nz = z + dz, k = nz * W + nx;
+        if (seen.has(k)) continue;
+        if (ok(nx, nz)) { seen.add(k); q.push([nx, nz]); }
+        else if (nx >= 0 && nz >= 0 && nx < W && nz < r.h && r.lv[k]) walls++; else open++;
+      }
+    }
+    if (walls < (walls + open) * 0.6) return null; // ponte ou varanda, não casa
+    let x0 = 1e9, z0 = 1e9, x1 = -1, z1 = -1, zs = -1, P = 1e9;
+    const isWall = (x, z) => x >= 0 && z >= 0 && x < W && z < r.h && r.lv[z * W + x] > 0;
+    for (const [x, z] of cells) {
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
+      if (!(isWall(x - 1, z) && isWall(x + 1, z))) zs = Math.max(zs, z); // porta na parede sul não conta
+      P = Math.min(P, r.plat[z * W + x]);
+    }
+    if (zs < 0) zs = z1;
+    return { key: x0 + ',' + z0 + ',' + x1 + ',' + z1, box: [x0 - 0.55, z0 - 0.55, x1 + 1.55, z1 + 1.55], roof: P * lh - 0.04, south: zs + 1.15 };
+  }
+  updateInterior() {
+    const U = fadeUniforms, dt = this._lastDt || 0.016;
+    const inside = (settings.houseView || settings.houseHide) && !this.build.active ? this.findInterior() : null;
+    if (inside) { this.interior = inside; U.uInBox.value.set(...inside.box); U.uInRoof.value = inside.roof; U.uInSouth.value = inside.south; }
+    U.uInHide.value = inside && settings.houseHide ? 1 : 0;
+    const k = 1 - Math.exp(-dt / Math.max(0.02, settings.houseFadeTime / 3));
+    const tgt = inside && settings.houseView ? settings.houseDark / 100 : 0;
+    U.uInOn.value += (tgt - U.uInOn.value) * k;
+    if (U.uInOn.value < 0.002) { U.uInOn.value = 0; if (!inside) this.interior = null; }
+    this.houseZoomCur = (this.houseZoomCur || 1) + ((inside && settings.houseView ? settings.houseZoom / 100 : 1) - (this.houseZoomCur || 1)) * k;
+    if (this._baseSky && this.scene.background) this.scene.background.copy(this._baseSky).lerp(new THREE.Color(0, 0, 0), U.uInOn.value);
+  }
+
   // ---------------- laço principal ----------------
   frame() {
     const dt = Math.min(0.05, this.clock.getDelta());
+    this._lastDt = dt;
     if ((!this.running || !this.player) && this.attract) return this.attractFrame(dt);
     if (!this.running || !this.player) { this.renderer.render(this.scene, this.camera); return; }
     const inp = this.input;
@@ -739,7 +802,7 @@ export class Game extends EventTarget {
     this.camTarget.z += (fz - this.camTarget.z) * sm;
     this.camTarget.y += (this.player.y - this.camTarget.y) * sm;
     this.camFocus.z += ((offset * this.talkZoomCur) - this.camFocus.z) * sm;
-    const dist = this.camDistanceFor(this.room) * this.zoom * this.talkZoomCur;
+    const dist = this.camDistanceFor(this.room) * this.zoom * this.talkZoomCur * (this.houseZoomCur || 1);
     const pitch = THREE.MathUtils.degToRad(this.talk ? settings.camPitch * 0.8 : settings.camPitch);
     this.workLookCur = (this.workLookCur || 0) + ((this.workLookY || 0) - (this.workLookCur || 0)) * sm;
     const ty = this.camTarget.y + 0.7 + this.workLookCur;
@@ -1169,6 +1232,7 @@ export class Game extends EventTarget {
   async runAction(name) {
     if (name === 'publishDefaults') return this.toast(await pushDefaults() ? 'Configurações enviadas: viram o padrão no próximo build.' : 'Não foi possível enviar (só funciona no artifact publicado, como dono).');
     if (!this.running || !this.room) return this.toast('Entre em um mundo primeiro.');
+    if (name === 'testDeath') { this.emit('closemodal'); if (!this.dead && !this.cutscene) { this.hp = 0; this.emit('hp'); this.die(); } return; }
     if (name === 'buildFlatten') {
       const r = this.room, cells = [];
       for (let z = 0; z < r.h; z++) for (let x = 0; x < r.w; x++) cells.push([x, z]);

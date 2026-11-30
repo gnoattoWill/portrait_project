@@ -66,12 +66,8 @@ body.talking #hud-right, body.talking #hpbar, body.talking #stbar, body.talking 
 @media (prefers-reduced-motion: reduce) { #reticle, #talkbox .more { animation: none; } }
 
 /* barra de construção */
-#buildbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 10px; width: min(860px, calc(100vw - 20px)); background: var(--panel); border: 2px solid var(--border); border-radius: 18px; box-shadow: var(--shadow); padding: 8px; display: flex; flex-direction: column; gap: 6px; z-index: 6; }
-#buildbar { bottom: auto; top: 96px; }
-#buildbar .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-#buildbar .row button, .btn { background: var(--bg); border: 2px solid var(--border); border-radius: 12px; padding: 5px 10px; font-weight: 700; font-size: 13px; }
-#buildbar .row button.on, .btn.on { background: var(--accent); border-color: #246a74; color: #fff; }
-#buildbar .palette { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 6px; max-height: 150px; overflow-y: auto; padding: 2px; }
+.btn { background: var(--bg); border: 2px solid var(--border); border-radius: 12px; padding: 5px 10px; font-weight: 700; font-size: 13px; }
+.btn.on { background: var(--accent); border-color: #246a74; color: #fff; }
 .tile { background: var(--bg); border: 2px solid var(--border); border-radius: 10px; padding: 3px; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; }
 .tile img { width: 44px; height: 44px; object-fit: contain; }
 .tile span { font-size: 10px; text-align: center; line-height: 1.1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -314,16 +310,6 @@ body.building #invlist, body.building #hint { display: none !important; }
 @keyframes dpulse { from { opacity: .55; } to { opacity: 1; } }
 
 /* construir: barra compacta no topo */
-#buildbar { top: max(64px, calc(env(safe-area-inset-top) + 58px)) !important; bottom: auto !important; padding: 5px !important; gap: 4px !important; border-radius: 12px !important; }
-#buildbar .row { gap: 4px !important; flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; }
-#buildbar .row::-webkit-scrollbar { display: none; }
-#buildbar .row button { padding: 3px 8px !important; font-size: 13px !important; border-radius: 8px !important; flex: 0 0 auto; min-width: 32px; }
-#buildbar .row .sep { flex: 0 0 6px; }
-#buildbar .row .exit { margin-left: auto; }
-#buildbar .palette { display: flex !important; gap: 4px !important; overflow-x: auto; max-height: none !important; padding: 2px; scrollbar-width: thin; }
-#buildbar .tile { flex: 0 0 auto; width: 54px; padding: 2px; border-radius: 8px; }
-#buildbar .tile img { width: 34px; height: 34px; }
-#buildbar .tile span { font-size: 9px; max-width: 50px; }
 
 /* impacto estilo quadrinho */
 .comic { position: absolute; left: 0; top: 0; width: var(--sz, 64px); height: var(--sz, 64px); pointer-events: none; display: grid; place-items: center; will-change: transform, opacity; }
@@ -580,3 +566,23 @@ body:has(#cutscene) #gesthint, body:has(#cutscene) #tabbar, body:has(#cutscene) 
 #workpanel .wcodebox { width: 100%; font: 700 12px/1.3 ui-monospace, Menlo, monospace; border: 2px solid #24323a; border-radius: 10px; padding: 6px; resize: none; word-break: break-all; background: #fffdf6; }
 #workpanel .wrow2 { display: flex; gap: 6px; }
 #workpanel .wrow2 .wb { flex: 1; justify-content: center; }
+
+/* modo construção: painel de ferramentas à esquerda e tileset à direita; o meio fica livre */
+#buildbar { position: fixed; inset: 0; pointer-events: none; z-index: 6; }
+#buildbar .bpanel { position: absolute; top: max(64px, calc(env(safe-area-inset-top) + 58px)); bottom: 90px; width: 64px; pointer-events: auto;
+  background: var(--panel); border: 2px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); padding: 4px;
+  display: flex; flex-direction: column; gap: 4px; overflow-y: auto; scrollbar-width: none; }
+#buildbar .bpanel::-webkit-scrollbar { display: none; }
+#buildbar .bleft { left: 6px; }
+#buildbar .bright { right: 6px; width: 70px; }
+#buildbar .bpanel h5 { margin: 4px 0 0; font-size: 9px; text-align: center; color: #5a6a70; text-transform: uppercase; letter-spacing: .03em; }
+#buildbar .bpanel button { flex: 0 0 auto; background: var(--bg); border: 2px solid var(--border); border-radius: 8px; padding: 2px; font-weight: 700; font-size: 12px; display: flex; flex-direction: column; align-items: center; gap: 1px; }
+#buildbar .bpanel button.on { background: #d8eef0; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+#buildbar .bpanel button .ic { font-size: 20px; line-height: 1.15; }
+#buildbar .bpanel button small, #buildbar .tile span { font-size: 9px; line-height: 1.05; max-width: 100%; white-space: normal; text-align: center; }
+#buildbar .bpanel .exit { background: var(--accent); color: #fff; border-color: #246a74; }
+#buildbar .bpanel .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+#buildbar .bpanel .pair button { font-size: 11px; padding: 3px 0; }
+#buildbar .tile { width: auto; padding: 2px; border-radius: 8px; }
+#buildbar .tile img { width: 40px; height: 40px; }
+#buildbar .mat img { width: 32px; height: 32px; border-radius: 4px; display: block; }

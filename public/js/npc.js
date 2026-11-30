@@ -27,7 +27,8 @@ export class NpcManager {
 
   spawn(def) {
     const g = this.game;
-    const entry = def.sprite !== 'person' ? g.view.ts.get(def.sprite) : null;
+    let entry = def.sprite !== 'person' ? g.view.ts.get(def.sprite) : null;
+    if (entry && def.scale && def.scale !== 1) entry = { ...entry, w: entry.w * def.scale, h: entry.h * def.scale }; // chefes maiores
     const av = new Avatar(g.scene, { name: def.name, look: def.look, labels: g.labels, sprite: entry, sheets: g.world.sheets, hue: def.hue || 0 });
     av.x = def.x; av.z = def.z;
     const maxHp = Math.max(1, Math.round(def.hp * (def.boss ? settings.bossHpMul / 100 : def.hostile ? settings.enemyHpMul / 100 : 1)));

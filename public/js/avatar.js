@@ -633,7 +633,11 @@ export class PlayerController {
     if (!this.climb && av.cliff && settings.climbOn && move.mag > 0.5 && av.py <= (view.surfaceAt?.(av.x, av.z, av.py) ?? 0) + 0.02) {
       const c = av.cliff, push = -(c.nx * wx + c.nz * wz) / (Math.hypot(wx, wz) || 1);
       const lh = +settings.levelHeight || 1;
-      if (push > 0.5 && c.top - av.py <= settings.maxClimbLevels * lh + 0.01) {
+      // laje em cima: não atravessa plataformas vindo de baixo
+      const ceil = (x, z) => view.ceilingAt ? view.ceilingAt(x, z) : 0;
+      const above = ceil(av.x, av.z), tx = av.x - c.nx * 0.5, tz = av.z - c.nz * 0.5, atTop = ceil(tx, tz);
+      const blockedAbove = (above > av.py + 0.9) || (atTop > av.py + 0.9 && atTop < c.top + 1.2 && Math.abs(atTop - c.top) > 0.05);
+      if (push > 0.5 && !blockedAbove && c.top - av.py <= settings.maxClimbLevels * lh + 0.01) {
         this.climbT = (this.climbT || 0) + dt;
         if (this.climbT >= settings.climbTime) { this.climb = { top: c.top, nx: -c.nx, nz: -c.nz }; this.climbT = 0; this.vy = 0; }
       } else this.climbT = 0;

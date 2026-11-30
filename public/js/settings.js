@@ -33,6 +33,7 @@ export const SETTINGS_DEF = [
     { key: 'hitMax', label: 'Chance de acerto máxima (%)', type: 'range', min: 0, max: 100, step: 1, def: 98 },
   ] },
   { cat: 'Jogador', group: 'Morte', items: [
+    { key: 'testDeath', label: '💀 Morrer agora (testar a mensagem de morte)', type: 'action', action: 'testDeath' },
     { key: 'deathTitle', label: 'Título da mensagem', type: 'text', def: 'Você desmaiou' },
     { key: 'deathText', label: 'Texto abaixo do título', type: 'text', def: 'A maré te levou de volta à praia...' },
     { key: 'deathDelay', label: 'Tempo da mensagem na tela', type: 'range', min: 0.5, max: 8, step: 0.5, def: 2.5, unit: 's' },
@@ -318,6 +319,20 @@ export const SETTINGS_DEF = [
     { key: 'fadeUnder', label: 'Embaixo de plataforma: tudo acima fica transparente', type: 'bool', def: true },
     { key: 'fadeOpacity', label: 'Opacidade do que fica transparente (%)', type: 'range', min: 0, max: 90, step: 5, def: 35 },
     { key: 'fadeRadius', label: 'Tamanho da área transparente (% da tela)', type: 'range', min: 5, max: 60, step: 1, def: 22 },
+    { key: 'fadeObjects', label: 'Objetos (árvores, casas...) também ficam transparentes', type: 'bool', def: true },
+    { key: 'fadeWidth', label: 'Largura da área (%)', type: 'range', min: 20, max: 300, step: 5, def: 100 },
+    { key: 'fadeTall', label: 'Altura da área (%)', type: 'range', min: 20, max: 300, step: 5, def: 130 },
+    { key: 'fadeOffsetY', label: 'Subir a área na tela (% da tela)', type: 'range', min: -30, max: 30, step: 1, def: 3 },
+    { key: 'fadeSoft', label: 'Borda suave (%)', type: 'range', min: 0, max: 100, step: 5, def: 35 },
+    { key: 'fadeMargin', label: 'Distância mínima na frente do jogador', type: 'range', min: 0, max: 3, step: 0.1, def: 0.5, unit: 'u' },
+    { key: 'fadeMinHeight', label: 'Altura mínima acima dos pés para ficar transparente', type: 'range', min: 0, max: 2, step: 0.05, def: 0.3, unit: 'u' },
+  ] },
+  { cat: 'Construir', group: 'Dentro de casa', items: [
+    { key: 'houseView', label: 'Ao entrar numa casa: zoom e o resto do mundo fica escuro', type: 'bool', def: true },
+    { key: 'houseHide', label: 'Dentro de casa: parede do sul e teto ficam invisíveis', type: 'bool', def: true },
+    { key: 'houseZoom', label: 'Zoom dentro de casa (%)', type: 'range', min: 30, max: 100, step: 5, def: 60 },
+    { key: 'houseDark', label: 'Escuridão fora da casa (%)', type: 'range', min: 0, max: 100, step: 5, def: 100 },
+    { key: 'houseFadeTime', label: 'Tempo da transição', type: 'range', min: 0, max: 2, step: 0.05, def: 0.35, unit: 's' },
   ] },
   { cat: 'Mundo', group: 'Mundo cilíndrico', items: [
     { key: 'curveForward', label: 'Curvatura frontal (1/raio)', type: 'range', min: 0, max: 0.12, step: 0.002, def: 0.04 },

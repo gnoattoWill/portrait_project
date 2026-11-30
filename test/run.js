@@ -3,7 +3,7 @@ import assert from 'node:assert';
 import { createDefaultWorld, applyOp, portalRoomOps, normalizeWorld, makeId } from '../shared/world.js';
 
 const w = createDefaultWorld(42);
-assert.ok(w.rooms.main && Object.keys(w.rooms).length === 13 && !w.rooms.testroom, 'mundo padrão: cabana, quiosque, 3 níveis de caverna e 3 ilhas com 7 zonas');
+assert.ok(w.rooms.main && Object.keys(w.rooms).length === 20 && !w.rooms.testroom, 'mundo padrão: cabana, quiosque, 3 níveis de caverna e 7 ilhas com 2 zonas');
 assert.ok(!Object.values(w.rooms.main.npcs).some(n => n.hostile), 'hub sem hostis');
 assert.deepEqual(['vendor', 'smith', 'quest'].map(r => Object.values(w.rooms.main.npcs).some(n => n.role === r)), [true, true, true], 'NPCs do hub');
 assert.ok(Object.values(Object.values(w.rooms).find(r => r.name === 'Cabana').objects).some(o => o.t === 'weaponrack'), 'arsenal na cabana');
@@ -28,6 +28,6 @@ assert.ok(applyOp(w, { type: 'roomDelete', id: room.id }));
 assert.ok(!w.rooms.main.objects[obj.id].link, 'link removido');
 const re = normalizeWorld(JSON.parse(JSON.stringify(w)));
 assert.deepEqual(Object.keys(re.rooms), Object.keys(w.rooms));
-assert.ok(w.rooms.main.w === 34 && Object.values(w.rooms.main.npcs).every(n => n.role), 'hub compacto só com NPCs novos');
-for (const r of Object.values(w.rooms)) for (const e of Object.values(r.objects)) if (e.link?.room === 'main') assert.ok(e.link.x < 34 && e.link.z < 34, 'volta para dentro do hub');
+assert.ok(w.rooms.main.w === 60 && Object.values(w.rooms.main.npcs).every(n => n.role), 'hub compacto só com NPCs novos');
+for (const r of Object.values(w.rooms)) for (const e of Object.values(r.objects)) if (e.link?.room === 'main') assert.ok(e.link.x < 60 && e.link.z < 54, 'volta para dentro do hub');
 console.log('ok: todos os testes passaram');

@@ -1,8 +1,19 @@
 // Versão da build e histórico de mudanças (aparece em Configurações → Versão).
 // A cada build nova: aumentar VERSION e acrescentar uma entrada no topo do CHANGELOG.
-export const VERSION = '0.38';
+export const VERSION = '0.39';
 
 export const CHANGELOG = [
+  { v: '0.39', date: '2026-11-30', items: [
+    'Quatro ilhas novas de biomas brasileiros: Selva Amazônica, Sertão da Caatinga, Pantanal e Cerrado, com chão, plantas, animais e chefes próprios (Onça-pintada, Escorpião-rei, Jacaré-açu e Tamanduá-bandeira).',
+    'Todas as ilhas de missão ficaram bem maiores (60×50), com duas zonas, montanhas grandes em terraços com rampas e cavernas feitas de paredes; o chefe fica na toca da segunda zona.',
+    'A ilha principal cresceu e ganhou uma vila ao norte: casinhas com janela e telhado, e cada NPC de trabalho fica na frente da sua porta, com placa.',
+    'Ao entrar numa casa (ou caverna de paredes), a câmera dá zoom, o resto do mundo fica escuro, e a parede do sul e o teto somem.',
+    'Janelas no tileset: paredes de casa, de tábuas e de pedra com o vidro transparente.',
+    'Objetos (árvores, casas, barracas) também ficam transparentes quando o personagem passa atrás deles; novas configurações da área de transparência (largura, altura, posição, borda suave, distância e altura mínima).',
+    'Colisão do telhado corrigida: dá para subir e andar no telhado das casas. O personagem não atravessa mais plataformas vindo de baixo.',
+    'Menu de construção novo: ferramentas de construção à esquerda e tileset à direita. A tela não é mais dividida: arrastar anda, tocar coloca, segurar e arrastar pinta.',
+    'Botão "Morrer agora" em Configurações → Jogador → Morte para testar a mensagem de morte.',
+  ] },
   { v: '0.38', date: '2026-11-30', items: [
     'Paredes, lajes e rampas agora são folhas finas como papel, desenhadas com sprites do tileset (no mesmo estilo do resto do jogo), em vez de blocos coloridos.',
     'Muros de 1 célula viram uma folha no meio da célula, e a colisão é só a folha; áreas largas (montanhas) têm folhas nas bordas e um topo de grama, areia ou pedra.',

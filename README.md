@@ -51,7 +51,9 @@ A câmera é fixa. Portas só abrem tocando nelas.
   meio da célula (só ela colide); áreas largas têm folhas nas bordas e um topo. Cada material é um conjunto de
   sprites (`STRUCT_SETS`). Paredes + laje formam casas e cavernas. Paredes de até `maxClimbLevels` níveis são
   escaladas andando contra elas; paredes na frente do jogador e tudo acima de uma laje sobre ele ficam transparentes.
-- **Zonas de missão**: cada ilha tem 2–3 salas (`isl_x`, `isl_x_b`, `isl_x_c`) ligadas por trilhas; o chefe fica na última.
+- **Ilhas de missão** (`shared/islands.js`): 60×50 com duas zonas ligadas por trilha, montanhas em terraços,
+  cavernas de paredes com teto e biomas (praia, Amazônia, Caatinga, Pantanal, Cerrado). Vila na ilha principal.
+- **Dentro de casa**: ao ficar sob um teto cercado de paredes, zoom, o resto escurece e a parede sul e o teto somem.
 - **Tema praia**: coqueiros, deque, guarda-sóis e cabanas em gráficos planos e simples, com traço fino e cores naturais.
 - **Mundo cilíndrico**: o mundo é plano na lógica e é enrolado no vertex shader
   (`public/js/curve.js`). Curvatura frontal e lateral ajustáveis.
@@ -140,6 +142,7 @@ server.js            servidor HTTP + WebSocket + persistência
 shared/world.js      modelo do mundo e operações (cliente e servidor)
 shared/tileset.js    tileset SVG padrão
 shared/terrain.js    estruturas: paredes, rampas e plataformas
+shared/islands.js    ilhas das missões (biomas, montanhas, cavernas) e a vila
 public/js/           game, renderer, curve, avatar, input, net, ui, settings, storage
 test/run.js          testes do modelo (npm test)
 ```
