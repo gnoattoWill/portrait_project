@@ -1,8 +1,14 @@
 // Versão da build e histórico de mudanças (aparece em Configurações → Versão).
 // A cada build nova: aumentar VERSION e acrescentar uma entrada no topo do CHANGELOG.
-export const VERSION = '0.42';
+export const VERSION = '0.43';
 
 export const CHANGELOG = [
+  { v: '0.43', date: '2026-11-30', items: [
+    'Personagens e NPCs de volta ao formato anterior (sem as 8 direções, sem os braços e sem afinar os bichos; dá para religar em Configurações → Animações).',
+    'Na vila, o toque interage com os NPCs (sem travar mira) e eles ganham prioridade sobre os objetos ao lado (bigorna, balcão, mesa).',
+    'Quadrado de treino no meio da vila: lá dentro o personagem pega a arma, os gestos voltam ao normal e dá para bater nos bonecos. Ao sair, guarda a arma e o toque volta a interagir.',
+    'Segurar a tela agora só usa o item ativo.',
+  ] },
   { v: '0.42', date: '2026-11-30', items: [
     'Mapas das missões maiores (100×100) com 16 quadrantes: arenas ligadas por caminhos cercados de montanhas que começam com 6 níveis e sobem até 12. Caminhos que bifurcam para duas arenas e arenas que ocupam dois quadrantes.',
     'Missões de coleta (ervas, cogumelos, cristais) e de caça (derrotar muitos bichos pequenos) em todas as pastas; o mapa marca os alvos.',

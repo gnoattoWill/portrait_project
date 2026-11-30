@@ -5,12 +5,12 @@
 
 import { DEFAULT_TILESET, TILESET_VERSION, RETIRED_IDS, GROUND_REMAP, tilesetMap } from './tileset.js';
 import { sanitizeTerrain, resizeTerrain, applyTerrainOp, plateau, bridge, house, ensureTerrain } from './terrain.js';
-import { buildMissionRoom, buildVillage, buildTestRoom } from './islands.js';
+import { buildMissionRoom, buildVillage, buildTestRoom, addTraining } from './islands.js';
 export { F as MOB_TYPES, BOSS as BOSS_BASE } from './islands.js';
 import { MISSIONS, MISSION_FOLDERS, tierOf } from './missions.js';
 export { MISSIONS, MISSION_FOLDERS, STORY, folderUnlocked, tierOf } from './missions.js';
 
-export const WORLD_VERSION = 11;
+export const WORLD_VERSION = 12;
 
 export function makeId(prefix = '') {
   // crypto.randomUUID não existe em contextos http (LAN), então usamos Math.random
@@ -348,6 +348,7 @@ function normalizeRoom(r) {
   sanitizeTerrain(room, r); // níveis, rampas, plataformas e detalhes
   if (Array.isArray(r.quads)) room.quads = r.quads.filter(q => Array.isArray(q) && q.length === 2).map(q => [+q[0], +q[1]]).slice(0, 16);
   if (r.temp) room.temp = true;
+  if (r.training && typeof r.training === 'object') room.training = { x0: +r.training.x0, z0: +r.training.z0, x1: +r.training.x1, z1: +r.training.z1 };
   if (typeof r.mission === 'string') room.mission = r.mission.slice(0, 24);
   return room;
 }
@@ -389,6 +390,7 @@ export function normalizeWorld(w) {
   else if ((w.version || 1) < 7) hubHouse(out); // 0.36 → estruturas de polígonos simples (casa de pedra)
   if ((w.version || 1) < 9) bigIslands(out);
   for (const k of Object.keys(out.rooms)) if (k.startsWith('isl_') && (w.version || 1) < 10) delete out.rooms[k];
+  if ((w.version || 1) === 11) addTraining({ createRoom, sanitizeNpc, makeId, canPlace, tilesetMap, mulberry32 }, out); // 0.43: quadrado de treino
   if ((w.version || 1) >= 9 && (w.version || 1) < 11) buildVillage({ createRoom, sanitizeNpc, makeId, canPlace, tilesetMap, mulberry32 }, out); // 0.42: vila mobiliada, NPCs trabalhando // 0.41: ilhas das missões são geradas na hora // 0.40: só as ilhas dos biomas (grandes, uma zona) e a ilha principal pequena com a vila
   out.rooms.main.outdoor = true;
   out.rooms.main.wall = null;

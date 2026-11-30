@@ -404,12 +404,13 @@ export function buildVillage(H, world) {
   for (const nd of npcs) {
     const fr = nd.role && fronts[nd.role];
     if (fr) { nd.x = fr.f[0]; nd.z = fr.f[1] + (nd.role === 'smith' ? 0.6 : nd.role === 'quest' || nd.role === 'vendor' ? 0.5 : 0); nd.behavior = 'idle'; nd.work = { vendor: 'counter', smith: 'hammer', quest: 'write' }[nd.role] || ''; if (nd.work) nd.speed = 0; }
-    else if (nd.dummy || nd.sprite === 'dummy') { nd.x = pc[0] + 3.5 + rnd() * 2; nd.z = pc[1] - 1 + rnd() * 2; }
+    else if (nd.dummy || nd.sprite === 'dummy') { nd.x = pc[0] - 1 + rnd() * 3; nd.z = pc[1] - 1.5 + rnd() * 2; }
     else continue;
     r.npcs[nd.id] = nd;
   }
-  r.spawn = { x: pc[0] + 0.5, z: pc[1] + 4.5 };
+  r.spawn = { x: pc[0] + 0.5, z: pc[1] + 5.5 };
   world.rooms.main = r;
+  addTraining(H, world);
   // salas antigas (cabana, quiosque, cavernas) ficam sem porta: saem
   for (const k of Object.keys(world.rooms)) if (k !== 'main' && !k.startsWith('isl_')) delete world.rooms[k];
 }
@@ -434,4 +435,22 @@ export function buildTestRoom(H, world) {
   r.temp = true;
   world.rooms[r.id] = r;
   return r;
+}
+
+// quadrado de treino no meio da vila: piso de deque com cerquinha nos cantos e os bonecos dentro
+export function addTraining(H, world, size = 7) {
+  const r = world.rooms.main;
+  if (!r) return;
+  const ts = H.tilesetMap(world.tileset), W = r.w;
+  const cx = Math.floor(r.w / 2), cz = Math.floor(r.h / 2) + 1, h = Math.floor(size / 2);
+  const x0 = cx - h, z0 = cz - h, x1 = cx + h, z1 = cz + h;
+  for (const [id, o] of Object.entries(r.objects)) if (o.x >= x0 - 1 && o.x <= x1 + 1 && o.z >= z0 - 1 && o.z <= z1 + 1 && !o.link) delete r.objects[id];
+  for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const k = z * W + x; r.ground[k] = (x + z) % 2 ? 'path' : 'wood'; if (r.lv) { r.lv[k] = 0; r.plat[k] = 0; r.ramp[k] = 0; } }
+  for (const [x, z] of [[x0 - 1, z0 - 1], [x1 + 1, z0 - 1], [x0 - 1, z1 + 1], [x1 + 1, z1 + 1]]) { const o = { id: H.makeId('o'), t: 'fence', x, z }; if (ts.has('fence') && H.canPlace(r, o, ts)) r.objects[o.id] = o; }
+  const sign = { id: H.makeId('o'), t: 'sign', x: x1 + 1, z: z1 + 2, label: 'Quadrado de treino: aqui você pega a arma e pode lutar.' };
+  if (ts.has('sign') && H.canPlace(r, sign, ts)) r.objects[sign.id] = sign;
+  let k = 0;
+  for (const n of Object.values(r.npcs)) if (n.dummy || n.sprite === 'dummy') { n.x = cx - 1.5 + (k % 3) * 1.5; n.z = cz - 1 + Math.floor(k / 3) * 1.5; k++; }
+  r.training = { x0, z0, x1: x1 + 1, z1: z1 + 1 };
+  if (r.spawn.x >= x0 && r.spawn.x <= x1 + 1 && r.spawn.z >= z0 && r.spawn.z <= z1 + 1) r.spawn = { x: cx + 0.5, z: z1 + 3.5 };
 }

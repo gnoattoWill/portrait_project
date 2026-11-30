@@ -551,7 +551,7 @@ export class Game extends EventTarget {
     // pinça: aproxima/afasta a câmera; o zoom fica salvo
     inp.on('pinch', r => { if (ok()) this.zoom = clamp(this.zoom * r, settings.zoomMin / 100, settings.zoomMax / 100); });
     inp.on('pinchEnd', () => setSetting('camZoom', +this.zoom.toFixed(3)));
-    inp.on('gesture', g => { if (ok()) this.gestureAction(settings['gest_' + g] || 'none'); });
+    inp.on('gesture', g => { if (ok()) this.gestureAction(g === 'long' ? 'invUse' : settings['gest_' + g] || 'none'); }); // segurar: só usa o item ativo
     // gestos do inventário (parte de cima)
     inp.on('invOpen', () => { if (ok() && !this.talk) this.emit('panel', { open: 'inv' }); });
     inp.on('panelStep', a => this.emit('panel', { step: a.d, side: a.side }));
@@ -825,8 +825,12 @@ export class Game extends EventTarget {
     this.updateLock(move);
     this.player.hideWeapon = !!(this.workNpc || this.talk || this.cutscene);
     // na vila (ilha principal) a arma fica guardada; por opção, sempre guardada
-    const sheath = settings.sheathAlways || (settings.sheathInVillage && this.roomId === 'main') || this.player.hideWeapon;
-    this.player.sheath = sheath ? (this.player.hideWeapon && !settings.sheathAlways && !(settings.sheathInVillage && this.roomId === 'main') ? 'hidden' : settings.sheathStyle) : null;
+    // entrou/saiu do quadrado de treino: pega ou guarda a arma
+    const training = this.inTraining();
+    if (training !== this._wasTraining && this.roomId === 'main') { if (this._wasTraining !== undefined) { this.floatText(this.player.x, this.player.z, training ? '⚔️ Treino!' : 'Arma guardada', training ? 'alert' : 'miss', this.player.h + 0.3); sound.play('equip'); } this._wasTraining = training; }
+    const village = settings.sheathInVillage && this.roomId === 'main' && !training;
+    const sheath = settings.sheathAlways || village || this.player.hideWeapon;
+    this.player.sheath = sheath ? (this.player.hideWeapon && !settings.sheathAlways && !village ? 'hidden' : settings.sheathStyle) : null;
     this.player.update(dt, this.camYaw, (x, z, y) => this.view.surfaceAt(x, z, y));
     this.checkPortals();
     this.updateFocus();
@@ -1026,7 +1030,7 @@ export class Game extends EventTarget {
       const d = this.distToObj(o, en);
       if (d <= R) { const c = objCenter(o, en); out.push({ kind: 'obj', ref: o, d, x: c.x, z: c.z, label: (OBJ_ACTIONS[o.t] || 'Examinar') + ': ' + en.name, act: () => this.interactObject(o, en) }); }
     }
-    const bias = { npc: -0.4, item: -0.35, loot: -0.3, chest: -0.2, portal: -0.25, obj: 0 };
+    const bias = { npc: -1.0, item: -0.35, loot: -0.3, chest: -0.2, portal: -0.25, obj: 0 };
     return out.sort((a, b) => (a.d + bias[a.kind]) - (b.d + bias[b.kind]));
   }
 
@@ -1128,7 +1132,7 @@ export class Game extends EventTarget {
     if (this.talk && (a === 'attack' || a === 'interact')) return this.advanceTalk();
     if (this.talk || this.dead) return;
     switch (a) {
-      case 'attack': return this.attackTap();
+      case 'attack': if (settings.noVillageAttack && this.peaceful()) { if (this.lock) this.setLock(null); const f = this.focus; if (f && f.kind !== 'lock') f.act(); return; } return this.attackTap(); // na vila o toque interage (sem travar mira)
       case 'interact': { const t = this.tapAction(); if (t) return t.act(); return; }
       case 'lock': if (this.lock) return this.cycleLock(1); if (this.lockCand) return this.setLock(this.lockCand); return this.toast('Nenhum inimigo por perto.');
       case 'unlock': return this.setLock(null);
@@ -1656,10 +1660,16 @@ export class Game extends EventTarget {
     return clamp(settings.baseHit / 100 * (z + (1 - z) * st) + (weapon?.acc || 0) + (ws ? ws.hit / 100 : 0), settings.hitMin / 100, Math.max(settings.hitMin, settings.hitMax) / 100);
   }
 
+  // quadrado de treino no meio da vila: lá dentro se luta normalmente
+  inTraining() {
+    const t = this.roomId === 'main' && this.room?.training, p = this.player;
+    return !!t && p && p.x >= t.x0 && p.x <= t.x1 && p.z >= t.z0 && p.z <= t.z1;
+  }
+  peaceful() { return this.roomId === 'main' && !this.inTraining(); }
   attack(dirRot) {
     if (this.atkCd > 0 || this.dead) return;
-    // na vila não se luta
-    if (settings.noVillageAttack && this.roomId === 'main') {
+    // na vila não se luta (só no quadrado de treino)
+    if (settings.noVillageAttack && this.peaceful()) {
       if (performance.now() - (this._noAtkT || 0) > 2500) { this._noAtkT = performance.now(); this.floatText(this.player.x, this.player.z, 'Aqui na vila não se luta', 'miss', this.player.h); }
       return;
     }

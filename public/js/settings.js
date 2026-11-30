@@ -393,7 +393,7 @@ export const SETTINGS_DEF = [
     { key: 'gest_right', label: 'Deslizar para a direita', type: 'select', def: 'invUse', options: [['none', 'Nada'], ['attack', 'Atacar'], ['interact', 'Interagir / travar mira'], ['lock', 'Travar / trocar alvo'], ['unlock', 'Destravar mira'], ['invUse', 'Usar item ativo'], ['invDrop', 'Jogar item fora'], ['invNext', 'Próximo item'], ['invPrev', 'Item anterior'], ['menu', 'Abrir menu'], ['arsenal', 'Abrir arsenal'], ['emote', 'Emotes']] },
     { key: 'gest_up', label: 'Deslizar para cima', type: 'select', def: 'invPrev', options: [['none', 'Nada'], ['attack', 'Atacar'], ['interact', 'Interagir / travar mira'], ['lock', 'Travar / trocar alvo'], ['unlock', 'Destravar mira'], ['invUse', 'Usar item ativo'], ['invDrop', 'Jogar item fora'], ['invNext', 'Próximo item'], ['invPrev', 'Item anterior'], ['menu', 'Abrir menu'], ['arsenal', 'Abrir arsenal'], ['emote', 'Emotes']] },
     { key: 'gest_down', label: 'Deslizar para baixo', type: 'select', def: 'invNext', options: [['none', 'Nada'], ['attack', 'Atacar'], ['interact', 'Interagir / travar mira'], ['lock', 'Travar / trocar alvo'], ['unlock', 'Destravar mira'], ['invUse', 'Usar item ativo'], ['invDrop', 'Jogar item fora'], ['invNext', 'Próximo item'], ['invPrev', 'Item anterior'], ['menu', 'Abrir menu'], ['arsenal', 'Abrir arsenal'], ['emote', 'Emotes']] },
-    { key: 'gest_long', label: 'Segurar parado (toque longo)', type: 'select', def: 'invDrop', options: [['none', 'Nada'], ['attack', 'Atacar'], ['interact', 'Interagir / travar mira'], ['lock', 'Travar / trocar alvo'], ['unlock', 'Destravar mira'], ['invUse', 'Usar item ativo'], ['invDrop', 'Jogar item fora'], ['invNext', 'Próximo item'], ['invPrev', 'Item anterior'], ['menu', 'Abrir menu'], ['arsenal', 'Abrir arsenal'], ['emote', 'Emotes']] },
+    { key: 'gest_long', label: 'Segurar parado (toque longo): usa o item ativo', type: 'select', def: 'invUse', options: [['invUse', 'Usar item ativo']] },
     { key: 'gest_double', label: 'Toque duplo', type: 'select', def: 'none', options: [['none', 'Nada'], ['attack', 'Atacar'], ['interact', 'Interagir / travar mira'], ['lock', 'Travar / trocar alvo'], ['unlock', 'Destravar mira'], ['invUse', 'Usar item ativo'], ['invDrop', 'Jogar item fora'], ['invNext', 'Próximo item'], ['invPrev', 'Item anterior'], ['menu', 'Abrir menu'], ['arsenal', 'Abrir arsenal'], ['emote', 'Emotes']] },
     { key: 'gest_two', label: 'Toque com dois dedos', type: 'select', def: 'lock', options: [['none', 'Nada'], ['attack', 'Atacar'], ['interact', 'Interagir / travar mira'], ['lock', 'Travar / trocar alvo'], ['unlock', 'Destravar mira'], ['invUse', 'Usar item ativo'], ['invDrop', 'Jogar item fora'], ['invNext', 'Próximo item'], ['invPrev', 'Item anterior'], ['menu', 'Abrir menu'], ['arsenal', 'Abrir arsenal'], ['emote', 'Emotes']] },
     { key: 'swipeMinDist', label: 'Distância mínima do deslize (px)', type: 'range', min: 20, max: 200, step: 5, def: 60 },
@@ -440,9 +440,9 @@ export const SETTINGS_DEF = [
     { key: 'houseFadeTime', label: 'Tempo da transição', type: 'range', min: 0, max: 2, step: 0.05, def: 0.35, unit: 's' },
   ] },
   { cat: 'Animações', group: 'Direções e corpo', items: [
-    { key: 'animDirs', label: 'Personagens em 8 direções', type: 'bool', def: true },
-    { key: 'creature8dir', label: 'Bichos e chefes afinam de frente e de costas (8 direções)', type: 'bool', def: true },
-    { key: 'animArms', label: 'Braços ligando o ombro às mãos', type: 'bool', def: true },
+    { key: 'animDirs', label: 'Personagens em 8 direções', type: 'bool', def: false },
+    { key: 'creature8dir', label: 'Bichos e chefes afinam de frente e de costas (8 direções)', type: 'bool', def: false },
+    { key: 'animArms', label: 'Braços ligando o ombro às mãos', type: 'bool', def: false },
   ] },
   { cat: 'Animações', group: 'Andar e correr', items: [
     { key: 'animFrameRate', label: 'Velocidade dos passos (%)', type: 'range', min: 20, max: 300, step: 10, def: 100 },
