@@ -325,7 +325,9 @@ export class NpcManager {
     // rastro de fogo e áreas no chão
     if (def.hazard === 'fire' && !s.hidden && av.speed > 0.5 && (B.trailT -= dt) <= 0) { B.trailT = 0.45; g.addHazard('fire', av.x, av.z, 0.8, settings.hazardTime * 0.6); }
     // quadrante do ponto
-    const quadOf = (x, z) => Math.min(2, Math.floor(x / (r.w / 3))) + Math.min(2, Math.floor(z / (r.h / 3))) * 3;
+    const NQ = r.quads.length;
+    // arena mais perto (o mapa tem 16 arenas, 4×4, de tamanhos diferentes)
+    const quadOf = (x, z) => { let bi = 0, bd = 1e9; r.quads.forEach((q, i) => { const d = (q[0] - x) ** 2 + (q[1] - z) ** 2; if (d < bd) { bd = d; bi = i; } }); return bi; };
     const follow = speed => {
       if (!B.path || !B.path.length) return null;
       const [wx, wz] = B.path[0];
@@ -336,6 +338,11 @@ export class NpcManager {
       const [nx, nz] = B.path?.[0] || [av.x, av.z];
       return { tx: nx, tz: nz, speed };
     };
+    // arenas em ordem de distância pelo caminho (BFS a partir do chefe), sem a arena onde ele está
+    const nearQuads = () => {
+      const D = this.stepsFrom(av.x, av.z), here = quadOf(av.x, av.z);
+      return r.quads.map((q, i) => [i, D[Math.floor(q[1]) * r.w + Math.floor(q[0])]]).filter(([i, d]) => i !== here && d >= 0).sort((a, b) => a[1] - b[1]).map(a => a[0]);
+    };
     const goQuad = (q, speed) => { B.goal = r.quads[q]; B.goalQ = q; B.path = this.findPath(av.x, av.z, B.goal[0], B.goal[1]); };
     // fugiu o bastante? quer fugir de novo depois de apanhar X% da vida
     if (top() === 'hunt' && B.took >= s.maxHp * settings.bossFleeDmg / 100) { B.took = 0; push('flee'); g.floatText(av.x, av.z, 'fugindo!', 'alert', av.h + 0.4); }
@@ -344,9 +351,9 @@ export class NpcManager {
         if (seen) { push('hunt'); s.ai.state = 'alert'; s.ai.t = settings.aiReaction; g.floatText(av.x, av.z, '!', 'alert', av.h); sound.play('roar'); return { tx: null, speed: 0 }; }
         if (B.enter || !B.path || !B.path.length) {
           B.enter = false;
-          const here = quadOf(av.x, av.z);
-          let q = Math.floor(Math.random() * 9); if (q === here) q = (q + 1 + Math.floor(Math.random() * 7)) % 9;
-          goQuad(q);
+          // patrulha entre as arenas vizinhas (as 3 mais perto pelo caminho, não em linha reta)
+          const near = nearQuads();
+          goQuad(near[Math.floor(Math.random() * Math.min(3, near.length))] ?? quadOf(av.x, av.z));
           B.wait = settings.bossPatrolWait;
         }
         if (!B.path?.length) { B.wait -= dt; if (B.wait <= 0) B.enter = true; return { tx: null, speed: 0 }; }
@@ -356,8 +363,10 @@ export class NpcManager {
         if (B.enter) {
           B.enter = false;
           // quadrante mais longe do jogador
-          let best = 0, bd = -1;
-          r.quads.forEach((q, i) => { const d = Math.hypot(q[0] - p.x, q[1] - p.z); if (d > bd && i !== quadOf(av.x, av.z)) { bd = d; best = i; } });
+          // entre as arenas perto (pelo caminho), a mais longe do jogador
+          const near = nearQuads().slice(0, 5);
+          let best = near[0] ?? quadOf(av.x, av.z), bd = -1;
+          for (const i of near) { const q = r.quads[i], d = Math.hypot(q[0] - p.x, q[1] - p.z); if (d > bd) { bd = d; best = i; } }
           goQuad(best);
           s.ai.state = 'chase';
         }
@@ -500,6 +509,24 @@ export class NpcManager {
     return best;
   }
   // caminho mais curto pela grade (busca em largura); objetos não contam (o chefe derruba)
+  // passos pelo caminho de (x0, z0) até cada célula (-1 = não alcança)
+  stepsFrom(x0, z0) {
+    const r = this.game.room, W = r.w, H = r.h, D = new Int32Array(W * H).fill(-1);
+    const start = Math.floor(z0) * W + Math.floor(x0), q = [start]; D[start] = 0;
+    for (let qi = 0; qi < q.length; qi++) {
+      const k = q[qi], x = k % W, z = (k / W) | 0;
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, nz = z + dz, nk = nz * W + nx;
+        if (nx < 0 || nz < 0 || nx >= W || nz >= H || D[nk] !== -1) continue;
+        // o alvo (centro da arena) conta mesmo se tiver algo em cima
+        D[nk] = this.passable(nx, nz) ? D[k] + 1 : -2;
+        if (D[nk] > 0) q.push(nk);
+      }
+    }
+    for (const qq of r.quads) { const k = Math.floor(qq[1]) * W + Math.floor(qq[0]); if (D[k] === -2) { let m = -1; for (const o of [k - 1, k + 1, k - W, k + W]) if (D[o] >= 0 && (m < 0 || D[o] < m)) m = D[o]; D[k] = m < 0 ? -1 : m + 1; } }
+    return D;
+  }
+
   findPath(x0, z0, x1, z1) {
     const r = this.game.room, W = r.w, H = r.h;
     const sx = Math.floor(x0), sz = Math.floor(z0), ex = Math.floor(x1), ez = Math.floor(z1);

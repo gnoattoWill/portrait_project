@@ -95,6 +95,7 @@ A câmera é fixa. Portas só abrem tocando nelas.
 - Mira travada mostra só uma seta acima do alvo.
 - Ao morrer o personagem tomba no lugar e levanta ao renascer.
 - **Densidade máxima de pixels** (Gráficos) limita a resolução real para manter o FPS.
+- **Corte por distância:** como a curvatura é feita no vertex shader, os objetos usam `frustumCulled = false`. Por isso `WorldView.cullFar` manda para a camada 1 (que a câmera não desenha) os objetos, NPCs e blocos do mar além da neblina (`fogFar` + margem), a cada 0,2 s. O mar em volta do mapa é feito em blocos de 32×32 células. Opções em **Tela**: `drawCull` e `drawCullMargin`.
 
 ### Som
 - Efeitos e música sintetizados (Web Audio, sem arquivos). A trilha muda na praia, nos interiores, nas cavernas e no combate. Aba **Som** nas configurações (volumes, ligar/desligar, BPM, passos).

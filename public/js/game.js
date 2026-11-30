@@ -308,6 +308,7 @@ export class Game extends EventTarget {
     // posição salva que ficou dentro de água/parede (a ilha mudou de tamanho): vai para a chegada
     if (this.view.isBlocked(Math.floor(this.player.x), Math.floor(this.player.z), 0)) { this.player.x = r.spawn.x; this.player.z = r.spawn.z; }
     this.ctrl.vx = this.ctrl.vz = 0; this.ctrl.vy = 0; this.ctrl.climb = null;
+    this.player.pose = null; // mudou de lugar: levanta (não chega deitado na missão)
     this.player.py = this.view.heightAt(this.player.x, this.player.z);
     this.portalArmed = false;
     this.camTarget.set(this.player.x, this.player.py, this.player.z);
@@ -916,6 +917,11 @@ export class Game extends EventTarget {
     this.drawDebug(this.clock.elapsedTime);
     this.updateFps(dt);
     this.view.followOcean(this.camTarget.x, this.camTarget.z);
+    if ((this._cullT = (this._cullT || 0) - dt) <= 0) {
+      this._cullT = 0.2;
+      const R = settings.drawCull && this.room?.outdoor ? this.scene.fog.far + settings.drawCullMargin : 0;
+      this.view.cullFar(this.camTarget.x, this.camTarget.z, R, [...this.npcs.list.values()].map(s => s.av));
+    }
     this.updateFade();
     this.renderer.render(this.scene, this.camera);
 

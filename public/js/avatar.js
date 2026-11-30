@@ -645,6 +645,8 @@ export class Avatar {
     }
     if (this.pose === 'lie' && !this.fallen) {
       this.sprite.rotation.z = Math.PI / 2; this.sprite.position.y = this.w * 0.5 + 0.3;
+      // o pivô fica nos pés: deitado, o corpo iria todo para a esquerda; centraliza na cama
+      this.sprite.position.x = Math.cos(camYaw) * this.h * 0.5; this.sprite.position.z = -Math.sin(camYaw) * this.h * 0.5;
       this.weapon.visible = false; if (this.offMesh) this.offMesh.visible = false; for (const hm of this.hands) hm.visible = false;
     }
     const sq2 = this.updateUse(dt, camYaw);

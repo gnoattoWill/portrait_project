@@ -528,6 +528,8 @@ export const SETTINGS_DEF = [
     { key: 'renderScale', label: 'Escala de resolução', type: 'range', min: 0.3, max: 2, step: 0.05, def: 1 },
     { key: 'maxPixelRatio', label: 'Densidade máxima de pixels (limite de FPS)', type: 'range', min: 0.5, max: 4, step: 0.25, def: 2 },
     { key: 'shadows', label: 'Sombras (bolhas)', type: 'bool', def: true },
+    { key: 'drawCull', label: 'Não desenhar o que está além da neblina (mais FPS)', type: 'bool', def: true },
+    { key: 'drawCullMargin', label: 'Margem além da neblina', type: 'range', min: 0, max: 30, step: 1, def: 8 },
     { key: 'spriteRes', label: 'Resolução dos sprites SVG', type: 'select', def: '128', options: [['64', 'Baixa'], ['128', 'Média'], ['256', 'Alta']] },
     { key: 'showGrid', label: 'Grade no modo construção', type: 'bool', def: true },
   ] },

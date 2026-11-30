@@ -1,8 +1,14 @@
 // Versão da build e histórico de mudanças (aparece em Configurações → Versão).
 // A cada build nova: aumentar VERSION e acrescentar uma entrada no topo do CHANGELOG.
-export const VERSION = '0.46';
+export const VERSION = '0.47';
 
 export const CHANGELOG = [
+  { v: '0.47', date: '2026-11-30', items: [
+    'Desempenho nos mapas grandes (100×100): o que está além da neblina deixa de ser desenhado e o mar em volta da ilha foi dividido em blocos. Nas missões caiu de ~400 para ~150 chamadas de desenho e de ~260 mil para ~115 mil triângulos. Dá para desligar em Tela.',
+    'Chefes: a patrulha usava a conta antiga de 9 quadrantes e só visitava parte do mapa de 16 arenas. Agora o chefe patrulha entre as arenas vizinhas pelo caminho e, quando foge, vai para uma arena perto que fique longe do jogador.',
+    'Deitar na cama: o personagem fica centralizado na cama (antes ficava com a cabeça para fora).',
+    'Sentar ou deitar e depois entrar numa missão não deixa mais o personagem chegar deitado.',
+  ] },
   { v: '0.46', date: '2026-11-30', items: [
     'Pontos de ancoragem nos personagens: ombro direito, ombro esquerdo, mão direita e mão esquerda. Os braços são parábolas ligando cada ombro à sua mão. Dá para ajustar a posição dos ombros e mostrar os pontos (Animações).',
     'Aba nova "Chefes" nas configurações: cada chefe com suas habilidades e variáveis (vida, dano, velocidade, tamanho, visão, alcance, ataque escondido, área no chão, efeito e casco), com a opção de personalizar cada um.',

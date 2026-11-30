@@ -112,7 +112,7 @@ export class WorldView {
   clearRoom() {
     for (const g of this.objMeshes.values()) this.root.remove(g);
     this.objMeshes.clear(); this.billboards = [];
-    this.waves = null;
+    this.waves = null; this.oceanChunks = [];
     for (const k of ['groundMesh', 'wallGroup', 'ocean', 'grid']) {
       const m = this[k];
       if (!m) continue;
@@ -206,7 +206,14 @@ export class WorldView {
   buildOcean() {
     const r = this.room;
     const M = 64; // margem de mar em volta do mapa
-    const pos = [], uv = [], idx = [], wpos = [], wuv = [], widx = [];
+    const C = 32; // blocos de 32×32 células: o corte por distância (cullFar) pula os longe
+    const chunks = new Map(); // "cx,cz" -> { pos, uv, idx, wpos, wuv, widx }
+    const chunk = (x, z) => {
+      const k = Math.floor(x / C) + ',' + Math.floor(z / C);
+      let c = chunks.get(k);
+      if (!c) chunks.set(k, c = { cx: (Math.floor(x / C) + 0.5) * C, cz: (Math.floor(z / C) + 0.5) * C, pos: [], uv: [], idx: [], wpos: [], wuv: [], widx: [] });
+      return c;
+    };
     const quad = (P, U, I, x, z, y) => {
       const k = P.length / 3;
       P.push(x, y, z + 1, x + 1, y, z + 1, x + 1, y, z, x, y, z);
@@ -216,33 +223,35 @@ export class WorldView {
     if (r.outdoor) {
       for (let z = -M; z < r.h + M; z++) for (let x = -M; x < r.w + M; x++) {
         if (x >= 0 && z >= 0 && x < r.w && z < r.h) continue;
-        quad(pos, uv, idx, x, z, -0.01);
-        quad(wpos, wuv, widx, x, z, 0.004);
+        const c = chunk(x, z);
+        quad(c.pos, c.uv, c.idx, x, z, -0.01);
+        quad(c.wpos, c.wuv, c.widx, x, z, 0.004);
       }
     }
     // ondas também sobre os tiles de água do mapa
     for (let z = 0; z < r.h; z++) for (let x = 0; x < r.w; x++) {
       const e = this.ts.get(r.ground[z * r.w + x]);
-      if (e && e.walk === false) quad(wpos, wuv, widx, x, z, 0.004);
+      if (e && e.walk === false) { const c = chunk(x, z); quad(c.wpos, c.wuv, c.widx, x, z, 0.004); }
     }
     const mk = (P, U, I) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); return g; };
     const group = new THREE.Group();
-    if (pos.length) {
+    this.oceanChunks = [];
+    const add = (m, c) => { m.frustumCulled = false; m.userData.cx = c.cx; m.userData.cz = c.cz; group.add(m); this.oceanChunks.push(m); };
+    const seaMat = curved(new THREE.MeshBasicMaterial({ color: 0x2b7c98 }));
+    const waveMat = curved(new THREE.MeshBasicMaterial({ map: waveTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    let anySea = false;
+    for (const c of chunks.values()) {
+      if (c.pos.length) { anySea = true; add(new THREE.Mesh(mk(c.pos, c.uv, c.idx), seaMat), c); }
+      if (c.wpos.length) { const m = new THREE.Mesh(mk(c.wpos, c.wuv, c.widx), waveMat); m.renderOrder = 1; add(m, c); }
+    }
+    if (anySea) {
       const e = this.ts.get('deepwater') || [...this.ts.values()].find(t => t.cat === 'ground' && !t.walk);
-      const mat = curved(new THREE.MeshBasicMaterial({ color: 0x2b7c98 }));
-      const m = new THREE.Mesh(mk(pos, uv, idx), mat); m.frustumCulled = false;
-      group.add(m);
-      if (e) drawEntry(e, this.world.sheets, 128, 128).then(c => {
-        const t = canvasTexture(c, { repeat: true });
-        mat.map = t; mat.color.set(0xffffff); mat.needsUpdate = true;
+      if (e) drawEntry(e, this.world.sheets, 128, 128).then(cv => {
+        const t = canvasTexture(cv, { repeat: true });
+        seaMat.map = t; seaMat.color.set(0xffffff); seaMat.needsUpdate = true;
       });
     }
-    if (wpos.length) {
-      const m = new THREE.Mesh(mk(wpos, wuv, widx), curved(new THREE.MeshBasicMaterial({ map: waveTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })));
-      m.frustumCulled = false; m.renderOrder = 1;
-      this.waves = m;
-      group.add(m);
-    }
+    this.waves = { material: waveMat };
     this.ocean = group; this.root.add(group);
   }
 
@@ -358,6 +367,22 @@ export class WorldView {
       if (s) s.position.x = g.userData.shake > 0 ? Math.sin(g.userData.shake * 60) * 0.06 : 0;
       if (g.userData.shake <= 0) this.shaking.delete(id);
     }
+  }
+
+  // Corte por distância: como a curvatura é feita no shader, os objetos têm frustumCulled = false
+  // e seriam todos desenhados. Os que estão além da neblina vão para a camada 1 (a câmera só vê a 0).
+  // Usa camadas, não .visible, para não brigar com quem esconde objetos (interior das casas, mergulho).
+  cullFar(px, pz, R, avatars) {
+    const R2 = R * R, set = (obj, far) => {
+      if (obj.userData.far === far) return;
+      obj.userData.far = far;
+      obj.traverse(o => { if (far) o.layers.set(1); else o.layers.set(0); });
+    };
+    for (const g of this.objMeshes.values()) { const dx = g.position.x - px, dz = g.position.z - pz; set(g, R > 0 && dx * dx + dz * dz > R2); }
+    for (const av of avatars) { const dx = av.x - px, dz = av.z - pz; set(av.group, R > 0 && dx * dx + dz * dz > R2); }
+    // blocos do mar: conta a meia diagonal do bloco (32×32)
+    const Rc = R + 23, Rc2 = Rc * Rc;
+    for (const m of this.oceanChunks || []) { const dx = m.userData.cx - px, dz = m.userData.cz - pz; set(m, R > 0 && dx * dx + dz * dz > Rc2); }
   }
 
   shake(id) {
