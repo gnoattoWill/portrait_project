@@ -441,11 +441,12 @@ export function buildTestRoom(H, world) {
 export function addTraining(H, world, size = 7) {
   const r = world.rooms.main;
   if (!r) return;
+  ensureTerrain(r); // saves salvos guardam só as camadas não vazias (rampas/lajes podem faltar)
   const ts = H.tilesetMap(world.tileset), W = r.w;
   const cx = Math.floor(r.w / 2), cz = Math.floor(r.h / 2) + 1, h = Math.floor(size / 2);
   const x0 = cx - h, z0 = cz - h, x1 = cx + h, z1 = cz + h;
   for (const [id, o] of Object.entries(r.objects)) if (o.x >= x0 - 1 && o.x <= x1 + 1 && o.z >= z0 - 1 && o.z <= z1 + 1 && !o.link) delete r.objects[id];
-  for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const k = z * W + x; r.ground[k] = (x + z) % 2 ? 'path' : 'wood'; if (r.lv) { r.lv[k] = 0; r.plat[k] = 0; r.ramp[k] = 0; } }
+  for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const k = z * W + x; r.ground[k] = (x + z) % 2 ? 'path' : 'wood'; r.lv[k] = 0; r.plat[k] = 0; r.ramp[k] = 0; }
   for (const [x, z] of [[x0 - 1, z0 - 1], [x1 + 1, z0 - 1], [x0 - 1, z1 + 1], [x1 + 1, z1 + 1]]) { const o = { id: H.makeId('o'), t: 'fence', x, z }; if (ts.has('fence') && H.canPlace(r, o, ts)) r.objects[o.id] = o; }
   const sign = { id: H.makeId('o'), t: 'sign', x: x1 + 1, z: z1 + 2, label: 'Quadrado de treino: aqui você pega a arma e pode lutar.' };
   if (ts.has('sign') && H.canPlace(r, sign, ts)) r.objects[sign.id] = sign;

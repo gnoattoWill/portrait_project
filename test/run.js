@@ -33,4 +33,9 @@ const re = normalizeWorld(JSON.parse(JSON.stringify(w)));
 assert.deepEqual(Object.keys(re.rooms), Object.keys(w.rooms));
 assert.ok(w.rooms.main.w === 38 && Object.values(w.rooms.main.npcs).every(n => n.role), 'hub compacto só com NPCs novos');
 for (const r of Object.values(w.rooms)) for (const e of Object.values(r.objects)) if (e.link?.room === 'main') assert.ok(e.link.x < 38 && e.link.z < 34, 'volta para dentro do hub');
+// save da 0.42 (mundo v11, camadas vazias removidas) ganha o quadrado de treino sem erro
+const v11 = JSON.parse(JSON.stringify(w)); v11.version = 11; delete v11.rooms.main.training;
+for (const k of ['ramp', 'plat', 'wm', 'pm']) delete v11.rooms.main[k];
+const m11 = normalizeWorld(v11);
+assert.ok(m11.rooms.main.training, 'quadrado de treino em save antigo');
 console.log('ok: todos os testes passaram');

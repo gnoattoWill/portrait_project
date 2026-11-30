@@ -1,8 +1,11 @@
 // Versão da build e histórico de mudanças (aparece em Configurações → Versão).
 // A cada build nova: aumentar VERSION e acrescentar uma entrada no topo do CHANGELOG.
-export const VERSION = '0.43';
+export const VERSION = '0.44';
 
 export const CHANGELOG = [
+  { v: '0.44', date: '2026-11-30', items: [
+    'Correção: saves da versão 0.42 davam erro ao carregar (o quadrado de treino era criado numa camada do mapa que não existia no save).',
+  ] },
   { v: '0.43', date: '2026-11-30', items: [
     'Personagens e NPCs de volta ao formato anterior (sem as 8 direções, sem os braços e sem afinar os bichos; dá para religar em Configurações → Animações).',
     'Na vila, o toque interage com os NPCs (sem travar mira) e eles ganham prioridade sobre os objetos ao lado (bigorna, balcão, mesa).',
