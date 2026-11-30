@@ -817,7 +817,7 @@ export class UI {
       const sl = slots[this.invIdx], it = sl && (ITEMS[sl.id] || { name: sl.id, svg: '<svg xmlns="http://www.w3.org/2000/svg"/>' });
       const eq = sl && (g.inv.weapon === sl.id || g.inv.hat === sl.id || g.inv.armor === sl.id);
       el.replaceChildren(h('div', { class: 'isq' + (eq ? ' eq' : '') + (sl ? '' : ' empty') + (dir ? (dir > 0 ? ' down' : ' up') : ''), title: it ? it.name : 'Sem itens' },
-        it ? h('img', { src: svgToDataUrl(it.svg), alt: it.name, class: it.kind === 'weapon' && !['sword_shield', 'spear_shield', 'dual', 'gloves'].includes(it.wtype) ? 'tall' : '' }) : h('span', {}, '·'),
+        it ? h('img', { src: svgToDataUrl(it.svg), alt: it.name, class: it.kind === 'weapon' && !['sword_shield', 'spear_shield', 'dual'].includes(it.wtype) ? 'tall' : '' }) : h('span', {}, '·'),
         sl && sl.n > 1 ? h('b', {}, '×' + sl.n) : null));
       return;
     }
@@ -897,7 +897,7 @@ export class UI {
     const g = this.game, hidden = [g.player, g.titleAv].filter(a => a?.group.visible);
     hidden.forEach(a => a.setVisible(false));
     document.body.classList.add('customizing');
-    const HEAD = new Set(['hair', 'hairColor', 'eyes', 'mouth', 'glasses', 'beard', 'hat', 'hatColor', 'head']);
+    const HEAD = new Set(['hair', 'hairColor', 'eyes', 'mouth', 'glasses', 'beard', 'hat', 'hatColor', 'head', 'nose', 'ears', 'brows', 'tattoo']);
     // miniatura do personagem com a opção (cabeça para cabelo/rosto/chapéu; corpo para roupa)
     const thumb = (k, v) => { const svg = lookSvg({ ...L, [k]: v }); return svgToDataUrl(HEAD.has(k) ? svg.replace('viewBox="0 0 64 96"', 'viewBox="6 2 52 54"') : svg); };
     const img = h('img', { alt: 'personagem' });
@@ -907,6 +907,7 @@ export class UI {
         h('button', { class: 'btn', onclick: () => { showBack = !showBack; draw(); } }, '↻ Virar')),
       side);
     const close = () => { panel.remove(); document.body.classList.remove('customizing'); hidden.forEach(a => a.setVisible(true)); };
+    onSettings(() => { if (panel.isConnected) draw(); }); // mudou o corpo nas configurações: redesenha o modelo
     const label = (k) => { const o = LOOK_OPTIONS[k]; return o.type === 'color' ? '' : (o.options.find(x => x[0] === L[k])?.[1] || ''); };
     const draw = () => {
       img.src = svgToDataUrl(lookSvg(L, 0, showBack));
@@ -918,26 +919,30 @@ export class UI {
           h('div', { class: 'cust-actions' },
             h('button', { onclick: () => { const R = randomLook(); if (opt.wardrobe) for (const k of Object.keys(LOOK_OPTIONS)) if (LOOK_OPTIONS[k].cloth) R[k] = L[k]; L = normalizeLook({ ...R, voice: L.voice, hand: L.hand }); draw(); } }, h('span', {}, '🎲'), 'Aleatório'),
             opt.create ? h('button', { onclick: async () => { const n = await this.prompt('Nome do personagem:', settings.playerName); if (n) { setSetting('playerName', n.slice(0, 20)); panel.querySelector('.cust-name').textContent = n.slice(0, 20); } } }, h('span', {}, '✏️'), 'Nome') : null,
+            settings.custSettingsBtn ? h('button', { onclick: () => this.openSettings(Math.max(0, SETTINGS_CATS.indexOf('Animações'))) }, h('span', {}, '⚙️'), 'Configurações') : null,
             h('button', { onclick: close }, h('span', {}, '✕'), opt.create ? 'Voltar' : 'Cancelar'),
             h('button', { class: 'primary', onclick: () => { close(); onSave(L); } }, h('span', {}, '✔'), opt.create ? 'Começar!' : 'Salvar')));
         return;
       }
       const o = LOOK_OPTIONS[cat];
       const back = h('button', { onclick: () => { cat = null; draw(); } }, h('span', {}, '←'), 'Voltar');
+      // grade de 2 colunas: miniatura grande + nome; ✓ no item escolhido
+      const tile = ({ img: src, icon, sw, title, on, onClick }) => h('button', { class: 'ctile' + (on ? ' on' : ''), onclick: onClick },
+        src ? h('img', { src, alt: '' }) : sw ? h('i', { class: 'ctile-sw', style: `background:${sw}` }) : h('span', { class: 'ctile-ic' }, icon || '•'), h('small', {}, title));
       let body;
-      if (o.type === 'color') body = h('div', { class: 'cust-swatches' },
-        ...o.swatches.map(c => h('button', { class: 'swatch' + (L[cat] === c ? ' on' : ''), style: `background:${c}`, title: c, onclick: () => { L[cat] = c; draw(); } })),
-        h('input', { type: 'color', value: L[cat], title: 'Outra cor', oninput: e => { L[cat] = e.target.value; img.src = svgToDataUrl(lookSvg(L, 0, showBack)); }, onchange: () => draw() }));
+      if (o.type === 'color') body = h('div', { class: 'cust-grid' },
+        ...o.swatches.map(c => tile({ sw: c, title: c, on: L[cat] === c, onClick: () => { L[cat] = c; draw(); } })),
+        h('label', { class: 'ctile' }, h('input', { type: 'color', value: L[cat], oninput: e => { L[cat] = e.target.value; img.src = svgToDataUrl(lookSvg(L, 0, showBack)); }, onchange: () => draw() }), h('small', {}, 'Outra cor')));
       else if (opt.wardrobe && o.cloth) { // roupas do guarda-roupa (itens que você tem) + tirar a peça
         const keys = [...new Set([clothOf(L, cat), ...opt.wardrobe])].map(parseCloth).filter(c => c && c.slot === cat);
         const cur = clothOf(L, cat);
-        body = h('div', { class: 'wlist' }, [
-          ...(CLOTH_REMOVABLE[cat] ? [this.wbtn({ icon: '🚫', title: CLOTH_REMOVABLE[cat], check: L[cat] === 'none', onClick: () => { L[cat] = 'none'; draw(); } })] : []),
+        body = h('div', { class: 'cust-grid' }, [
+          ...(CLOTH_REMOVABLE[cat] ? [tile({ icon: '🚫', title: CLOTH_REMOVABLE[cat], on: L[cat] === 'none', onClick: () => { L[cat] = 'none'; draw(); } })] : []),
           ...keys.map(c => { const k = clothKey(c.slot, c.style, c.color), Lw = wearCloth(L, k);
-            return this.wbtn({ img: svgToDataUrl(HEAD.has(cat) ? lookSvg(Lw).replace('viewBox="0 0 64 96"', 'viewBox="6 2 52 54"') : lookSvg(Lw)), title: o.options.find(x => x[0] === c.style)[1], lines: c.color ? [h('i', { class: 'cust-dot', style: `background:${c.color}` })] : [], check: L[cat] !== 'none' && cur === k, onClick: () => { L = normalizeLook(Lw); draw(); } }); }),
-          h('p', { class: 'muted' }, 'Mais roupas na loja da costureira.')]);
+            return tile({ img: svgToDataUrl(HEAD.has(cat) ? lookSvg(Lw).replace('viewBox="0 0 64 96"', 'viewBox="6 2 52 54"') : lookSvg(Lw)), title: o.options.find(x => x[0] === c.style)[1], on: L[cat] !== 'none' && cur === k, onClick: () => { L = normalizeLook(Lw); draw(); } }); }),
+          h('p', { class: 'muted span2' }, 'Mais roupas na loja da costureira.')]);
       }
-      else body = h('div', { class: 'wlist' }, o.options.map(([v, l]) => this.wbtn({ icon: cat === 'voice' ? '🔊' : cat === 'hand' ? (v === 'left' ? '🫲' : '🫱') : '', img: cat === 'voice' || cat === 'hand' ? null : thumb(cat, v), title: l, check: L[cat] === v,
+      else body = h('div', { class: 'cust-grid' }, o.options.map(([v, l]) => tile({ icon: cat === 'voice' ? '🔊' : cat === 'hand' ? (v === 'left' ? '🫲' : '🫱') : '', img: cat === 'voice' || cat === 'hand' ? null : thumb(cat, v), title: l, on: L[cat] === v,
         onClick: () => { L[cat] = v; if (cat === 'voice') sound.voice('Olá! Tudo bem por aqui?', v); draw(); } })));
       side.replaceChildren(h('div', { class: 'who' }, (o.icon || '') + ' ' + o.label, h('small', {}, cat === 'voice' ? 'Toque para ouvir' : 'Toque para escolher')), body, back);
     };

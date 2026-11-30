@@ -133,7 +133,7 @@ export class Game extends EventTarget {
     av.setProfile('', l);
     const w = inv.weapon && ITEMS[inv.weapon]?.wtype ? inv.weapon : 'sword_shield', ws = weaponStats(w);
     av.weaponRanged = false;
-    av.setWeapon(weaponSvg(w), ws ? { len: ws.len, wid: ws.wid, offhand: ws.offhand, twoHanded: ws.twoHanded, gloves: ws.gloves, color: ITEMS[w].blade } : {});
+    av.setWeapon(weaponSvg(w), ws ? { len: ws.len, wid: ws.wid, offhand: ws.offhand, twoHanded: ws.twoHanded } : {});
     av.setVisible(true);
   }
   attractFrame(dt) {
@@ -1421,7 +1421,7 @@ export class Game extends EventTarget {
   updateWeapon() {
     if (this.player) this.player.weaponRanged = !!ITEMS[this.inv.weapon]?.ranged;
     const ws = this.inv.weapon ? weaponStats(this.inv.weapon) : null;
-    this.player?.setWeapon(this.inv.weapon ? weaponSvg(this.inv.weapon) : null, ws ? { len: ws.len, wid: ws.wid, offhand: ws.offhand, twoHanded: ws.twoHanded, gloves: ws.gloves, color: ITEMS[this.inv.weapon].blade } : {});
+    this.player?.setWeapon(this.inv.weapon ? weaponSvg(this.inv.weapon) : null, ws ? { len: ws.len, wid: ws.wid, offhand: ws.offhand, twoHanded: ws.twoHanded } : {});
   }
 
   // ---------------- arsenal, loja, ferreiro e missões ----------------
@@ -1750,7 +1750,7 @@ export class Game extends EventTarget {
     const dmg = (ws ? ws.damage : (settings.attackDamage + (weapon?.damage || 0)) * settings.playerDmgScale) * (settings.godMode ? settings.godDamage : 1);
     const bonus = style === 'spin' || style === 'slam' ? dmg * 0.5 : 0; // finalizador do combo bate mais forte
     // peso: armas grandes batem mais "pesado" (mais trava, tremor e empurrão)
-    this.hitWeight = { greatsword: 1.5, cleaver: 1.4, spear_shield: 1.15, sword_shield: 1, dual_swords: 0.8, boxing_gloves: 0.7 }[this.inv.weapon] || 1;
+    this.hitWeight = { greatsword: 1.5, cleaver: 1.4, spear_shield: 1.15, sword_shield: 1, dual_swords: 0.8 }[this.inv.weapon] || 1;
     const knock = (ws ? ws.knock : settings.knockback) * settings.hitKnockMul / 100;
     const doHit = () => {
       this.npcs.knock = knock;

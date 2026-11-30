@@ -5,7 +5,7 @@ import { svgCanvas, canvasTexture, drawEntry, entryAspect, hueCanvas } from './t
 import { lookSvg, normalizeLook, handSvg, torsoShape, torsoKey, sleeveOf, EXPRESSIONS } from './character.js';
 import { shadowTexture } from './renderer.js';
 import { settings } from './settings.js';
-import { SHIELD_SVG, gloveSvg } from './items.js';
+import { SHIELD_SVG } from './items.js';
 
 const texCache = new Map();
 function avatarTextures(look, hue = 0) {
@@ -81,7 +81,6 @@ const unitGeo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
 const shadowGeo = new THREE.PlaneGeometry(0.75, 0.5).rotateX(-Math.PI / 2);
 
 let slashTex = null;
-const gloveTex = new Map(); // svg da luva → Promise<textura>
 function slashTexture() {
   if (slashTex) return slashTex;
   slashTex = { tex: null };
@@ -174,7 +173,7 @@ export class Avatar {
     this.tex.ready.then(() => {
       this.applyTex(true);
       this.faceMat.map = this.tex.face; this.faceMat.needsUpdate = true;
-      if (!this.gloves) { this.handMat.map = this.tex.hand; this.handMat.needsUpdate = true; }
+      this.handMat.map = this.tex.hand; this.handMat.needsUpdate = true;
       this.armSkinMat.map = this.tex.armSkin; this.armSkinMat.needsUpdate = true;
       this.armSleeveMat.map = this.tex.armSleeve; this.armSleeveMat.needsUpdate = true;
     });
@@ -416,28 +415,12 @@ export class Avatar {
   setWeapon(svg, meta = {}) {
     this.wMeta = svg ? meta : {};
     this.setOffhand(svg ? meta.offhand : null);
-    this.setGloves(svg && meta.gloves ? meta.color || '#d0302a' : null);
-    if (svg && meta.gloves) svg = null; // luvas: sem malha de arma, as mãos viram as luvas
     if (!svg) { this.weapon.visible = false; this.weaponKey = null; return; }
     if (this.weaponKey === svg) return;
     this.weaponKey = svg;
     svgCanvas(svg, 64, 192).then(c => {
       if (this.weaponKey !== svg) return;
       this.weaponMat.map = canvasTexture(c); this.weaponMat.needsUpdate = true; this.weapon.visible = true;
-    });
-  }
-
-  // luvas de boxe: troca a textura das mãos (e elas ficam maiores)
-  setGloves(color) {
-    this.gloves = color;
-    const key = color || '';
-    if (this._gloveKey === key) return;
-    this._gloveKey = key;
-    if (!color) { if (this.tex?.hand) { this.handMat.map = this.tex.hand; this.handMat.needsUpdate = true; } return; }
-    const svg = gloveSvg(color);
-    (gloveTex.get(svg) || gloveTex.set(svg, svgCanvas(svg, 96, 96).then(c => canvasTexture(c))).get(svg)).then(t => {
-      if (this._gloveKey !== key) return;
-      this.handMat.map = t; this.handMat.needsUpdate = true;
     });
   }
 
@@ -626,13 +609,6 @@ export class Avatar {
       // mãos: a da arma segura o cabo; a outra balança do lado oposto
       const [h1, h2] = this.hands;
       h1.visible = h2.visible = true;
-      // guarda de boxe: which = 1 (mão da arma) / -1 (a outra); um pouco para a frente e na altura do queixo
-      const guard = (hm, which) => {
-        const fx = Math.sin(this.rot), fz = Math.cos(this.rot), dd = this._dd ?? 0, side2 = dd === 2;
-        const bounce = Math.sin(performance.now() / 260 + (which > 0 ? 0 : 1.6)) * 0.012 + (moving ? Math.sin(this.walkT * Math.PI * 2) * 0.012 : 0);
-        const lat = which * hw * (side2 ? 0.045 : 0.15), fwd = settings.guardForward;
-        hm.position.set(fx * fwd + lat, settings.guardHeight + bob + bounce + (which > 0 ? 0 : -0.03), fz * fwd + (side2 ? which * 0.03 : 0));
-      };
       const swingArm = moving ? Math.sin(this.walkT * Math.PI) * 0.05 * (running ? 1.8 : 1) : 0;
       if (this.climbing) {
         // escalando: mãos para cima, uma de cada vez
@@ -654,14 +630,10 @@ export class Avatar {
         const [hp, ho] = this.punchSide ? [h1, h2] : [h2, h1];
         hp.position.set(bx * r + px, HAND_Y - 0.06 + bob, bz * r + pz + 0.06);
         hp.scale.setScalar(1 + Math.sin(t0 * Math.PI) * 0.6);
-        if (this.gloves) guard(ho, ho === h1 ? 1 : -1); // a outra luva fica em guarda
-        else ho.position.set(-side * 0.28 * (bz >= 0 ? 1 : -1), 0.52 + bob, 0.03);
+        ho.position.set(-side * 0.28 * (bz >= 0 ? 1 : -1), 0.52 + bob, 0.03);
         ho.scale.setScalar(1);
-      } else if (((this.sheath && this.sheath !== 'hidden' && this.weaponKey && !(this.attackT > 0)) || this.gloves) && settings.guardPose && !this.climbing) {
-        // arma guardada (ou luvas): mãos fechadas em guarda, na frente do queixo, como no boxe
-        h1.scale.setScalar(1); h2.scale.setScalar(1);
-        guard(h1, 1); guard(h2, -1);
-      } else if (this.weaponKey) {
+      } else if (this.weaponKey && !(this.sheath && this.sheath !== 'hidden' && !(this.attackT > 0))) {
+        // arma na mão (guardada: cai no caso de baixo, mãos para baixo dos lados do corpo)
         h1.scale.setScalar(1); h2.scale.setScalar(1);
         h1.position.set(gx, gy, this.facingBack ? Math.min(gz, 0) - 0.04 : gz + 0.03); // a mão segura a arma onde ela está
         const M = this.wMeta || {};
@@ -675,7 +647,6 @@ export class Avatar {
         h1.position.set(0.3 * hw, 0.5 + bob + swingArm + Math.sin(this.walkT * 2.2) * 0.015, 0.03);
         h2.position.set(-0.3 * hw, 0.5 + bob - swingArm - Math.sin(this.walkT * 2.2) * 0.015, 0.03);
       }
-      if (this.gloves) { const gs = (settings.w_gloves_size || 150) / 100; for (const hm of [h1, h2]) { hm.scale.multiplyScalar(gs); if (hm.position.x * Math.cos(camYaw) - hm.position.z * Math.sin(camYaw) < 0) hm.scale.x *= -1; } } // a luva da esquerda da tela é espelhada
       h1.rotation.y = h2.rotation.y = camYaw;
     }
     let sq = this.kind === 'creature' && moving ? 1 + Math.sin(this.walkT * Math.PI * 2) * 0.1 : 1 + bob * 0.6;

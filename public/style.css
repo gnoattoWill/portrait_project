@@ -98,6 +98,7 @@ body.talking #hud-right, body.talking #hpbar, body.talking #stbar, body.talking 
 
 /* modal */
 #modal { position: fixed; inset: 0; background: rgba(30, 20, 10, .45); display: flex; align-items: center; justify-content: center; z-index: 30; padding: 12px; }
+body.customizing #modal { z-index: 45; } /* configurações abertas pelo atalho da criação de personagem ficam por cima */
 #modal .box { background: var(--panel); border-radius: 22px; width: min(720px, 100%); max-height: calc(100vh - 24px); display: flex; flex-direction: column; box-shadow: var(--shadow); }
 #modal header { display: flex; align-items: center; padding: 12px 16px; border-bottom: 2px solid var(--border); }
 #modal header h2 { margin: 0; flex: 1; font-size: 20px; }
@@ -593,6 +594,15 @@ body:has(#cutscene) #gesthint, body:has(#cutscene) #tabbar, body:has(#cutscene) 
 #custpanel .cust-side { flex: 0 0 min(230px, 50vw); display: flex; flex-direction: column; gap: 8px; justify-content: center; min-height: 0; }
 #custpanel .who { background: rgba(20,16,14,.72); color: #fff7e6; border-radius: 12px; padding: 8px 12px; font-weight: 800; }
 #custpanel .who small { display: block; font-weight: 600; opacity: .8; font-size: 12px; }
+#custpanel .cust-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; overflow-y: auto; max-height: 64vh; padding: 2px; align-content: start; }
+#custpanel .cust-grid .ctile { flex-direction: column; justify-content: center; gap: 2px; padding: 5px 4px 6px; text-align: center; min-height: 86px; }
+#custpanel .cust-grid .ctile img { width: 64px; height: 64px; object-fit: contain; }
+#custpanel .cust-grid .ctile small { font-size: 11px; font-weight: 700; line-height: 1.1; }
+#custpanel .cust-grid .ctile.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset, var(--shadow); }
+#custpanel .cust-grid .ctile-sw { width: 46px; height: 46px; border-radius: 50%; border: 2px solid #24323a; }
+#custpanel .cust-grid .ctile-ic { font-size: 30px; }
+#custpanel .cust-grid input[type=color] { width: 46px; height: 46px; border: 0; padding: 0; background: none; }
+#custpanel .cust-grid .span2 { grid-column: 1 / -1; }
 #custpanel .wlist { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; max-height: 62vh; padding: 2px; }
 #custpanel button { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-radius: 12px; border: 2px solid #24323a; background: var(--panel); font: 800 14px/1.1 inherit; color: #24323a; box-shadow: var(--shadow); text-align: left; }
 #custpanel button.primary { background: var(--accent); color: #fff; border-color: #246a74; }

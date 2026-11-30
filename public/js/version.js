@@ -1,8 +1,16 @@
 // Versão da build e histórico de mudanças (aparece em Configurações → Versão).
 // A cada build nova: aumentar VERSION e acrescentar uma entrada no topo do CHANGELOG.
-export const VERSION = '0.50';
+export const VERSION = '0.51';
 
 export const CHANGELOG = [
+  { v: '0.51', date: '2026-11-30', items: [
+    'Criação de personagem: o modelo agora aparece com braços (curva do ombro até a mão, com a manga da roupa).',
+    'Criação de personagem: lista do que customizar e, ao tocar, grade de 2 colunas com as opções.',
+    'Atalho ⚙️ Configurações na criação de personagem (dá para desligar em Jogo). Mudar o corpo nas configurações redesenha o modelo na hora.',
+    'Opções novas: nariz (7), orelhas (5), sobrancelhas (7) e tatuagens no rosto (9).',
+    'Cabelo de costas: na diagonal aparecia uma faixa de pele; cabelos compridos de costas tinham uma faixa atravessada. Corrigido.',
+    'Removida a arma luvas de boxe. Com a arma guardada, as mãos ficam para baixo, dos lados do corpo (sem a guarda de boxe).',
+  ] },
   { v: '0.50', date: '2026-11-30', items: [
     'Janelas e janelões com vidro azul transparente (cor e opacidade em Mundo).',
     'Arma nova: luvas de boxe. Socos alternando as mãos; a outra mão fica em guarda. Números na aba Armas; o ferreiro faz.',
