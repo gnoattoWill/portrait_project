@@ -1,8 +1,17 @@
 // Versão da build e histórico de mudanças (aparece em Configurações → Versão).
 // A cada build nova: aumentar VERSION e acrescentar uma entrada no topo do CHANGELOG.
-export const VERSION = '0.54';
+export const VERSION = '0.55';
 
 export const CHANGELOG = [
+  { v: '0.55', date: '2026-12-01', items: [
+    'O menu Personagem dentro do jogo agora é o mesmo da criação de personagem (com roupa e calça); orelhas e barba foram para dentro de Rosto.',
+    'Aleatório não escolhe mais óculos, chapéu, tatuagem nem acessórios.',
+    'Contorno do braço volta como antes, mas some nas pontas (ombro e mão) e ganha uma linha na barra da manga.',
+    'Cabelo curto: borda na cor da pele em volta da orelha; cabelo longo: o cabelo fica por cima da orelha.',
+    'A parte de trás do cabelo fica atrás do tronco (de frente, por cima dele).',
+    'O cabelo e o chapéu se ajustam ao formato da cabeça (a cabeça não atravessa mais o cabelo).',
+    'Armas de duas mãos (cutelo, espadão): a mão de apoio fica no cabo em todas as direções.',
+  ] },
   { v: '0.54', date: '2026-12-01', items: [
     'Criação de personagem: começa com a primeira opção de cada item (e a primeira cor de cada paleta), em vez de um visual aleatório. O botão 🎲 Aleatório continua.',
     '"Personagem deste save" (tela inicial → Opções) usa a mesma lista da criação: Rosto agrupado, cores nas grades e sem óculos, chapéu, tatuagem e acessórios.',

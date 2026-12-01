@@ -282,7 +282,7 @@ export class UI {
       rooms: () => this.openRooms(),
       tileset: () => this.openTileset(),
       settings: () => this.openSettings(),
-      character: () => this.openCustomizer(this.game.look, l => this.game.setLook(l), 'Seu personagem', { wardrobe: this.game.stats.wardrobe || [] }),
+      character: () => this.openCustomizer(this.game.look, l => this.game.setLook(l), 'Seu personagem', { saveChar: true }),
       npcs: () => this.openNpcs(),
       menu: () => this.openMenu(),
     };
@@ -899,7 +899,7 @@ export class UI {
     const label = (k) => { const o = LOOK_OPTIONS[k]; return o.type === 'color' ? '' : (o.options.find(x => x[0] === L[k])?.[1] || ''); };
     // cores ficam dentro da grade da parte (cabelo → cor do cabelo...); o rosto é um grupo com as partes dele
     const COLOR_OF = { hair: 'hairColor', shirt: 'shirtColor', pants: 'pantsColor', hat: 'hatColor' };
-    const FACE = ['head', 'hair', 'brows', 'eyes', 'nose', 'mouth'];
+    const FACE = ['head', 'hair', 'brows', 'eyes', 'nose', 'mouth', 'ears', 'beard'];
     const HIDE_CREATE = new Set(['glasses', 'hat', 'tattoo', 'accessory']); // na criação: só o corpo (o resto vem depois)
     const tile = ({ img: src, icon, sw, title, on, onClick }) => h('button', { class: 'ctile' + (on ? ' on' : ''), onclick: onClick },
       src ? h('img', { src, alt: '' }) : sw ? h('i', { class: 'ctile-sw', style: `background:${sw}` }) : h('span', { class: 'ctile-ic' }, icon || '•'), h('small', {}, title));
@@ -918,13 +918,13 @@ export class UI {
           if ((opt.create || opt.saveChar) && HIDE_CREATE.has(k)) return false; // criação e personagem do save: sem óculos, chapéu, tatuagem e acessórios
           return !(opt.wardrobe && o.cloth && o.type === 'color');
         });
-        const faceBtn = this.wbtn({ icon: '🙂', img: svgToDataUrl(lookSvg(L).replace('viewBox="0 0 64 96"', 'viewBox="6 2 52 54"')), title: 'Rosto', lines: ['formato, cabelo, sobrancelhas, olhos, nariz e boca'], onClick: () => { cat = '@face'; draw(); } });
+        const faceBtn = this.wbtn({ icon: '🙂', img: svgToDataUrl(lookSvg(L).replace('viewBox="0 0 64 96"', 'viewBox="6 2 52 54"')), title: 'Rosto', lines: ['formato, cabelo, sobrancelhas, olhos, nariz, boca, orelhas e barba'], onClick: () => { cat = '@face'; draw(); } });
         const list = keys.map(catBtn); list.splice(1, 0, faceBtn); // logo depois da pele
         side.replaceChildren(
           h('div', { class: 'who' }, 'Personalizar', h('small', {}, 'Escolha o que mudar')),
           h('div', { class: 'wlist' }, list),
           h('div', { class: 'cust-actions' },
-            h('button', { onclick: () => { const R = randomLook(); if (opt.wardrobe) for (const k of Object.keys(LOOK_OPTIONS)) if (LOOK_OPTIONS[k].cloth) R[k] = L[k]; if (opt.create || opt.saveChar) for (const k of HIDE_CREATE) R[k] = L[k]; L = normalizeLook({ ...R, voice: L.voice, hand: L.hand }); draw(); } }, h('span', {}, '🎲'), 'Aleatório'),
+            h('button', { onclick: () => { const R = randomLook(); if (opt.wardrobe) for (const k of Object.keys(LOOK_OPTIONS)) if (LOOK_OPTIONS[k].cloth) R[k] = L[k]; for (const k of HIDE_CREATE) R[k] = L[k]; /* aleatório não escolhe óculos, chapéu, tatuagem nem acessórios */ L = normalizeLook({ ...R, voice: L.voice, hand: L.hand }); draw(); } }, h('span', {}, '🎲'), 'Aleatório'),
             opt.create ? h('button', { onclick: async () => { const n = await this.prompt('Nome do personagem:', settings.playerName); if (n) { setSetting('playerName', n.slice(0, 20)); panel.querySelector('.cust-name').textContent = n.slice(0, 20); } } }, h('span', {}, '✏️'), 'Nome') : null,
             settings.custSettingsBtn ? h('button', { onclick: () => this.openSettings(Math.max(0, SETTINGS_CATS.indexOf('Animações'))) }, h('span', {}, '⚙️'), 'Configurações') : null,
             h('button', { onclick: close }, h('span', {}, '✕'), opt.create ? 'Voltar' : 'Cancelar'),
@@ -1765,7 +1765,7 @@ export class UI {
     const online = g.mode === 'online';
     const tile = (icon, label, fn) => h('button', { class: 'mtile', onclick: () => { this.closeModal(); fn(); } }, h('span', {}, icon), label);
     const grid = h('div', { class: 'mgrid' },
-      tile('👤', 'Personagem e roupas', () => this.openCustomizer(g.look, l => g.setLook(l), 'Seu personagem', { wardrobe: g.stats.wardrobe || [] })),
+      tile('👤', 'Personagem', () => this.openCustomizer(g.look, l => g.setLook(l), 'Seu personagem', { saveChar: true })), // o mesmo menu da criação
       tile('😊', 'Expressões', () => this.openEmotes()),
       tile('⚡', settings.godMode ? 'God mode: LIGADO' : 'God mode: desligado', () => { setSetting('godMode', !settings.godMode); this.toast(settings.godMode ? 'God mode ligado' : 'God mode desligado'); this.closeModal(); }),
       g.roomId === 'sala_testes' ? tile('🧪', 'Criar na sala', () => this.openTestPanel()) : null,

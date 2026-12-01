@@ -133,6 +133,14 @@ export class Avatar {
       g.setIndex(idx);
       const m = new THREE.Mesh(g, this.armRibbonMat); m.frustumCulled = false; m.visible = false; this.group.add(m); return m;
     }));
+    // linha da barra da manga (atravessa o braço onde a manga termina)
+    for (const arm of this.arms) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(12), 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(12).fill(0.14), 3));
+      g.setIndex([0, 1, 2, 1, 3, 2]);
+      const m = new THREE.Mesh(g, this.armRibbonMat); m.frustumCulled = false; m.visible = false; this.group.add(m); arm.push(m);
+    }
     this.blinkCd = 2 + Math.random() * 3; this.blinkNow = 0; this.talkUntil = 0; this.dir8 = 0;
     this.wAng = 0; this.faceX = 0; this.faceY = 0;
     // malha do rastro (espaço do mundo)
@@ -299,8 +307,8 @@ export class Avatar {
   // um braço: parábola do ombro até a mão, caindo um pouco no meio (cotovelo)
   // layer: 1 = na frente do tronco, -1 = atrás; arch: arco para cima (côncava para baixo) em vez de cair no meio
   updateArm(arm, S, H, show, layer = 1, arch = false) {
-    const [line, fill] = arm;
-    line.visible = fill.visible = !!show;
+    const [line, fill, cuff] = arm;
+    line.visible = fill.visible = !!show; cuff.visible = false;
     if (!show) return;
     const q = Avatar.camQuat;
     // tudo no plano em pé do corpo: fwd = direção horizontal da câmera (normal da folha); para cima no mundo
@@ -321,16 +329,28 @@ export class Avatar {
       const pos = m.geometry.attributes.position.array, col = m.geometry.attributes.color.array;
       for (let i = 0; i <= ARM_SEG; i++) {
         const u = i / ARM_SEG, a = (1 - u) * (1 - u), b2 = 2 * (1 - u) * u, d = u * u;
+        // sem contorno nas pontas (ombro e mão): a faixa escura afina até a largura do braço
+        const tp = Math.min(1, Math.min(u, 1 - u) / Math.max(0.01, settings.armOutlineFade)), ww = m === line ? settings.armWidth + stroke * 2 * tp * tp * (3 - 2 * tp) : w;
         const px = S.x * a + C.x * b2 + H.x * d, py = S.y * a + C.y * b2 + H.y * d, pz = S.z * a + C.z * b2 + H.z * d;
         // tangente para a largura
         const tx = 2 * (1 - u) * (C.x - S.x) + 2 * u * (H.x - C.x), ty = 2 * (1 - u) * (C.y - S.y) + 2 * u * (H.y - C.y), tz = 2 * (1 - u) * (C.z - S.z) + 2 * u * (H.z - C.z);
-        _n.set(ty * fwd.z - tz * fwd.y, tz * fwd.x - tx * fwd.z, tx * fwd.y - ty * fwd.x).normalize().multiplyScalar(w / 2);
+        _n.set(ty * fwd.z - tz * fwd.y, tz * fwd.x - tx * fwd.z, tx * fwd.y - ty * fwd.x).normalize().multiplyScalar(ww / 2);
         const ox = fwd.x * dz, oy = fwd.y * dz, oz = fwd.z * dz; // pos - fwd·dz: dz > 0 aproxima da câmera
         pos.set([px + _n.x - ox, py + _n.y - oy, pz + _n.z - oz, px - _n.x - ox, py - _n.y - oy, pz - _n.z - oz], i * 6);
         const cc = m === line ? K : (u < sleeveL && P ? P : Sk);
         col.set([cc.r, cc.g, cc.b, cc.r, cc.g, cc.b], i * 6);
       }
       m.geometry.attributes.position.needsUpdate = true; m.geometry.attributes.color.needsUpdate = true;
+    }
+    // barra da manga: linha escura atravessada no ponto onde a manga acaba
+    if (settings.armCuffLine && sleeveL > 0 && sleeveL < 1 && this.look?.shirt !== 'none') {
+      const u = sleeveL, a = (1 - u) * (1 - u), b2 = 2 * (1 - u) * u, d = u * u;
+      const px = S.x * a + C.x * b2 + H.x * d, py = S.y * a + C.y * b2 + H.y * d, pz = S.z * a + C.z * b2 + H.z * d;
+      const t = _h.set(2 * (1 - u) * (C.x - S.x) + 2 * u * (H.x - C.x), 2 * (1 - u) * (C.y - S.y) + 2 * u * (H.y - C.y), 2 * (1 - u) * (C.z - S.z) + 2 * u * (H.z - C.z)).normalize();
+      _n.crossVectors(t, fwd).normalize().multiplyScalar(-(settings.armWidth / 2 + stroke * 0.6));
+      const hw2 = stroke / 2, dz = base + 0.01, ox = fwd.x * dz, oy = fwd.y * dz, oz = fwd.z * dz, pos = cuff.geometry.attributes.position.array;
+      for (const [k, sn, st] of [[0, 1, -1], [1, -1, -1], [2, 1, 1], [3, -1, 1]]) pos.set([px + _n.x * sn + t.x * hw2 * st - ox, py + _n.y * sn + t.y * hw2 * st - oy, pz + _n.z * sn + t.z * hw2 * st - oz], k * 3);
+      cuff.geometry.attributes.position.needsUpdate = true; cuff.visible = true;
     }
   }
   // emote: emoji grande em cima da cabeça + pulinho
@@ -660,11 +680,15 @@ export class Avatar {
         h1.scale.setScalar(1); h2.scale.setScalar(1);
         h1.position.set(gx, gy, this.facingBack ? Math.min(gz, 0) - 0.04 : gz + 0.03); // a mão segura a arma onde ela está
         const M = this.wMeta || {};
-        if (M.twoHanded) h2.position.set(gx - wdx * 0.12 * (M.len || 1), gy - 0.05, (this.facingBack ? Math.min(gz, 0) - 0.04 : gz + 0.03) - wdz * 0.12); // as duas mãos no cabo
+        if (M.twoHanded) { // as duas mãos no cabo: a de apoio sobe pelo cabo (na direção da lâmina, como a arma aparece na tela)
+          const q = Avatar.camQuat, ang = Math.atan2(-wdx, -wdz * 0.5), k = 0.11 * (M.len || 1);
+          const r = _v2.set(1, 0, 0), u = _h.set(0, 1, 0); if (q) { r.applyQuaternion(q); u.applyQuaternion(q); }
+          h2.position.copy(h1.position).addScaledVector(r, -Math.sin(ang) * k).addScaledVector(u, Math.cos(ang) * k);
+        }
         else if (oh?.visible) h2.position.copy(oh.position).setZ(oh.position.z + (this.offKind === 'shield' ? (this.facingBack ? 0.02 : -0.02) : 0.02));
         else h2.position.set(-spread * hw, 0.5 + bob - swingArm - Math.sin(this.walkT * 2.2) * 0.015, 0.03);
         h1.scale.setScalar(1); if (!this.facingBack && !weaponFar) this.pullToCamera(h1, 0.04);
-        if (M.twoHanded && !this.facingBack) { h2.scale.setScalar(1); this.pullToCamera(h2, 0.04); }
+        if (M.twoHanded && !this.facingBack && !weaponFar) { h2.scale.setScalar(1); this.pullToCamera(h2, 0.04); }
       } else {
         h1.scale.setScalar(1); h2.scale.setScalar(1);
         h1.position.set(spread * hw, 0.5 + bob + swingArm + Math.sin(this.walkT * 2.2) * 0.015, 0.03);
@@ -673,7 +697,7 @@ export class Avatar {
       h1.rotation.y = h2.rotation.y = camYaw; h1.rotation.order = h2.rotation.order = 'YXZ'; h1.rotation.x = h2.rotation.x = tilt;
       // lado de longe atrás do corpo (mão da arma, ou a outra mão com o escudo/2ª espada)
       if (weaponFar) { this.pushBehind(h1, 0.07); if (this.wMeta?.twoHanded) this.pushBehind(h2, 0.07); }
-      if (offFar) { this.pushBehind(h2, 0.07); if (oh?.visible) this.pushBehind(oh, 0.09); }
+      if (offFar && !(this.wMeta?.twoHanded && this.weaponKey && !this.sheath)) { this.pushBehind(h2, 0.07); if (oh?.visible) this.pushBehind(oh, 0.09); } // duas mãos: a de apoio fica no cabo, junto da arma
     }
     let sq = this.kind === 'creature' && moving ? 1 + Math.sin(this.walkT * Math.PI * 2) * 0.1 : 1 + bob * 0.6;
     // parado: respira; golpe: amassa e estica
