@@ -1,8 +1,15 @@
 // Versão da build e histórico de mudanças (aparece em Configurações → Versão).
 // A cada build nova: aumentar VERSION e acrescentar uma entrada no topo do CHANGELOG.
-export const VERSION = '0.51';
+export const VERSION = '0.52';
 
 export const CHANGELOG = [
+  { v: '0.52', date: '2026-12-01', items: [
+    'Menu inicial e criação de personagem com a mesma câmera da ilha inicial (distância, inclinação, campo de visão e zoom do jogo). Os ajustes separados da câmera do menu saíram.',
+    'Menu: ao sair do jogo para o menu apareciam dois personagens. Corrigido. No menu o personagem fica com a arma guardada, como na vila.',
+    'Orelhas: viradas para noroeste/nordeste ficavam do lado errado, e para sudeste/sudoeste sumiam. Corrigido.',
+    'Cabelo: virado para oeste, sudoeste, leste e sudeste a parte de trás do cabelo aparecia para fora da cabeça. Agora fica dentro do contorno.',
+    'Mãos mais perto do tronco nas diagonais e mais ainda de lado (ajustável em Animações).',
+  ] },
   { v: '0.51', date: '2026-11-30', items: [
     'Criação de personagem: o modelo agora aparece com braços (curva do ombro até a mão, com a manga da roupa).',
     'Criação de personagem: lista do que customizar e, ao tocar, grade de 2 colunas com as opções.',

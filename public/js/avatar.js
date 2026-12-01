@@ -508,6 +508,8 @@ export class Avatar {
     const lefty = this.look?.hand === 'left', dd = this.climbing ? 4 : settings.animDirs ? this.dir8 : (this.facingBack ? 4 : 0);
     const hw = this.kind !== 'person' ? 1 : dd <= 1 ? (lefty ? 1 : -1) : dd >= 3 ? (lefty ? -1 : 1) : (side < 0 ? -1 : 1);
     this._side = side; this._dd = dd;
+    // mãos mais perto do tronco nas diagonais e mais ainda de lado (Animações → Mãos)
+    const spread = dd === 2 ? settings.handSpreadSide : dd === 0 || dd === 4 ? settings.handSpreadFront : settings.handSpreadDiag;
     if (this.kind === 'creature') sx = side > 0.05 ? -1 : 1;
     let rz = -side * Math.min(1, this.speed / 5) * 0.12 * (running ? settings.animRunLean / 100 : 1);
     if (this.climbing) rz = Math.sin(this.walkT * Math.PI) * 0.1 * settings.animClimbSway / 100; // escalando: balança de um lado pro outro
@@ -540,7 +542,7 @@ export class Avatar {
     const swingArm0 = moving ? Math.sin(this.walkT * Math.PI) * 0.05 : 0;
     const striking = this.attackT > 0 && !this.weaponRanged && !!this.weaponKey;
     const gT = striking ? [wdx * reach, HAND_Y + bob, wdz * reach]
-      : [0.3 * hw, HAND_Y - 0.08 + bob + swingArm0 * 0.5 + Math.sin(this.walkT * 2.2) * 0.012, 0.03];
+      : [spread * hw, HAND_Y - 0.08 + bob + swingArm0 * 0.5 + Math.sin(this.walkT * 2.2) * 0.012, 0.03];
     if (!this.grip) this.grip = gT.slice();
     const kg = striking ? 1 - Math.exp(-45 * dt) : 1 - Math.exp(-16 * dt);
     for (let i = 0; i < 3; i++) this.grip[i] += (gT[i] - this.grip[i]) * kg;
@@ -581,7 +583,7 @@ export class Avatar {
     if (oh) {
       oh.visible = !!this.offKind && !!this.weaponKey && !this.fallen && !this.corpse && this.weapon.visible && !sheathed;
       if (oh.visible) {
-        const ox = -0.3 * hw, oy = HAND_Y - 0.12 + bob - swingArm0 * 0.5;
+        const ox = -spread * hw, oy = HAND_Y - 0.12 + bob - swingArm0 * 0.5;
         if (this.offKind === 'shield') {
           // escudo no braço: na frente do corpo de frente, atrás de costas
           oh.position.set(ox * 1.05, oy - 0.04, this.facingBack ? -0.07 : 0.08);
@@ -639,13 +641,13 @@ export class Avatar {
         const M = this.wMeta || {};
         if (M.twoHanded) h2.position.set(gx - wdx * 0.12 * (M.len || 1), gy - 0.05, (this.facingBack ? Math.min(gz, 0) - 0.04 : gz + 0.03) - wdz * 0.12); // as duas mãos no cabo
         else if (oh?.visible) h2.position.copy(oh.position).setZ(oh.position.z + (this.offKind === 'shield' ? (this.facingBack ? 0.02 : -0.02) : 0.02));
-        else h2.position.set(-0.3 * hw, 0.5 + bob - swingArm - Math.sin(this.walkT * 2.2) * 0.015, 0.03);
+        else h2.position.set(-spread * hw, 0.5 + bob - swingArm - Math.sin(this.walkT * 2.2) * 0.015, 0.03);
         h1.scale.setScalar(1); if (!this.facingBack) this.pullToCamera(h1, 0.04);
         if (M.twoHanded && !this.facingBack) { h2.scale.setScalar(1); this.pullToCamera(h2, 0.04); }
       } else {
         h1.scale.setScalar(1); h2.scale.setScalar(1);
-        h1.position.set(0.3 * hw, 0.5 + bob + swingArm + Math.sin(this.walkT * 2.2) * 0.015, 0.03);
-        h2.position.set(-0.3 * hw, 0.5 + bob - swingArm - Math.sin(this.walkT * 2.2) * 0.015, 0.03);
+        h1.position.set(spread * hw, 0.5 + bob + swingArm + Math.sin(this.walkT * 2.2) * 0.015, 0.03);
+        h2.position.set(-spread * hw, 0.5 + bob - swingArm - Math.sin(this.walkT * 2.2) * 0.015, 0.03);
       }
       h1.rotation.y = h2.rotation.y = camYaw;
     }

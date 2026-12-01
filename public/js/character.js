@@ -362,9 +362,7 @@ export function lookSvg(look, frame = 0, back = false, mode = 'full', opt = {}) 
   };
   const hasEars = P.ears && P.ears !== 'hidden' && !P.helmet;
   if (hasEars && (dir === 0 || dir === 4)) p.push(earOne(32 - HW + 0.6, false) + earOne(32 + HW - 0.6, true));
-  if (hasEars && dir === 1) p.push(earOne(32 - HW + 0.6, false));
   // atrás da cabeça: partes do cabelo que caem atrás (longo, chanel, ondulado, tranças, maria-chiquinha, rabo)
-  if ((dir === 1 || dir === 2) && !['bald', 'mohawk', 'buzz'].includes(P.hair)) p.push(`<ellipse cx="${dir === 2 ? 20 : 17}" cy="32" rx="${dir === 2 ? 9 : 7}" ry="12" fill="${hc}" ${O}/>`);
   if (P.hair === 'long') p.push(hr('M13 34q0 -21 19 -21q19 0 19 21v18q-4 3 -8 0h-22q-4 3 -8 0z'));
   if (P.hair === 'bob') p.push(hr('M13 34q0 -21 19 -21q19 0 19 21v10q-4 2 -7 0v-6h-24v6q-3 2 -7 0z'));
   if (P.hair === 'wavy') p.push(hr('M13 34q0 -21 19 -21q19 0 19 21q2 6 -1 10q3 6 -2 10q-3 2 -6 0h-20q-3 2 -6 0q-5 -4 -2 -10q-3 -4 -1 -10z'));
@@ -373,6 +371,13 @@ export function lookSvg(look, frame = 0, back = false, mode = 'full', opt = {}) 
   if (P.hair === 'braids') p.push([15, 49].map(x => [40, 46, 52, 58].map(y => `<ellipse cx="${x}" cy="${y}" rx="3.2" ry="3.6" fill="${hc}" ${O}/>`).join('') + `<rect x="${x - 2}" y="61" width="4" height="2.4" fill="#d0614a" ${O}/>`).join(''));
   if (P.hair === 'ponytail' && !back) p.push(hr(dir === 2 ? 'M14 28q-10 4 -8 20q4 -2 6 -8q2 -6 4 -8z' : 'M47 24q9 4 7 20q-4 -2 -5 -7q-1 -6 -4 -9z'));
   p.push(headPath);
+  // de lado (leste/oeste e diagonais da frente): o cabelo de trás da cabeça fica DENTRO do contorno da cabeça
+  // (antes era uma bola atrás da cabeça que aparecia para fora)
+  if ((dir === 1 || dir === 2) && !['bald', 'mohawk'].includes(P.hair)) {
+    p.push(`<defs><clipPath id="hd">${headPath}</clipPath></defs><g clip-path="url(#hd)"${P.hair === 'buzz' ? ' opacity=".55"' : ''}><ellipse cx="${dir === 2 ? 19 : 15}" cy="31" rx="${dir === 2 ? 13 : 8}" ry="17" fill="${hc}" stroke="${L}" stroke-width="1.6"/></g>${headPath.replace(/fill="[^"]*"/, 'fill="none"')}`);
+  }
+  // orelha na diagonal da frente: do lado de trás da cabeça (esquerda do desenho), por cima do cabelo
+  if (hasEars && dir === 1) p.push(earOne(32 - HW + 0.6, false));
   if (back) {
     const bt = ''; // de costas na diagonal o cabelo cobre a cabeça toda (antes era deslocado e aparecia uma faixa de pele)
     if (P.hair === 'mohawk') p.push(`<path d="M28 9h8l1 30h-10z" fill="${hc}" ${O}${bt}/>`);
@@ -382,7 +387,7 @@ export function lookSvg(look, frame = 0, back = false, mode = 'full', opt = {}) 
     else if (P.hair === 'wavy') p.push(hr('M13.6 36q-1 -20 18.4 -20q19.4 0 18.4 20q2 6 -1 10q3 5 -1 9q-17.4 4 -34.8 0q-4 -4 -1 -9q-3 -4 -1 -10z'));
     else if (P.hair === 'bob') p.push(hr('M14 36q-1 -20 18 -20q19 0 18 20v9q-18 4 -36 0z'));
     else if (P.hair !== 'bald') p.push(`<path d="M14.3 36q-1 -20 17.7 -20q18.7 0 17.7 20q-4 12 -17.7 12q-13.7 0 -17.7 -12z" fill="${hc}" ${O}${bt}/>`);
-    if (hasEars && dir === 3) p.push(earOne(32 + HW - 0.6, true));
+    if (hasEars && dir === 3) p.push(earOne(32 - HW + 0.6, false)); // no jogo este desenho é espelhado: a orelha fica do lado para onde olha
     if (P.hair === 'tied') p.push(`<circle cx="32" cy="14" r="5" fill="${hc}" ${O}/>`);
     if (P.hair === 'bun') p.push(`<circle cx="32" cy="12" r="7" fill="${hc}" ${O}/>`);
     if (P.hair === 'ponytail') p.push(`<circle cx="32" cy="22" r="3.6" fill="#d0614a" ${O}/>` + hr('M29 24q-4 14 3 26q7 -12 3 -26z'));

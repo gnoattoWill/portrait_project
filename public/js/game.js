@@ -106,6 +106,7 @@ export class Game extends EventTarget {
   async startAttract() {
     if (this.running || this.attract) return;
     this.attract = { t: Math.random() * 100 };
+    this.player?.setVisible(false); // saiu para o menu: o boneco do jogo some (senão ficavam dois personagens)
     const world = builtWorld() || createDefaultWorld(7);
     this.world = world; this.roomId = 'main';
     await this.view.setWorld(world);
@@ -134,22 +135,23 @@ export class Game extends EventTarget {
     const w = inv.weapon && ITEMS[inv.weapon]?.wtype ? inv.weapon : 'sword_shield', ws = weaponStats(w);
     av.weaponRanged = false;
     av.setWeapon(weaponSvg(w), ws ? { len: ws.len, wid: ws.wid, offhand: ws.offhand, twoHanded: ws.twoHanded } : {});
+    av.sheath = settings.sheathInVillage || settings.sheathAlways ? settings.sheathStyle : null; // como na vila: arma guardada
     av.setVisible(true);
   }
   attractFrame(dt) {
     const A = this.attract, r = this.world?.rooms.main;
     if (!r) { this.renderer.render(this.scene, this.camera); return; }
     A.t += dt;
-    // câmera parada onde o jogo começa (ajustável nas opções da tela inicial)
+    // câmera igual à do jogo na ilha inicial (distância, inclinação, campo de visão, zoom e deslocamento)
     const av = this.titleAv, pos = this._titlePos || r.spawn;
     {
-      const yaw = THREE.MathUtils.degToRad(settings.menuCamYaw), pitch = THREE.MathUtils.degToRad(settings.menuCamPitch), dist = settings.menuCamDist;
-      const hy = this.view.heightAt(pos.x, pos.z), ty = hy + settings.menuCamHeight;
-      const tx = pos.x - Math.sin(yaw) * settings.menuCamShift, tz = pos.z - Math.cos(yaw) * settings.menuCamShift;
-      this.camera.position.set(tx + Math.sin(yaw) * Math.cos(pitch) * dist, ty + Math.sin(pitch) * dist, tz + Math.cos(yaw) * Math.cos(pitch) * dist);
+      const yaw = 0, pitch = THREE.MathUtils.degToRad(settings.camPitch), dist = this.camDistanceFor(r) * (this.zoom || 1);
+      const hy = this.view.heightAt(pos.x, pos.z), ty = hy + 0.7;
+      const tx = pos.x, tz = pos.z + (settings.camOffset || 0);
+      this.camera.position.set(tx, ty + Math.sin(pitch) * dist, tz + Math.cos(pitch) * dist);
       this.camera.lookAt(tx, ty, tz);
-      if (this.camera.fov !== settings.menuCamFov) { this.camera.fov = settings.menuCamFov; this.camera.updateProjectionMatrix(); }
-      curveUniforms.uCurveCenter.value.set(tx, 0, tz);
+      if (this.camera.fov !== settings.camFov) { this.camera.fov = settings.camFov; this.camera.updateProjectionMatrix(); }
+      curveUniforms.uCurveCenter.value.set(pos.x, 0, pos.z);
       if (av && av.group.visible) { av.rot = yaw; av.speed = 0; av.update(dt, yaw, (x, z) => this.view.heightAt(x, z)); }
       this.view.update(yaw, dt);
       this.view.animateWater(this.clock.elapsedTime);

@@ -213,7 +213,6 @@ export class UI {
     this.openModal('⚙️ Opções', h('div', { class: 'topt-list' },
       cur ? b('👤', 'Personagem deste save', () => { const d = loadGame(cur.slot); this.openCustomizer(d?.player?.look || this.game.look, l => { if (d) { d.player = { ...(d.player || {}), look: l }; saveGame(cur.slot, d); } this.showStart(); }, cur.name); }) : null,
       b('✏️', 'Seu nome', async () => { const n = await this.prompt('Seu nome:', settings.playerName); if (n) setSetting('playerName', n.slice(0, 20)); }),
-      b('📷', 'Ajustar câmera do menu', () => this.menuCamAdjust()),
       cur ? b('🏷️', 'Renomear este save', async () => { const n = await this.prompt('Nome do save:', cur.name); if (n) { renameSave(cur.slot, n); this.showStart(); } }) : null,
       cur ? b('⬇', 'Exportar este save', () => this.exportJson(`${cur.name}.json`, { ...loadGame(cur.slot), settings: exportableSettings() })) : null,
       cur ? b('🗑', 'Excluir este save', async () => { if (await this.confirm(`Excluir "${cur.name}"?`)) { deleteSave(cur.slot); this.titleIdx = 0; this.showStart(); } }) : null,
@@ -223,17 +222,6 @@ export class UI {
     ), [['Fechar', () => this.closeModal(), 'primary']]);
   }
   // ajuste da câmera da tela inicial com o cenário visível
-  menuCamAdjust() {
-    document.querySelector('.camadj')?.remove();
-    const row = (key, label, min, max, step) => h('label', {}, h('span', {}, label), h('input', { type: 'range', min, max, step, value: settings[key], oninput: e => setSetting(key, +e.target.value) }));
-    const el = h('div', { class: 'camadj' },
-      h('b', {}, '📷 Câmera da tela inicial'),
-      row('menuCamDist', 'Zoom', 2, 30, 0.25), row('menuCamPitch', 'Inclinação', 5, 85, 1), row('menuCamYaw', 'Giro', -180, 180, 5),
-      row('menuCamHeight', 'Altura', -2, 5, 0.1), row('menuCamShift', 'Posição', -5, 5, 0.1), row('menuCamFov', 'Campo de visão', 20, 100, 1),
-      h('button', { class: 'btn primary', onclick: () => el.remove() }, '✔ Pronto'));
-    $('#start').append(el);
-  }
-
   // multijogador pela LAN (servidor do projeto)
   openLan() {
     const host = h('input', { value: location.host, placeholder: 'ip:porta' });
