@@ -473,6 +473,7 @@ export const SETTINGS_DEF = [
     { key: 'bodyNote', type: 'note', label: 'Medidas no desenho do personagem (64 de largura × 96 de altura). As partes se encaixam de baixo para cima: pés → pernas → short → tronco → cabeça; pernas ou short mais altos sobem o tronco e a cabeça.' },
     { key: 'headScale', label: 'Cabeça: tamanho (%)', type: 'range', min: 50, max: 160, step: 1, def: 100 },
     { key: 'headOffsetY', label: 'Cabeça: subir (−) ou descer (+)', type: 'range', min: -12, max: 12, step: 0.5, def: 0 },
+    { key: 'neckWidth', label: 'Pescoço: grossura (liga a cabeça ao tronco)', type: 'range', min: 2, max: 16, step: 0.5, def: 6 },
     { key: 'legLength', label: 'Pernas: comprimento', type: 'range', min: 2, max: 30, step: 0.5, def: 10 },
     { key: 'legWidth', label: 'Pernas: grossura', type: 'range', min: 2, max: 12, step: 0.5, def: 5 },
     { key: 'legGap', label: 'Pernas: distância do centro', type: 'range', min: 1, max: 12, step: 0.5, def: 5.5 },
@@ -480,6 +481,7 @@ export const SETTINGS_DEF = [
     { key: 'footHeight', label: 'Pés: altura', type: 'range', min: 1, max: 7, step: 0.5, def: 3.5 },
     { key: 'shortsWidth', label: 'Short: largura', type: 'range', min: 10, max: 40, step: 0.5, def: 22 },
     { key: 'shortsHeight', label: 'Short: altura', type: 'range', min: 1, max: 20, step: 0.5, def: 6 },
+    { key: 'earMask', label: 'Orelhas: espaço sem cabelo em volta da orelha', type: 'range', min: 0, max: 6, step: 0.25, def: 1.5 },
     { key: 'handSize', label: 'Mãos: tamanho (%)', type: 'range', min: 40, max: 200, step: 5, def: 100 },
   ] },
   { cat: 'Animações', group: 'Corpo: ordem de desenho', items: [

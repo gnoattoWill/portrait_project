@@ -1,8 +1,17 @@
 // Versão da build e histórico de mudanças (aparece em Configurações → Versão).
 // A cada build nova: aumentar VERSION e acrescentar uma entrada no topo do CHANGELOG.
-export const VERSION = '0.55';
+export const VERSION = '0.56';
 
 export const CHANGELOG = [
+  { v: '0.56', date: '2026-12-01', items: [
+    'Cabelo de trás: de costas (norte) por cima do tronco; de frente e de lado, embaixo dele (no jogo e no menu de personalizar).',
+    'Cutelo: virado para noroeste o braço não passa mais por cima da cabeça; para nordeste a arma fica atrás do tronco.',
+    'Removidos do jogo: tatuagens no rosto, chapéus, óculos e acessórios (a costureira vende roupas e calças).',
+    'Menu de personagem: o tronco é desenhado por cima dos braços.',
+    'Pescoço ligando a cabeça ao tronco (a cabeça não fica mais flutuando); grossura em Animações.',
+    'Orelhas sem contorno, com uma máscara em volta que deixa o cabelo transparente (tamanho em Animações → Orelhas).',
+    'Contorno do braço com a mesma grossura em toda a volta e transparente nas pontas.',
+  ] },
   { v: '0.55', date: '2026-12-01', items: [
     'O menu Personagem dentro do jogo agora é o mesmo da criação de personagem (com roupa e calça); orelhas e barba foram para dentro de Rosto.',
     'Aleatório não escolhe mais óculos, chapéu, tatuagem nem acessórios.',

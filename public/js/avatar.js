@@ -125,13 +125,15 @@ export class Avatar {
     this.armSleeveMat = curved(new THREE.MeshBasicMaterial({ alphaTest: 0.5, side: THREE.DoubleSide }));
     // braços: uma faixa em parábola do ombro até a mão (contorno escuro atrás + cor na frente)
     this.armRibbonMat = curved(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
-    this.arms = [0, 1].map(() => [0, 1].map(() => {
-      const g = new THREE.BufferGeometry(), N = ARM_SEG + 1;
+    // contorno do braço: mesma profundidade do braço (empurrado para trás só no teste de profundidade), some nas pontas
+    this.armLineMat = curved(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 }));
+    this.arms = [0, 1].map(() => [0, 1].map(j => {
+      const g = new THREE.BufferGeometry(), N = ARM_SEG + 1, cc = j === 0 ? 4 : 3; // contorno com alfa
       g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(N * 2 * 3), 3));
-      g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(N * 2 * 3), 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(N * 2 * cc), cc));
       const idx = []; for (let i = 0; i < ARM_SEG; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
       g.setIndex(idx);
-      const m = new THREE.Mesh(g, this.armRibbonMat); m.frustumCulled = false; m.visible = false; this.group.add(m); return m;
+      const m = new THREE.Mesh(g, j === 0 ? this.armLineMat : this.armRibbonMat); m.frustumCulled = false; m.visible = false; this.group.add(m); return m;
     }));
     // linha da barra da manga (atravessa o braço onde a manga termina)
     for (const arm of this.arms) {
@@ -291,7 +293,7 @@ export class Avatar {
       // nas outras direções o braço do lado de longe passa atrás do tronco (virado para oeste é o direito,
       // para leste o esquerdo) e o de perto fica na frente
       const dd = this._dd ?? 0, weaponIsRight = this.look?.hand !== 'left', farRight = (this._side || 0) < 0;
-      const layer = isRight => dd === 0 ? 1 : dd === 4 ? -1 : (settings.armFarBehind && isRight === farRight ? -1 : 1);
+      const layer = isRight => dd === 0 ? 1 : dd >= 3 ? -1 : (settings.armFarBehind && isRight === farRight ? -1 : 1); // de costas (inclusive diagonais): atrás do corpo e da cabeça
       // de frente e de lado (leste/oeste) a parábola é côncava para baixo (arco para cima)
       const arch = dd === 0 || dd === 2;
       this.updateArm(this.arms[0], A.shoulderR, A.handR, showArms && this.hands[0].visible, layer(weaponIsRight), arch);
@@ -324,13 +326,14 @@ export class Avatar {
     // contorno com a mesma grossura do traço do desenho do corpo (1,6 de 64 da largura do sprite)
     const stroke = 1.6 / 64 * (this.w || 0.95), sleeveL = sleeveOf(this.look?.shirt);
     // braço na frente com 'mesclar': o contorno fica atrás do tronco (só aparece fora dele) e o braço se funde ao corpo
-    const lineDz = layer > 0 && settings.armMerge ? -0.03 : base - 0.006;
-    for (const [m, w, dz] of [[line, settings.armWidth + stroke * 2, lineDz], [fill, settings.armWidth, base + 0.006]]) {
+    // contorno e braço na mesma profundidade (antes o contorno ia mais para trás e, com a câmera inclinada, ficava mais grosso em cima)
+    const lineDz = layer > 0 && settings.armMerge ? -0.03 : base;
+    for (const [m, w, dz] of [[line, settings.armWidth + stroke * 2, lineDz], [fill, settings.armWidth, base]]) {
       const pos = m.geometry.attributes.position.array, col = m.geometry.attributes.color.array;
       for (let i = 0; i <= ARM_SEG; i++) {
         const u = i / ARM_SEG, a = (1 - u) * (1 - u), b2 = 2 * (1 - u) * u, d = u * u;
         // sem contorno nas pontas (ombro e mão): a faixa escura afina até a largura do braço
-        const tp = Math.min(1, Math.min(u, 1 - u) / Math.max(0.01, settings.armOutlineFade)), ww = m === line ? settings.armWidth + stroke * 2 * tp * tp * (3 - 2 * tp) : w;
+        const tp = Math.min(1, Math.min(u, 1 - u) / Math.max(0.01, settings.armOutlineFade)), ww = w, al = tp * tp * (3 - 2 * tp); // mesma grossura; nas pontas fica transparente
         const px = S.x * a + C.x * b2 + H.x * d, py = S.y * a + C.y * b2 + H.y * d, pz = S.z * a + C.z * b2 + H.z * d;
         // tangente para a largura
         const tx = 2 * (1 - u) * (C.x - S.x) + 2 * u * (H.x - C.x), ty = 2 * (1 - u) * (C.y - S.y) + 2 * u * (H.y - C.y), tz = 2 * (1 - u) * (C.z - S.z) + 2 * u * (H.z - C.z);
@@ -338,7 +341,8 @@ export class Avatar {
         const ox = fwd.x * dz, oy = fwd.y * dz, oz = fwd.z * dz; // pos - fwd·dz: dz > 0 aproxima da câmera
         pos.set([px + _n.x - ox, py + _n.y - oy, pz + _n.z - oz, px - _n.x - ox, py - _n.y - oy, pz - _n.z - oz], i * 6);
         const cc = m === line ? K : (u < sleeveL && P ? P : Sk);
-        col.set([cc.r, cc.g, cc.b, cc.r, cc.g, cc.b], i * 6);
+        if (m === line) col.set([cc.r, cc.g, cc.b, al, cc.r, cc.g, cc.b, al], i * 8);
+        else col.set([cc.r, cc.g, cc.b, cc.r, cc.g, cc.b], i * 6);
       }
       m.geometry.attributes.position.needsUpdate = true; m.geometry.attributes.color.needsUpdate = true;
     }
@@ -448,6 +452,14 @@ export class Avatar {
     });
   }
 
+  // afasta a malha da câmera pela linha de visão (fica no mesmo lugar da tela; tamanho compensado)
+  pushAlongRay(mesh, amt) {
+    const c = Avatar.camPos; if (!c) return;
+    const gp = this.group.position, px = gp.x + mesh.position.x, py = gp.y + mesh.position.y, pz = gp.z + mesh.position.z;
+    const vx = px - c.x, vy = py - c.y, vz = pz - c.z, d = Math.hypot(vx, vy, vz); if (d < 0.5) return;
+    mesh.position.x += vx / d * amt; mesh.position.y += vy / d * amt; mesh.position.z += vz / d * amt;
+    mesh.scale.multiplyScalar((d + amt) / d);
+  }
   // põe a malha atrás da folha do corpo (pelo menos d para longe da câmera)
   pushBehind(mesh, d) {
     const n = this.bodyN; if (!n) return;
@@ -617,6 +629,7 @@ export class Avatar {
       const M = this.wMeta || {};
       this.weapon.scale.set(M.wid || 1, M.len || 1, 1);
       if (!this.facingBack && !weaponFar) this.pullToCamera(this.weapon, 0);
+      if (this.facingBack) this.pushAlongRay(this.weapon, 0.5 * (M.len || 1)); // de costas: a lâmina inclinada não atravessa o tronco
       if (weaponFar) this.pushBehind(this.weapon, 0.09);
     }
     // mão de apoio: escudo ou segunda espada (escondidos ao morrer)

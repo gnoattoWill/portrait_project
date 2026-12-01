@@ -16,17 +16,12 @@ export const LOOK_OPTIONS = {
   nose: { label: 'Nariz', icon: '👃', type: 'choice', options: [['none', 'Sem nariz'], ['dot', 'Pontinho'], ['button', 'Botão'], ['round', 'Redondo'], ['pointy', 'Pontudo'], ['long', 'Comprido'], ['wide', 'Largo']] },
   ears: { label: 'Orelhas', icon: '👂', type: 'choice', options: [['round', 'Redondas'], ['small', 'Pequenas'], ['big', 'Grandes'], ['pointy', 'Pontudas (elfo)'], ['hidden', 'Escondidas']] },
   brows: { label: 'Sobrancelhas', icon: '〰️', type: 'choice', options: [['none', 'Sem sobrancelha'], ['thin', 'Finas'], ['thick', 'Grossas'], ['arched', 'Arqueadas'], ['stern', 'Sérias'], ['short', 'Curtinhas'], ['unibrow', 'Monocelha']] },
-  tattoo: { label: 'Tatuagem no rosto', icon: '✒️', type: 'choice', options: [['none', 'Nenhuma'], ['star', 'Estrela'], ['heart', 'Coração'], ['stripes', 'Listras'], ['tear', 'Lágrima'], ['moon', 'Lua na testa'], ['dots', 'Pontinhos'], ['scar', 'Cicatriz'], ['freckles', 'Sardas']] },
   beard: { label: 'Barba', icon: '🧔', type: 'choice', options: [['none', 'Nenhuma'], ['mustache', 'Bigode'], ['goatee', 'Cavanhaque'], ['stubble', 'Por fazer'], ['beard', 'Barba cheia']] },
   // roupas: no jogador vêm do guarda-roupa (itens); nos NPCs e na criação, escolha livre
   shirt: { label: 'Roupa', icon: '👕', type: 'choice', cloth: true, options: [['tee', 'Camiseta'], ['tank', 'Regata'], ['polo', 'Polo'], ['open', 'Camisa aberta'], ['striped', 'Listrada'], ['hawaii', 'Floral'], ['hoodie', 'Moletom'], ['sweater', 'Suéter'], ['jersey', 'Camisa de time'], ['overalls', 'Jardineira'], ['none', 'Sem camisa']] },
   shirtColor: { label: 'Cor da roupa', icon: '🎨', type: 'color', cloth: true, swatches: ['#f2ede2', '#3f8fa0', '#2f6a8a', '#5e8f4c', '#d0614a', '#e0a83a', '#b06a9a', '#24323a'] },
   pants: { label: 'Calça', icon: '👖', type: 'choice', cloth: true, options: [['short', 'Short'], ['bermuda', 'Bermuda'], ['pants', 'Calça'], ['skirt', 'Saia']] },
   pantsColor: { label: 'Cor da calça', icon: '🩳', type: 'color', cloth: true, swatches: ['#24323a', '#3f6a8a', '#5e8f4c', '#d0614a', '#c4b08a', '#f2ede2'] },
-  glasses: { label: 'Óculos', icon: '👓', type: 'choice', cloth: true, options: [['none', 'Nenhum'], ['round', 'Redondos'], ['square', 'Quadrados'], ['sun', 'Escuros'], ['heart', 'Coração'], ['monocle', 'Monóculo']] },
-  hat: { label: 'Chapéu', icon: '🎩', type: 'choice', cloth: true, options: [['none', 'Nenhum'], ['cap', 'Boné'], ['straw', 'Chapéu de palha'], ['bandana', 'Bandana'], ['beanie', 'Gorro'], ['flower', 'Flor'], ['top', 'Cartola'], ['cowboy', 'Chapéu de vaqueiro'], ['beret', 'Boina'], ['headband', 'Faixa']] },
-  hatColor: { label: 'Cor do chapéu', icon: '🎨', type: 'color', cloth: true, swatches: ['#d0614a', '#24323a', '#3f8fa0', '#e0a83a', '#5e8f4c', '#f2ede2', '#8a5a3c', '#b06a9a'] },
-  accessory: { label: 'Acessório', icon: '📿', type: 'choice', cloth: true, options: [['none', 'Nenhum'], ['shells', 'Colar de conchas'], ['scarf', 'Lenço'], ['necklace', 'Corrente dourada'], ['bowtie', 'Gravata-borboleta'], ['tie', 'Gravata']] },
   hand: { label: 'Mão da espada', icon: '✋', type: 'choice', options: [['right', 'Destro (mão direita)'], ['left', 'Canhoto (mão esquerda)']] },
   voice: { label: 'Voz', icon: '🗣️', type: 'choice', options: [['mid', 'Média'], ['high', 'Aguda'], ['low', 'Grave'], ['squeak', 'Fininha'], ['robot', 'Robô'], ['none', 'Muda']] },
 };
@@ -34,7 +29,7 @@ export const LOOK_OPTIONS = {
 export const SLEEVE = { tank: 0, none: 0, hoodie: 0.85, sweater: 0.85, jersey: 0.3, overalls: 0.38 };
 export const sleeveOf = shirt => SLEEVE[shirt] ?? 0.38;
 // partes da roupa (itens do guarda-roupa): campo do visual, campo da cor e nome
-export const CLOTH_SLOTS = { shirt: { color: 'shirtColor', name: 'Roupa' }, pants: { color: 'pantsColor', name: 'Calça' }, hat: { color: 'hatColor', name: 'Chapéu' }, glasses: { name: 'Óculos' }, accessory: { name: 'Acessório' } };
+export const CLOTH_SLOTS = { shirt: { color: 'shirtColor', name: 'Roupa' }, pants: { color: 'pantsColor', name: 'Calça' } }; // chapéus, óculos e acessórios saíram do jogo
 
 // peças de roupa como itens: "parte|estilo|cor" (óculos e acessórios sem cor)
 export const clothKey = (slot, style, color = '') => `${slot}|${style}|${CLOTH_SLOTS[slot]?.color ? color : ''}`;
@@ -54,7 +49,7 @@ export function wearCloth(look, key) {
 }
 export const clothName = key => { const c = parseCloth(key); return c ? LOOK_OPTIONS[c.slot].options.find(x => x[0] === c.style)[1] : ''; };
 // partes que dá para tirar (ficar sem): a calça não
-export const CLOTH_REMOVABLE = { shirt: 'Sem camisa', hat: 'Sem chapéu', glasses: 'Sem óculos', accessory: 'Sem acessório' };
+export const CLOTH_REMOVABLE = { shirt: 'Sem camisa' };
 
 // expressões faciais (no lugar dos emotes): olhos, boca, sobrancelhas e extras
 export const EXPRESSIONS = {
@@ -78,7 +73,7 @@ export const EXPRESSIONS = {
   serious: { name: 'Sério', icon: '😐', eyes: 'line', mouth: 'flat', keepEyes: true },
 };
 
-export const DEFAULT_LOOK = { head: 'round', skin: '#e0b48e', hair: 'short', hairColor: '#2a1e18', eyes: 'round', mouth: 'smile', glasses: 'none', beard: 'none', shirt: 'tee', shirtColor: '#3f8fa0', pants: 'short', pantsColor: '#24323a', hat: 'none', hatColor: '#d0614a', accessory: 'none', nose: 'none', ears: 'hidden', brows: 'none', tattoo: 'none', hand: 'right', voice: 'mid' };
+export const DEFAULT_LOOK = { head: 'round', skin: '#e0b48e', hair: 'short', hairColor: '#2a1e18', eyes: 'round', mouth: 'smile', glasses: 'none', beard: 'none', shirt: 'tee', shirtColor: '#3f8fa0', pants: 'short', pantsColor: '#24323a', nose: 'none', ears: 'hidden', brows: 'none', hand: 'right', voice: 'mid' };
 
 const valid = (k, v) => {
   const o = LOOK_OPTIONS[k];
@@ -324,6 +319,9 @@ export function lookSvg(look, frame = 0, back = false, mode = 'full', opt = {}) 
   const T = torsoShape(), ty = T.y, tb = T.bottom, th = T.h, sy = v => ty + (v - 52) * th / 24;
   const tq = roundedPoly([[32 - T.top / 2, ty], [32 + T.top / 2, ty], [32 + T.bot / 2, tb], [32 - T.bot / 2, tb]], T.r);
   const shirt = P.shirt, dk = shade(sc, 0.72), ft = !back; // ft: detalhes que só aparecem de frente
+  // pescoço: liga a cabeça ao tronco (a cabeça não fica flutuando quando sobe ou o tronco muda)
+  { const hdy = B.head.dy, top = 51 + hdy - 3, nw = num(settings.neckWidth, 6);
+    if (ty > top) lay('torso', `<rect x="${f2(32 - nw / 2)}" y="${f2(top)}" width="${nw}" height="${f2(ty - top + 2)}" fill="${sk}" ${O}/>`); }
   lay('torso', `<defs><clipPath id="torso"><path d="${tq}"/></clipPath></defs><path d="${tq}" fill="${shirt === 'none' ? sk : sc}"/>`);
   const inside = [];
   const neck = (w, d) => ft ? `<path d="M${32 - w} ${ty - 1}q${w} ${d} ${w * 2} 0z" fill="${sk}" stroke="${L}" stroke-width="1.2"/>` : '';
@@ -360,7 +358,7 @@ export function lookSvg(look, frame = 0, back = false, mode = 'full', opt = {}) 
       return `<path d="${d}" stroke="${L}" stroke-width="${f2(aw + 3.2)}" fill="none" stroke-linecap="round"/><path d="${d}" stroke="${P.gloves || sk}" stroke-width="${f2(aw)}" fill="none" stroke-linecap="round"/>`
         + (sl > 0 ? `<path d="${d}" pathLength="1" stroke-dasharray="${sl} 1" stroke="${sc}" stroke-width="${f2(aw)}" fill="none"/>` : '')
         + `<circle cx="${f2(x1)}" cy="${f2(hy)}" r="4" fill="${P.gloves || sk}" ${O}/>`; };
-    lay('torso', arm(-1) + arm(1));
+    layers.torso = arm(-1) + arm(1) + (layers.torso || ''); // braços embaixo do tronco
   }
   // de lado o corpinho fica mais estreito
   const nar = dir === 2 ? 0.8 : dir === 1 ? 0.92 : 1;
@@ -389,14 +387,20 @@ export function lookSvg(look, frame = 0, back = false, mode = 'full', opt = {}) 
   const HW = { oval: 15.5, wide: 20, small: 14.5, pear: 18, long: 15, chubby: 18.5, diamond: 17 }[P.head] || 17.5, EY = P.head === 'small' ? 38 : 36.5;
   const earOne = (x, flip) => {
     const k = { small: 0.7, big: 1.35 }[P.ears] || 1, f = flip ? -1 : 1;
-    if (P.ears === 'pointy') return `<path d="M${x} ${EY + 3}q${-4 * f} 0 ${-6 * f} -9q${4 * f} 1 ${6 * f} 4z" fill="${sk}" ${O}/>`;
-    return `<ellipse cx="${x - 1.2 * f * k}" cy="${EY}" rx="${(3.2 * k).toFixed(2)}" ry="${(4 * k).toFixed(2)}" fill="${sk}" ${O}/><path d="M${x - 2 * f * k} ${EY - 1.6 * k}q${-1.4 * f * k} ${1.6 * k} 0 ${3.2 * k}" stroke="${shade(sk, 0.7)}" stroke-width="1" fill="none"/>`;
+    // sem contorno: só a dobrinha de dentro (o cabelo em volta some pela máscara da orelha)
+    if (P.ears === 'pointy') return `<path d="M${x} ${EY + 3}q${-4 * f} 0 ${-6 * f} -9q${4 * f} 1 ${6 * f} 4z" fill="${sk}"/>`;
+    return `<ellipse cx="${x - 1.2 * f * k}" cy="${EY}" rx="${(3.2 * k).toFixed(2)}" ry="${(4 * k).toFixed(2)}" fill="${sk}"/><path d="M${x - 2 * f * k} ${EY - 1.6 * k}q${-1.4 * f * k} ${1.6 * k} 0 ${3.2 * k}" stroke="${shade(sk, 0.7)}" stroke-width="1" fill="none"/>`;
   };
   const hasEars = P.ears && P.ears !== 'hidden' && !P.helmet;
+  // máscara da orelha: em volta de cada orelha o cabelo fica transparente (tamanho em Animações → Orelhas)
+  const ek = { small: 0.7, big: 1.35 }[P.ears] || 1, em = num(settings.earMask, 1.5);
+  const earXs = !hasEars || LONG ? [] : dir === 0 || dir === 4 ? [[32 - HW + 0.6, 1], [32 + HW - 0.6, -1]] : dir === 2 ? [[27, 1]] : [[32 - HW + 0.6, 1]];
+  const maskDef = earXs.length && em > 0 ? `<defs><mask id="em" maskUnits="userSpaceOnUse" x="-20" y="-20" width="104" height="140"><rect x="-20" y="-20" width="104" height="140" fill="#fff"/>${earXs.map(([x, f]) => `<ellipse cx="${(x - 1.2 * f * ek).toFixed(2)}" cy="${EY}" rx="${(3.2 * ek + em).toFixed(2)}" ry="${(4 * ek + em).toFixed(2)}" fill="#000"/>`).join('')}</mask></defs>` : '';
+  let maskAdded = false;
+  const masked = svg => maskDef && svg ? `${maskAdded ? '' : (maskAdded = true, maskDef)}<g mask="url(#em)">${svg}</g>` : svg;
   // cabelo longo cobre as orelhas (ficam na camada de trás, antes do cabelo); curto: orelhas por cima
   if (hasEars && (dir === 0 || dir === 4)) (LONG ? hb : p).push(earOne(32 - HW + 0.6, false) + earOne(32 + HW - 0.6, true));
   // borda na cor da pele em volta da orelha (o cabelo curto não encosta direto nela)
-  const earRing = x => `<ellipse cx="${x - 1.2 * ({ small: 0.7, big: 1.35 }[P.ears] || 1)}" cy="${EY}" rx="${(3.2 * ({ small: 0.7, big: 1.35 }[P.ears] || 1) + 1.6).toFixed(2)}" ry="${(4 * ({ small: 0.7, big: 1.35 }[P.ears] || 1) + 1.6).toFixed(2)}" fill="${sk}"/>`;
   // atrás da cabeça: partes do cabelo que caem atrás (longo, chanel, ondulado, tranças, maria-chiquinha, rabo)
   if (P.hair === 'long') hb.push(fit(hr('M13 34q0 -21 19 -21q19 0 19 21v18q-4 3 -8 0h-22q-4 3 -8 0z')));
   if (P.hair === 'bob') hb.push(fit(hr('M13 34q0 -21 19 -21q19 0 19 21v10q-4 2 -7 0v-6h-24v6q-3 2 -7 0z')));
@@ -410,10 +414,10 @@ export function lookSvg(look, frame = 0, back = false, mode = 'full', opt = {}) 
   // de lado (leste/oeste e diagonais da frente): o cabelo de trás da cabeça fica DENTRO do contorno da cabeça
   // (antes era uma bola atrás da cabeça que aparecia para fora)
   if ((dir === 1 || dir === 2) && !['bald', 'mohawk'].includes(P.hair)) {
-    p.push(`<defs><clipPath id="hd">${headPath}</clipPath></defs><g clip-path="url(#hd)"${P.hair === 'buzz' ? ' opacity=".55"' : ''}><ellipse cx="${dir === 2 ? 19 : 15}" cy="31" rx="${dir === 2 ? 13 : 8}" ry="17" fill="${hc}" stroke="${L}" stroke-width="1.6"/></g>${headPath.replace(/fill="[^"]*"/, 'fill="none"')}`);
+    p.push(masked(`<defs><clipPath id="hd">${headPath}</clipPath></defs><g clip-path="url(#hd)"${P.hair === 'buzz' ? ' opacity=".55"' : ''}><ellipse cx="${dir === 2 ? 19 : 15}" cy="31" rx="${dir === 2 ? 13 : 8}" ry="17" fill="${hc}" stroke="${L}" stroke-width="1.6"/></g>`) + headPath.replace(/fill="[^"]*"/, 'fill="none"'));
   }
   // orelha na diagonal da frente: do lado de trás da cabeça (esquerda do desenho), por cima do cabelo
-  if (hasEars && dir === 1 && !LONG) p.push(earRing(32 - HW + 0.6) + earOne(32 - HW + 0.6, false));
+  if (hasEars && dir === 1 && !LONG) p.push(earOne(32 - HW + 0.6, false));
   const hairStart = p.length; // daqui até o chapéu: cabelo (e chapéu), ajustados ao formato da cabeça
   if (back) {
     const bt = ''; // de costas na diagonal o cabelo cobre a cabeça toda (antes era deslocado e aparecia uma faixa de pele)
@@ -432,7 +436,7 @@ export function lookSvg(look, frame = 0, back = false, mode = 'full', opt = {}) 
     if (P.hair === 'curly') p.push([18, 25, 32, 39, 46].map(x => `<circle cx="${x}" cy="${x === 32 ? 16 : 20}" r="5.5" fill="${hc}" ${O}/>`).join(''));
   } else {
     if (mode !== 'body') { p.splice(hairStart, 0, face); }
-    if (hasEars && dir === 2 && !LONG) p.splice(hairStart + (mode !== 'body' ? 1 : 0), 0, earRing(27) + earOne(27, false));
+    if (hasEars && dir === 2 && !LONG) p.splice(hairStart + (mode !== 'body' ? 1 : 0), 0, earOne(27, false));
     const fringe = 'M14.5 31q0 -14.5 17.5 -14.5q17.5 0 17.5 14.5q-7 -6 -17.5 -6q-10.5 0 -17.5 6z';
     const H = {
       short: hr('M14.5 32q0 -15.5 17.5 -15.5q17.5 0 17.5 15.5q-6 -7 -17.5 -7q-11.5 0 -17.5 7z'),
@@ -475,10 +479,10 @@ export function lookSvg(look, frame = 0, back = false, mode = 'full', opt = {}) 
   // rosto e orelha de lado ficam fora do ajuste (são do rosto, não do cabelo)
   { const keep = p.slice(hairStart, hairStart + (back ? 0 : (mode !== 'body' ? 1 : 0) + (hasEars && dir === 2 && !LONG ? 1 : 0)));
     const hair = p.splice(hairStart).slice(keep.length);
-    p.push(...keep, fit(hair.join(''))); }
+    p.push(...keep, masked(fit(hair.join('')))); }
   layers.head = `<g transform="${headTransform()}">${p.splice(i0).join('')}</g>`;
   if (hb.length) layers.hairBack = `<g transform="${headTransform()}">${hb.join('')}</g>`;
-  const Z = { ...B.z, hairBack: dir === 0 ? B.z.torso + 0.5 : B.z.torso - 0.5 }; // cabelo de trás: atrás do tronco; de frente (sul), por cima
+  const Z = { ...B.z, hairBack: dir >= 3 ? B.z.torso + 0.5 : B.z.torso - 0.5 }; // cabelo de trás: de costas (norte) por cima do tronco; de frente e de lado, embaixo dele
   const order = ['feet', 'legs', 'shorts', 'torso', 'hairBack', 'head'].sort((a, b) => Z[a] - Z[b]);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 96">${p.join('')}${order.map(k => layers[k] || '').join('')}</svg>`;
 }
