@@ -481,10 +481,19 @@ export const SETTINGS_DEF = [
     { key: 'footHeight', label: 'Pés: altura', type: 'range', min: 1, max: 7, step: 0.5, def: 3.5 },
     { key: 'shortsWidth', label: 'Short: largura', type: 'range', min: 10, max: 40, step: 0.5, def: 22 },
     { key: 'shortsHeight', label: 'Short: altura', type: 'range', min: 1, max: 20, step: 0.5, def: 6 },
-    { key: 'earMask', label: 'Orelhas: espaço sem cabelo em volta da orelha', type: 'range', min: 0, max: 6, step: 0.25, def: 1.5 },
     { key: 'handSize', label: 'Mãos: tamanho (%)', type: 'range', min: 40, max: 200, step: 5, def: 100 },
   ] },
-  { cat: 'Animações', group: 'Corpo: ordem de desenho', items: [
+  { cat: 'Animações', group: 'Ordem de desenho das partes (personagem, NPCs e bichos)', items: [
+    { key: 'ordNote', type: 'note', label: 'Vale para o jogador, os NPCs e os bichos/chefes que usam essas partes. Automático: de frente na frente do corpo, de costas atrás, e de lado o lado de longe atrás.' },
+    { key: 'ordWeapon', label: 'Arma', type: 'select', def: 'auto', options: [['auto', 'Automático (pela direção)'], ['front', 'Sempre na frente do corpo'], ['back', 'Sempre atrás do corpo']] },
+    { key: 'ordOffhand', label: 'Escudo / segunda arma', type: 'select', def: 'auto', options: [['auto', 'Automático (pela direção)'], ['front', 'Sempre na frente do corpo'], ['back', 'Sempre atrás do corpo']] },
+    { key: 'ordHandWeapon', label: 'Mão da arma', type: 'select', def: 'auto', options: [['auto', 'Automático (pela direção)'], ['front', 'Sempre na frente do corpo'], ['back', 'Sempre atrás do corpo']] },
+    { key: 'ordHandOff', label: 'Outra mão', type: 'select', def: 'auto', options: [['auto', 'Automático (pela direção)'], ['front', 'Sempre na frente do corpo'], ['back', 'Sempre atrás do corpo']] },
+    { key: 'ordArmWeapon', label: 'Braço da arma', type: 'select', def: 'auto', options: [['auto', 'Automático (pela direção)'], ['front', 'Sempre na frente do corpo'], ['back', 'Sempre atrás do corpo']] },
+    { key: 'ordArmOff', label: 'Outro braço', type: 'select', def: 'auto', options: [['auto', 'Automático (pela direção)'], ['front', 'Sempre na frente do corpo'], ['back', 'Sempre atrás do corpo']] },
+    { key: 'ordHairBack', label: 'Cabelo de trás (em relação ao tronco)', type: 'select', def: 'auto', options: [['auto', 'Automático (de costas por cima, de frente e de lado embaixo)'], ['front', 'Sempre por cima do tronco'], ['back', 'Sempre embaixo do tronco']] },
+  ] },
+  { cat: 'Animações', group: 'Ordem de desenho do corpo (camadas do desenho)', items: [
     { key: 'zNote', type: 'note', label: 'Camada de cada parte: o número maior é desenhado por cima. O rosto vai sempre com a cabeça; os braços seguem as regras de direção (Braços).' },
     { key: 'zFeet', label: 'Pés', type: 'range', min: 1, max: 5, step: 1, def: 1 },
     { key: 'zLegs', label: 'Pernas', type: 'range', min: 1, max: 5, step: 1, def: 2 },

@@ -147,7 +147,7 @@ export function bodyShape() {
 }
 // tronco: trapézio isósceles (top/bot = larguras em cima e embaixo; y = topo; r = arredondamento)
 export function torsoShape() { const B = bodyShape(); return { top: B.top, bot: B.bot, h: B.h, r: B.r, y: B.y, bottom: B.torsoBottom }; }
-export const torsoKey = () => JSON.stringify(bodyShape());
+export const torsoKey = () => JSON.stringify(bodyShape()) + settings.ordHairBack;
 // a cabeça (e o rosto, que é uma camada separada) vão juntos: escala a partir do queixo e sobe com o tronco
 export const headTransform = () => { const { s, dy } = bodyShape().head; return `translate(0 ${+dy.toFixed(2)}) translate(32 51) scale(${s}) translate(-32 -51)`; };
 
@@ -387,17 +387,14 @@ export function lookSvg(look, frame = 0, back = false, mode = 'full', opt = {}) 
   const HW = { oval: 15.5, wide: 20, small: 14.5, pear: 18, long: 15, chubby: 18.5, diamond: 17 }[P.head] || 17.5, EY = P.head === 'small' ? 38 : 36.5;
   const earOne = (x, flip) => {
     const k = { small: 0.7, big: 1.35 }[P.ears] || 1, f = flip ? -1 : 1;
-    // sem contorno: só a dobrinha de dentro (o cabelo em volta some pela máscara da orelha)
-    if (P.ears === 'pointy') return `<path d="M${x} ${EY + 3}q${-4 * f} 0 ${-6 * f} -9q${4 * f} 1 ${6 * f} 4z" fill="${sk}"/>`;
-    return `<ellipse cx="${x - 1.2 * f * k}" cy="${EY}" rx="${(3.2 * k).toFixed(2)}" ry="${(4 * k).toFixed(2)}" fill="${sk}"/><path d="M${x - 2 * f * k} ${EY - 1.6 * k}q${-1.4 * f * k} ${1.6 * k} 0 ${3.2 * k}" stroke="${shade(sk, 0.7)}" stroke-width="1" fill="none"/>`;
+    if (P.ears === 'pointy') return `<path d="M${x} ${EY + 3}q${-4 * f} 0 ${-6 * f} -9q${4 * f} 1 ${6 * f} 4z" fill="${sk}" ${O}/>`;
+    return `<ellipse cx="${x - 1.2 * f * k}" cy="${EY}" rx="${(3.2 * k).toFixed(2)}" ry="${(4 * k).toFixed(2)}" fill="${sk}" ${O}/><path d="M${x - 2 * f * k} ${EY - 1.6 * k}q${-1.4 * f * k} ${1.6 * k} 0 ${3.2 * k}" stroke="${shade(sk, 0.7)}" stroke-width="1" fill="none"/>`;
   };
   const hasEars = P.ears && P.ears !== 'hidden' && !P.helmet;
-  // máscara da orelha: em volta de cada orelha o cabelo fica transparente (tamanho em Animações → Orelhas)
-  const ek = { small: 0.7, big: 1.35 }[P.ears] || 1, em = num(settings.earMask, 1.5);
-  const earXs = !hasEars || LONG ? [] : dir === 0 || dir === 4 ? [[32 - HW + 0.6, 1], [32 + HW - 0.6, -1]] : dir === 2 ? [[27, 1]] : [[32 - HW + 0.6, 1]];
-  const maskDef = earXs.length && em > 0 ? `<defs><mask id="em" maskUnits="userSpaceOnUse" x="-20" y="-20" width="104" height="140"><rect x="-20" y="-20" width="104" height="140" fill="#fff"/>${earXs.map(([x, f]) => `<ellipse cx="${(x - 1.2 * f * ek).toFixed(2)}" cy="${EY}" rx="${(3.2 * ek + em).toFixed(2)}" ry="${(4 * ek + em).toFixed(2)}" fill="#000"/>`).join('')}</mask></defs>` : '';
-  let maskAdded = false;
-  const masked = svg => maskDef && svg ? `${maskAdded ? '' : (maskAdded = true, maskDef)}<g mask="url(#em)">${svg}</g>` : svg;
+  // borda na cor da pele em volta da orelha (o cabelo curto não encosta direto nela)
+  const ek = { small: 0.7, big: 1.35 }[P.ears] || 1;
+  const earRing = x => `<ellipse cx="${(x - 1.2 * ek).toFixed(2)}" cy="${EY}" rx="${(3.2 * ek + 1.6).toFixed(2)}" ry="${(4 * ek + 1.6).toFixed(2)}" fill="${sk}"/>`;
+  const masked = svg => svg;
   // cabelo longo cobre as orelhas (ficam na camada de trás, antes do cabelo); curto: orelhas por cima
   if (hasEars && (dir === 0 || dir === 4)) (LONG ? hb : p).push(earOne(32 - HW + 0.6, false) + earOne(32 + HW - 0.6, true));
   // borda na cor da pele em volta da orelha (o cabelo curto não encosta direto nela)
@@ -417,7 +414,7 @@ export function lookSvg(look, frame = 0, back = false, mode = 'full', opt = {}) 
     p.push(masked(`<defs><clipPath id="hd">${headPath}</clipPath></defs><g clip-path="url(#hd)"${P.hair === 'buzz' ? ' opacity=".55"' : ''}><ellipse cx="${dir === 2 ? 19 : 15}" cy="31" rx="${dir === 2 ? 13 : 8}" ry="17" fill="${hc}" stroke="${L}" stroke-width="1.6"/></g>`) + headPath.replace(/fill="[^"]*"/, 'fill="none"'));
   }
   // orelha na diagonal da frente: do lado de trás da cabeça (esquerda do desenho), por cima do cabelo
-  if (hasEars && dir === 1 && !LONG) p.push(earOne(32 - HW + 0.6, false));
+  if (hasEars && dir === 1 && !LONG) p.push(earRing(32 - HW + 0.6) + earOne(32 - HW + 0.6, false));
   const hairStart = p.length; // daqui até o chapéu: cabelo (e chapéu), ajustados ao formato da cabeça
   if (back) {
     const bt = ''; // de costas na diagonal o cabelo cobre a cabeça toda (antes era deslocado e aparecia uma faixa de pele)
@@ -436,7 +433,7 @@ export function lookSvg(look, frame = 0, back = false, mode = 'full', opt = {}) 
     if (P.hair === 'curly') p.push([18, 25, 32, 39, 46].map(x => `<circle cx="${x}" cy="${x === 32 ? 16 : 20}" r="5.5" fill="${hc}" ${O}/>`).join(''));
   } else {
     if (mode !== 'body') { p.splice(hairStart, 0, face); }
-    if (hasEars && dir === 2 && !LONG) p.splice(hairStart + (mode !== 'body' ? 1 : 0), 0, earOne(27, false));
+    if (hasEars && dir === 2 && !LONG) p.splice(hairStart + (mode !== 'body' ? 1 : 0), 0, earRing(27) + earOne(27, false));
     const fringe = 'M14.5 31q0 -14.5 17.5 -14.5q17.5 0 17.5 14.5q-7 -6 -17.5 -6q-10.5 0 -17.5 6z';
     const H = {
       short: hr('M14.5 32q0 -15.5 17.5 -15.5q17.5 0 17.5 15.5q-6 -7 -17.5 -7q-11.5 0 -17.5 7z'),
@@ -482,7 +479,7 @@ export function lookSvg(look, frame = 0, back = false, mode = 'full', opt = {}) 
     p.push(...keep, masked(fit(hair.join('')))); }
   layers.head = `<g transform="${headTransform()}">${p.splice(i0).join('')}</g>`;
   if (hb.length) layers.hairBack = `<g transform="${headTransform()}">${hb.join('')}</g>`;
-  const Z = { ...B.z, hairBack: dir >= 3 ? B.z.torso + 0.5 : B.z.torso - 0.5 }; // cabelo de trás: de costas (norte) por cima do tronco; de frente e de lado, embaixo dele
+  const hbo = settings.ordHairBack, Z = { ...B.z, hairBack: hbo === 'front' || (hbo !== 'back' && dir >= 3) ? B.z.torso + 0.5 : B.z.torso - 0.5 }; // cabelo de trás: de costas (norte) por cima do tronco; de frente e de lado, embaixo dele
   const order = ['feet', 'legs', 'shorts', 'torso', 'hairBack', 'head'].sort((a, b) => Z[a] - Z[b]);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 96">${p.join('')}${order.map(k => layers[k] || '').join('')}</svg>`;
 }

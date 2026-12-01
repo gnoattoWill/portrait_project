@@ -296,8 +296,9 @@ export class Avatar {
       const layer = isRight => dd === 0 ? 1 : dd >= 3 ? -1 : (settings.armFarBehind && isRight === farRight ? -1 : 1); // de costas (inclusive diagonais): atrás do corpo e da cabeça
       // de frente e de lado (leste/oeste) a parábola é côncava para baixo (arco para cima)
       const arch = dd === 0 || dd === 2;
-      this.updateArm(this.arms[0], A.shoulderR, A.handR, showArms && this.hands[0].visible, layer(weaponIsRight), arch);
-      this.updateArm(this.arms[1], A.shoulderL, A.handL, showArms && this.hands[1].visible, layer(!weaponIsRight), arch);
+      const ov = (k, l) => settings[k] === 'front' ? 1 : settings[k] === 'back' ? -1 : l; // ordem das configurações
+      this.updateArm(this.arms[0], A.shoulderR, A.handR, showArms && this.hands[0].visible, ov('ordArmWeapon', layer(weaponIsRight)), arch);
+      this.updateArm(this.arms[1], A.shoulderL, A.handL, showArms && this.hands[1].visible, ov('ordArmOff', layer(!weaponIsRight)), arch);
       // marcadores dos pontos de ancoragem (para ajustar)
       if (settings.showAnchors && !this.anchorDots) {
         const g = new THREE.CircleGeometry(0.035, 10);
@@ -460,6 +461,12 @@ export class Avatar {
     mesh.position.x += vx / d * amt; mesh.position.y += vy / d * amt; mesh.position.z += vz / d * amt;
     mesh.scale.multiplyScalar((d + amt) / d);
   }
+  // põe a malha na frente da folha do corpo (pelo menos d para perto da câmera)
+  pullFront(mesh, d) {
+    const n = this.bodyN; if (!n) return;
+    const p = mesh.position, depth = p.x * n.x + (p.y - (this.sprite.position.y || 0)) * n.y + p.z * n.z;
+    if (depth > -d) p.addScaledVector(n, -d - depth);
+  }
   // põe a malha atrás da folha do corpo (pelo menos d para longe da câmera)
   pushBehind(mesh, d) {
     const n = this.bodyN; if (!n) return;
@@ -560,6 +567,7 @@ export class Avatar {
     const farOn = settings.farSideBehind && this.kind === 'person' && dd >= 1 && dd <= 3, farRight = side < 0, weaponRight = this.look?.hand !== 'left';
     const weaponFar = farOn && weaponRight === farRight, offFar = farOn && weaponRight !== farRight;
     this._weaponFar = weaponFar; this._offFar = offFar;
+    this.weaponOrder = settings.ordWeapon; // Animações → Ordem de desenho
     // mãos mais perto do tronco nas diagonais e mais ainda de lado (Animações → Mãos)
     const spread = dd === 2 ? settings.handSpreadSide : dd === 0 || dd === 4 ? settings.handSpreadFront : settings.handSpreadDiag;
     if (this.kind === 'creature') sx = side > 0.05 ? -1 : 1;
@@ -625,12 +633,14 @@ export class Avatar {
       // "para cima" do sprite gira até (wdx, -wdz) na tela (afastar-se = subir).
       // Tamanho sempre igual; a mão fica alta o bastante para a lâmina não entrar no chão.
       // O arco fica de lado (corda virada para o personagem, curva para onde mira).
-      this.faceCamera(this.weapon, Math.atan2(-wdx, -wdz * 0.5) + (this.weaponRanged ? Math.PI / 2 : 0), camYaw);
+      const wAngS = Math.atan2(-wdx, -wdz * 0.5) + (this.weaponRanged ? Math.PI / 2 : 0);
       const M = this.wMeta || {};
       this.weapon.scale.set(M.wid || 1, M.len || 1, 1);
-      if (!this.facingBack && !weaponFar) this.pullToCamera(this.weapon, 0);
-      if (this.facingBack) this.pushAlongRay(this.weapon, 0.5 * (M.len || 1)); // de costas: a lâmina inclinada não atravessa o tronco
-      if (weaponFar) this.pushBehind(this.weapon, 0.09);
+      // atrás do corpo (de costas, ou do lado de longe): a arma fica em pé, paralela à folha do corpo, logo atrás dela
+      // (de frente para a câmera ela ficava inclinada e cruzava o tronco; afastada pela linha de visão, entrava no chão)
+      const wBehind = this.weaponOrder === 'back' || (this.weaponOrder !== 'front' && (this.facingBack || weaponFar));
+      if (wBehind) { this.weapon.quaternion.setFromEuler(_eul.set(this.sprite.rotation.x, camYaw, wAngS, 'YXZ')); this.pushBehind(this.weapon, 0.07); }
+      else { this.faceCamera(this.weapon, wAngS, camYaw); this.pullToCamera(this.weapon, 0); }
     }
     // mão de apoio: escudo ou segunda espada (escondidos ao morrer)
     const oh = this.offMesh;
@@ -711,6 +721,9 @@ export class Avatar {
       // lado de longe atrás do corpo (mão da arma, ou a outra mão com o escudo/2ª espada)
       if (weaponFar) { this.pushBehind(h1, 0.07); if (this.wMeta?.twoHanded) this.pushBehind(h2, 0.07); }
       if (offFar && !(this.wMeta?.twoHanded && this.weaponKey && !this.sheath)) { this.pushBehind(h2, 0.07); if (oh?.visible) this.pushBehind(oh, 0.09); } // duas mãos: a de apoio fica no cabo, junto da arma
+      // ordem escolhida nas configurações (sempre na frente / sempre atrás do corpo)
+      const ord = (mesh, k, d) => { const o = settings[k]; if (o === 'front') this.pullFront(mesh, d); else if (o === 'back') this.pushBehind(mesh, d); };
+      ord(h1, 'ordHandWeapon', 0.07); ord(h2, 'ordHandOff', 0.07); if (oh?.visible) ord(oh, 'ordOffhand', 0.09);
     }
     let sq = this.kind === 'creature' && moving ? 1 + Math.sin(this.walkT * Math.PI * 2) * 0.1 : 1 + bob * 0.6;
     // parado: respira; golpe: amassa e estica

@@ -1,8 +1,13 @@
 // Versão da build e histórico de mudanças (aparece em Configurações → Versão).
 // A cada build nova: aumentar VERSION e acrescentar uma entrada no topo do CHANGELOG.
-export const VERSION = '0.56';
+export const VERSION = '0.57';
 
 export const CHANGELOG = [
+  { v: '0.57', date: '2026-12-01', items: [
+    'Orelhas com contorno de novo e a borda na cor da pele (a máscara de transparência saiu).',
+    'Noroeste/nordeste: a orelha e parte do cutelo sumiam. A orelha voltou, e a arma atrás do corpo fica em pé, paralela a ele (não entra mais no chão).',
+    'Configurações da ordem de desenho de cada parte (arma, escudo/2ª arma, mãos, braços e cabelo de trás): automático, sempre na frente ou sempre atrás do corpo. Vale para o jogador, os NPCs e os bichos.',
+  ] },
   { v: '0.56', date: '2026-12-01', items: [
     'Cabelo de trás: de costas (norte) por cima do tronco; de frente e de lado, embaixo dele (no jogo e no menu de personalizar).',
     'Cutelo: virado para noroeste o braço não passa mais por cima da cabeça; para nordeste a arma fica atrás do tronco.',
