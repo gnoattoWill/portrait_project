@@ -1,0 +1,17 @@
+{
+  "name": "quimera",
+  "version": "1.0.0-alpha.1",
+  "description": "Quimera — ARPG em modo retrato para Android (Canvas 2D, JavaScript puro).",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "node build/build.mjs",
+    "dev": "node build/build.mjs --serve",
+    "test": "node test/run.mjs",
+    "art": "node tools/extract-art.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.24.2"
+  },
+  "license": "UNLICENSED"
+}
