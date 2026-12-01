@@ -108,6 +108,12 @@ export function normalizeLook(l) {
   return out;
 }
 
+// personagem novo: a primeira opção de cada item (e a primeira cor de cada paleta)
+export function firstLook() {
+  const l = {};
+  for (const [k, o] of Object.entries(LOOK_OPTIONS)) l[k] = o.type === 'color' ? o.swatches[0] : o.options[0][0];
+  return normalizeLook(l);
+}
 export function randomLook(rnd = Math.random) {
   const l = {};
   for (const [k, o] of Object.entries(LOOK_OPTIONS)) {

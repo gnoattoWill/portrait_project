@@ -7,7 +7,7 @@ import { STRUCT_SETS } from '/shared/terrain.js';
 import { hashStr } from './renderer.js';
 import { DEFAULT_TILESET } from '/shared/tileset.js';
 import { makeId, clone, normalizeWorld, sanitizeEntry, NPC_BEHAVIORS, ROOM_KINDS, NPC_AI } from '/shared/world.js';
-import { LOOK_OPTIONS, DEFAULT_LOOK, lookSvg, normalizeLook, randomLook, EXPRESSIONS, CLOTH_SLOTS, parseCloth, wearCloth, clothKey, clothOf, CLOTH_REMOVABLE, FACE_DIMS } from './character.js';
+import { LOOK_OPTIONS, DEFAULT_LOOK, lookSvg, normalizeLook, randomLook, firstLook, EXPRESSIONS, CLOTH_SLOTS, parseCloth, wearCloth, clothKey, clothOf, CLOTH_REMOVABLE, FACE_DIMS } from './character.js';
 import { ITEMS, WEAPON_IDS, ARMOR_IDS, weaponStats, armorStats, RECIPES, SLOTS, slotKey, GEAR_BY_BOSS, BASIC_WEAPONS, BASIC_ARMORS, ELEMENT_NAME } from './items.js';
 import { MISSIONS, MISSION_FOLDERS, STORY, folderUnlocked, MOB_TYPES } from '/shared/world.js';
 import { BirdScene, birdVisit } from './cutscene.js';
@@ -211,7 +211,7 @@ export class UI {
     const cur = sl && !sl.new ? sl : null;
     const b = (icon, label, fn) => h('button', { class: 'big', onclick: () => { this.closeModal(); fn(); } }, `${icon} ${label}`);
     this.openModal('⚙️ Opções', h('div', { class: 'topt-list' },
-      cur ? b('👤', 'Personagem deste save', () => { const d = loadGame(cur.slot); this.openCustomizer(d?.player?.look || this.game.look, l => { if (d) { d.player = { ...(d.player || {}), look: l }; saveGame(cur.slot, d); } this.showStart(); }, cur.name); }) : null,
+      cur ? b('👤', 'Personagem deste save', () => { const d = loadGame(cur.slot); this.openCustomizer(d?.player?.look || this.game.look, l => { if (d) { d.player = { ...(d.player || {}), look: l }; saveGame(cur.slot, d); } this.showStart(); }, cur.name, { saveChar: true }); }) : null,
       b('✏️', 'Seu nome', async () => { const n = await this.prompt('Seu nome:', settings.playerName); if (n) setSetting('playerName', n.slice(0, 20)); }),
       cur ? b('🏷️', 'Renomear este save', async () => { const n = await this.prompt('Nome do save:', cur.name); if (n) { renameSave(cur.slot, n); this.showStart(); } }) : null,
       cur ? b('⬇', 'Exportar este save', () => this.exportJson(`${cur.name}.json`, { ...loadGame(cur.slot), settings: exportableSettings() })) : null,
@@ -236,7 +236,7 @@ export class UI {
   async play(slot, data, created = false) {
     // save novo: primeiro cria o personagem (ele fica só neste save)
     if (!data && !created) {
-      return this.openCustomizer(randomLook(), l => { this.game.look = normalizeLook(l); this.play(slot, null, true); }, 'Novo personagem', { create: true });
+      return this.openCustomizer(firstLook(), l => { this.game.look = normalizeLook(l); this.play(slot, null, true); }, 'Novo personagem', { create: true });
     }
     try {
       await this.game.startLocal(slot, data);
@@ -915,7 +915,7 @@ export class UI {
           const o = LOOK_OPTIONS[k];
           if (Object.values(COLOR_OF).includes(k)) return false; // cor vai dentro da grade
           if (FACE.includes(k)) return false; // dentro de "Rosto"
-          if (opt.create && HIDE_CREATE.has(k)) return false;
+          if ((opt.create || opt.saveChar) && HIDE_CREATE.has(k)) return false; // criação e personagem do save: sem óculos, chapéu, tatuagem e acessórios
           return !(opt.wardrobe && o.cloth && o.type === 'color');
         });
         const faceBtn = this.wbtn({ icon: '🙂', img: svgToDataUrl(lookSvg(L).replace('viewBox="0 0 64 96"', 'viewBox="6 2 52 54"')), title: 'Rosto', lines: ['formato, cabelo, sobrancelhas, olhos, nariz e boca'], onClick: () => { cat = '@face'; draw(); } });
@@ -924,7 +924,7 @@ export class UI {
           h('div', { class: 'who' }, 'Personalizar', h('small', {}, 'Escolha o que mudar')),
           h('div', { class: 'wlist' }, list),
           h('div', { class: 'cust-actions' },
-            h('button', { onclick: () => { const R = randomLook(); if (opt.wardrobe) for (const k of Object.keys(LOOK_OPTIONS)) if (LOOK_OPTIONS[k].cloth) R[k] = L[k]; if (opt.create) for (const k of HIDE_CREATE) R[k] = L[k]; L = normalizeLook({ ...R, voice: L.voice, hand: L.hand }); draw(); } }, h('span', {}, '🎲'), 'Aleatório'),
+            h('button', { onclick: () => { const R = randomLook(); if (opt.wardrobe) for (const k of Object.keys(LOOK_OPTIONS)) if (LOOK_OPTIONS[k].cloth) R[k] = L[k]; if (opt.create || opt.saveChar) for (const k of HIDE_CREATE) R[k] = L[k]; L = normalizeLook({ ...R, voice: L.voice, hand: L.hand }); draw(); } }, h('span', {}, '🎲'), 'Aleatório'),
             opt.create ? h('button', { onclick: async () => { const n = await this.prompt('Nome do personagem:', settings.playerName); if (n) { setSetting('playerName', n.slice(0, 20)); panel.querySelector('.cust-name').textContent = n.slice(0, 20); } } }, h('span', {}, '✏️'), 'Nome') : null,
             settings.custSettingsBtn ? h('button', { onclick: () => this.openSettings(Math.max(0, SETTINGS_CATS.indexOf('Animações'))) }, h('span', {}, '⚙️'), 'Configurações') : null,
             h('button', { onclick: close }, h('span', {}, '✕'), opt.create ? 'Voltar' : 'Cancelar'),

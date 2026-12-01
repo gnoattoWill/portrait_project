@@ -1,8 +1,12 @@
 // Versão da build e histórico de mudanças (aparece em Configurações → Versão).
 // A cada build nova: aumentar VERSION e acrescentar uma entrada no topo do CHANGELOG.
-export const VERSION = '0.53';
+export const VERSION = '0.54';
 
 export const CHANGELOG = [
+  { v: '0.54', date: '2026-12-01', items: [
+    'Criação de personagem: começa com a primeira opção de cada item (e a primeira cor de cada paleta), em vez de um visual aleatório. O botão 🎲 Aleatório continua.',
+    '"Personagem deste save" (tela inicial → Opções) usa a mesma lista da criação: Rosto agrupado, cores nas grades e sem óculos, chapéu, tatuagem e acessórios.',
+  ] },
   { v: '0.53', date: '2026-12-01', items: [
     'Braço se funde ao tronco: na frente do corpo, o contorno do braço fica atrás e não aparece por cima da roupa (Animações).',
     'Virado para oeste, a mão direita, o braço e o item dela ficam atrás do corpo; para leste, os da mão esquerda (também nas diagonais).',
