@@ -1,16 +1,24 @@
 {
   "name": "quimera",
-  "version": "1.0.0-alpha.1",
-  "description": "Quimera — ARPG em modo retrato para Android (Canvas 2D, JavaScript puro).",
+  "version": "2.0.0",
+  "description": "Quimera — action RPG mobile em modo retrato (JavaScript puro, Canvas 2D, esbuild, Capacitor).",
   "type": "module",
   "private": true,
   "scripts": {
     "build": "node build/build.mjs",
     "dev": "node build/build.mjs --serve",
     "test": "node test/run.mjs",
-    "art": "node tools/extract-art.mjs"
+    "android:init": "npm run build && npx cap add android && node build/android-setup.mjs",
+    "android:sync": "npm run build && npx cap sync android",
+    "android:open": "npx cap open android",
+    "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug"
   },
   "devDependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/cli": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/preferences": "^8.0.1",
     "esbuild": "0.24.2"
   },
   "license": "UNLICENSED"

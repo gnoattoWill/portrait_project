@@ -1,112 +1,223 @@
-// Renderizador Canvas 2D: câmera, chão pré-desenhado em pedaços (chunks) e sprites ordenados por profundidade.
-// Sem shadowBlur, sem filtros, sem getImageData. O chão estático só é redesenhado quando o mapa ou a tela mudam.
-import { CFG, QUALITY_DPR } from '../data/config.js';
-import { TILES, T } from '../world/map.js';
+// Motor de renderização "rolling log" em Canvas 2D puro.
+// O mundo é plano na lógica (x, z) e é "enrolado" num cilindro deitado na hora de projetar:
+// quanto mais longe (z menor), mais o chão desce e some no horizonte, como em Animal Crossing.
+// O chão é uma textura pré-desenhada, desenhada em faixas horizontais finas (cada faixa = uma fatia de z
+// com escala própria). Sprites são billboards (bitmaps de SVG) ordenados por profundidade.
+import { CFG } from '../core/config.js';
+import { clamp, lerp } from '../core/util.js';
 
-const TILE_BG = { rock: '#7d7466', water: '#4fb6c2', deepwater: '#2b7c98' };
-const CH = CFG.chunk;
-const CHUNK_TP = 48; // resolução máxima do chão pré-desenhado (px por tile): ~2,3 MB por pedaço
+export class Camera {
+  constructor() {
+    this.x = 0; this.z = 0; this.tx = 0; this.tz = 0;
+    this.zoom = 1; this.userZoom = 1; this.extraZoom = 1;
+    this.offX = 0; this.offY = 0; this.tOffX = 0; this.tOffY = 0;
+    this.shake = 0; this.W = 1; this.H = 1;
+  }
+  snap() { this.x = this.tx; this.z = this.tz; this.offX = this.tOffX; this.offY = this.tOffY; }
+  update(dt) {
+    const k = 1 - Math.exp(-CFG.cena.camLerp * dt);
+    this.x = lerp(this.x, this.tx, k); this.z = lerp(this.z, this.tz, k);
+    this.offX = lerp(this.offX, this.tOffX, k); this.offY = lerp(this.offY, this.tOffY, k);
+    const z = this.userZoom * this.extraZoom;
+    this.zoom = lerp(this.zoom, z, 1 - Math.exp(-6 * dt));
+    if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 2.5);
+  }
+  // prepara constantes da projeção para este quadro
+  prepare(W, H) {
+    const C = CFG.cena;
+    this.W = W; this.H = H;
+    this.R = C.curveRadius;
+    const ph = C.camPitch * Math.PI / 180;
+    this.sp = Math.sin(ph); this.cp = Math.cos(ph);
+    this.D = C.camDist; this.camY = this.D * this.sp; this.camZ = this.D * this.cp;
+    // pixels por unidade no alvo = largura / tiles visíveis
+    this.f = (W / C.tilesWide) * this.zoom * this.D;
+    const sh = this.shake * this.shake * 14;
+    this.cx = W / 2 + this.offX + (sh ? (Math.random() - 0.5) * sh : 0);
+    this.cy = H * CFG.cena.focusY + this.offY + (sh ? (Math.random() - 0.5) * sh : 0);
+  }
+  // mundo → tela. Devolve false se o ponto está atrás da câmera.
+  project(wx, wy, wz, o) {
+    const dz = wz - this.z, th = dz / this.R, r = this.R + wy;
+    const cy = r * Math.cos(th) - this.R, cz = r * Math.sin(th);
+    const vy = cy - this.camY, vz = cz - this.camZ;
+    const depth = -vy * this.sp - vz * this.cp;
+    if (depth < 0.05) { o.s = 0; return false; }
+    const up = vy * this.cp - vz * this.sp;
+    const s = this.f / depth;
+    o.x = this.cx + (wx - this.x) * s; o.y = this.cy - up * s; o.s = s; o.d = depth;
+    return true;
+  }
+}
+
+const tmp = { x: 0, y: 0, s: 0, d: 0 }, tmp2 = { x: 0, y: 0, s: 0, d: 0 };
 
 export class Renderer {
-  constructor(canvas, atlas) {
-    this.canvas = canvas; this.atlas = atlas;
+  constructor(canvas) {
+    this.canvas = canvas;
     this.ctx = canvas.getContext('2d', { alpha: false });
-    this.quality = 'medium';
-    this.cam = { x: 0, y: 0 };
-    this.chunks = new Map(); this.chunkKey = '';
-    this.drawList = []; // reaproveitada a cada quadro
+    this.cam = new Camera();
+    this.items = []; this.nItems = 0; // lista de desenho reaproveitada
+    this.strips = new Float32Array(4 * 600); this.nStrips = 0;
+    this.horizonY = 0; this.horizonDz = -1e9;
+    this.stats = { strips: 0, sprites: 0 };
     this.resize();
     addEventListener('resize', () => this.resize());
   }
-
-  setQuality(q) { this.quality = q; this.resize(); }
   resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, QUALITY_DPR[this.quality] || 1.5);
+    const dpr = Math.min(window.devicePixelRatio || 1, CFG.loop.renderScale, this.qualityCap || 9);
     const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
     this.dpr = dpr; this.cssW = w; this.cssH = h;
     this.canvas.width = Math.round(w * dpr); this.canvas.height = Math.round(h * dpr);
-    // pixels de tela por tile (inteiro: os pedaços do chão encaixam sem frestas)
-    this.tp = Math.max(16, Math.round(this.canvas.width / CFG.view.tilesWide));
+    this.W = this.canvas.width; this.H = this.canvas.height;
     this.ctx.imageSmoothingEnabled = true;
-    this.chunkKey = ''; // refaz os pedaços na próxima vez
   }
 
-  // mundo → tela (px do canvas)
-  sx(x) { return Math.round((x - this.cam.x) * this.tp + this.canvas.width / 2); }
-  sy(y) { return Math.round((y - this.cam.y) * this.tp + this.canvas.height * 0.55); }
-  // tela (px CSS) → mundo
-  worldX(cssX) { return (cssX * this.dpr - this.canvas.width / 2) / this.tp + this.cam.x; }
-  worldY(cssY) { return (cssY * this.dpr - this.canvas.height * 0.55) / this.tp + this.cam.y; }
+  // ---------- céu e chão ----------
+  drawWorld(scene) {
+    const ctx = this.ctx, cam = this.cam, W = this.W, H = this.H;
+    if (Math.round(Math.min(window.devicePixelRatio || 1, CFG.loop.renderScale, this.qualityCap || 9) * 100) !== Math.round(this.dpr * 100)) this.resize();
+    cam.prepare(W, H);
+    const map = scene.map, tex = map.tex, tp = map.tp, M = map.M;
+    // faixas: de perto para longe até o horizonte (onde o chão começa a "voltar")
+    let n = 0, z = cam.z + 14, horizonY = H, horizonDz = -1e9;
+    cam.project(cam.x, 0, z, tmp);
+    let y0 = tmp.y;
+    // começa abaixo da tela
+    while (y0 < H + 4 && z < cam.z + 40) { z += 1; cam.project(cam.x, 0, z, tmp); y0 = tmp.y; }
+    const zEnd = cam.z - cam.R * 1.55, px = 3 * this.dpr;
+    let step = 0.1;
+    while (z > zEnd && n < 600) {
+      const z1 = z - step;
+      if (!cam.project(cam.x, 0, z1, tmp2)) break;
+      if (tmp2.y >= y0 - 0.01) { horizonY = y0; horizonDz = z - cam.z; break; }
+      const i = n * 4;
+      this.strips[i] = z1; this.strips[i + 1] = z; this.strips[i + 2] = tmp2.y; this.strips[i + 3] = y0;
+      n++;
+      const ratio = (y0 - tmp2.y) / step; // pixels de tela por unidade de z nesta altura
+      step = clamp(px / Math.max(ratio, 0.5), 0.03, 1.5);
+      y0 = tmp2.y; z = z1; horizonY = y0; horizonDz = z - cam.z;
+    }
+    this.nStrips = n; this.horizonY = horizonY; this.horizonDz = horizonDz;
+    // céu
+    const sky = scene.sky || ['#8fd3f4', '#d8f1fb'];
+    if (!this.skyGrad || this.skyKey !== sky[0] + sky[1] + H) {
+      this.skyGrad = ctx.createLinearGradient(0, 0, 0, H * 0.6); this.skyGrad.addColorStop(0, sky[0]); this.skyGrad.addColorStop(1, sky[1]);
+      this.skyKey = sky[0] + sky[1] + H;
+    }
+    ctx.fillStyle = this.skyGrad; ctx.fillRect(0, 0, W, Math.ceil(horizonY) + 2);
+    ctx.fillStyle = map.outerColor; ctx.fillRect(0, Math.floor(horizonY), W, H - Math.floor(horizonY));
+    // nuvens simples no céu
+    if (scene.clouds) this.drawClouds(scene, horizonY);
+    // chão
+    const texW = tex.width, texH = tex.height;
+    for (let k = 0; k < n; k++) {
+      const i = k * 4, za = this.strips[i], zb = this.strips[i + 1], ya = this.strips[i + 2], yb = this.strips[i + 3];
+      cam.project(cam.x, 0, (za + zb) / 2, tmp);
+      const s = tmp.s;
+      const wx0 = cam.x - cam.cx / s, wx1 = cam.x + (W - cam.cx) / s;
+      let sx0 = (wx0 + M) * tp, sx1 = (wx1 + M) * tp;
+      let sy0 = (za + M) * tp, sy1 = (zb + M) * tp;
+      if (sy1 <= 0 || sy0 >= texH) continue;
+      if (sy0 < 0) sy0 = 0; if (sy1 > texH) sy1 = texH;
+      let dx0 = 0, dx1 = W;
+      if (sx0 < 0) { dx0 = cam.cx + (-M - cam.x) * s; sx0 = 0; }
+      if (sx1 > texW) { dx1 = cam.cx + (texW / tp - M - cam.x) * s; sx1 = texW; }
+      if (sx1 - sx0 < 1 || dx1 - dx0 < 1) continue;
+      ctx.drawImage(tex, sx0, sy0, sx1 - sx0, Math.max(0.5, sy1 - sy0), dx0, ya, dx1 - dx0, yb - ya + 0.8);
+    }
+    this.stats.strips = n;
+  }
+  drawClouds(scene, hy) {
+    const ctx = this.ctx, t = performance.now() / 1000, W = this.W;
+    ctx.fillStyle = 'rgba(255,255,255,.85)';
+    for (let i = 0; i < 4; i++) {
+      const x = ((i * 0.31 + t * 0.006 * (1 + i * 0.3)) % 1.3 - 0.15) * W, y = hy - (30 + i * 22) * this.dpr;
+      const r = (16 + i * 5) * this.dpr;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.arc(x + r, y + 4 * this.dpr, r * 0.8, 0, 7); ctx.arc(x - r, y + 5 * this.dpr, r * 0.7, 0, 7); ctx.fill();
+    }
+  }
 
-  // ---------- chão pré-desenhado ----------
-  ensureChunks(map) {
-    const key = map.name + map.version + ':' + this.tp + ':' + map.w + 'x' + map.h;
-    if (key === this.chunkKey) return;
-    this.chunkKey = key;
-    for (const c of this.chunks.values()) { c.width = c.height = 0; } // libera a memória dos antigos
-    this.chunks.clear();
-    const nx = Math.ceil(map.w / CH), ny = Math.ceil(map.h / CH), tp = Math.min(this.tp, CHUNK_TP);
-    for (let cy = 0; cy < ny; cy++) for (let cx = 0; cx < nx; cx++) {
-      const c = document.createElement('canvas'); c.width = CH * tp; c.height = CH * tp;
-      const g = c.getContext('2d');
-      for (let j = 0; j < CH; j++) for (let i = 0; i < CH; i++) {
-        const ti = cx * CH + i, tj = cy * CH + j;
-        if (ti >= map.w || tj >= map.h) continue;
-        this.drawTile(g, map, ti, tj, i * tp, j * tp, tp);
+  // ---------- formas no chão (sombras, avisos de golpe) ----------
+  groundEllipse(x, z, rx, rz, fill, stroke, lw) {
+    const ctx = this.ctx, cam = this.cam;
+    ctx.beginPath();
+    let ok = false;
+    for (let i = 0; i <= 20; i++) {
+      const a = i / 20 * Math.PI * 2;
+      if (!cam.project(x + Math.cos(a) * rx, 0.01, z + Math.sin(a) * rz, tmp)) continue;
+      if (!ok) { ctx.moveTo(tmp.x, tmp.y); ok = true; } else ctx.lineTo(tmp.x, tmp.y);
+    }
+    if (!ok) return;
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw * this.dpr; ctx.stroke(); }
+  }
+  groundPoly(pts, fill, stroke, lw) { // pts = [x0,z0,x1,z1,...]
+    const ctx = this.ctx, cam = this.cam;
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i += 2) { cam.project(pts[i], 0.01, pts[i + 1], tmp); i ? ctx.lineTo(tmp.x, tmp.y) : ctx.moveTo(tmp.x, tmp.y); }
+    ctx.closePath();
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw * this.dpr; ctx.stroke(); }
+  }
+  shadow(x, z, r, a = 0.22) {
+    const cam = this.cam;
+    if (!cam.project(x, 0, z, tmp)) return;
+    const ctx = this.ctx;
+    ctx.fillStyle = `rgba(30,40,30,${a})`;
+    ctx.beginPath(); ctx.ellipse(tmp.x, tmp.y, r * tmp.s, r * tmp.s * 0.42 * (0.6 + cam.sp), 0, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // ---------- lista de desenho ordenada por profundidade ----------
+  begin() { this.nItems = 0; }
+  // sprite: entrada do SpriteCache; o = { x, y, z, alpha, flip, sx, sy, rot, tint }
+  push(depth, kind, a, b) {
+    let it = this.items[this.nItems];
+    if (!it) it = this.items[this.nItems] = { d: 0, kind: 0, a: null, b: null };
+    it.d = depth; it.kind = kind; it.a = a; it.b = b; this.nItems++;
+    return it;
+  }
+  sprite(entry, o) {
+    if (!entry || !this.cam.project(o.x, o.y || 0, o.z, tmp)) return;
+    return this.push(tmp.d - (o.bias || 0), 0, entry, o);
+  }
+  custom(x, y, z, fn, bias = 0) {
+    if (!this.cam.project(x, y, z, tmp)) return;
+    return this.push(tmp.d - bias, 1, fn, null);
+  }
+  flush() {
+    const items = this.items, n = this.nItems;
+    // ordenação por inserção (a ordem muda pouco de um quadro para o outro)
+    for (let i = 1; i < n; i++) { const it = items[i]; let j = i - 1; while (j >= 0 && items[j].d < it.d) { items[j + 1] = items[j]; j--; } items[j + 1] = it; }
+    const ctx = this.ctx, cam = this.cam;
+    for (let i = 0; i < n; i++) {
+      const it = items[i];
+      if (it.kind === 1) { it.a(ctx, cam, this); continue; }
+      const e = it.a, o = it.b;
+      if (!e.canvas) continue;
+      cam.project(o.x, o.y || 0, o.z, tmp);
+      const s = tmp.s * e.worldH / e.h * (o.scale || 1);
+      const w = e.w * s * (o.sx || 1), hh = e.h * s * (o.sy || 1);
+      const clip = (o.z - cam.z) < this.horizonDz - 0.01;
+      if (clip) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, this.W, this.horizonY + 1); ctx.clip(); }
+      if (o.alpha != null && o.alpha < 1) ctx.globalAlpha = o.alpha;
+      if (o.flip || o.rot) {
+        ctx.save(); ctx.translate(tmp.x, tmp.y - (o.rot ? hh * 0.45 : 0));
+        if (o.rot) ctx.rotate(o.rot);
+        if (o.flip) ctx.scale(-1, 1);
+        ctx.drawImage(e.canvas, -w * e.ax, -hh * e.ay + (o.rot ? hh * 0.45 : 0), w, hh);
+        ctx.restore();
+      } else ctx.drawImage(e.canvas, tmp.x - w * e.ax, tmp.y - hh * e.ay, w, hh);
+      if (o.flash) { // clarão branco ao levar dano
+        ctx.globalAlpha = o.flash; ctx.globalCompositeOperation = 'lighter';
+        ctx.drawImage(e.canvas, tmp.x - w * e.ax, tmp.y - hh * e.ay, w, hh);
+        ctx.globalCompositeOperation = 'source-over';
       }
-      this.chunks.set(cy * nx + cx, c);
+      ctx.globalAlpha = 1;
+      if (clip) ctx.restore();
     }
-    this.chunkNX = nx;
+    this.stats.sprites = n;
   }
-  drawTile(g, map, i, j, x, y, tp) {
-    const t = map.tile(i, j), name = TILES[t];
-    if (TILE_BG[name]) { g.fillStyle = TILE_BG[name]; g.fillRect(x, y, tp, tp); }
-    if (t === T.rock) {
-      // paredão: pedra + face mais escura onde ele encontra o chão aberto embaixo
-      // pedras espalhadas (não em todo tile) sobre o fundo do paredão
-      const hsh = ((i * 73856093) ^ (j * 19349663)) >>> 0;
-      if (hsh % 7 < 2) this.atlas.drawRect(g, 't_rock', x + tp * 0.1, y + tp * 0.05, tp * 0.8, tp * 0.8);
-      else if (hsh % 7 === 2) { g.fillStyle = '#8c8374'; g.fillRect(x + tp * 0.2, y + tp * 0.3, tp * 0.35, tp * 0.12); }
-      if (map.tile(i, j + 1) !== T.rock && map.tile(i, j + 1) !== T.deepwater) { g.fillStyle = '#5e564a'; g.fillRect(x, y + tp * 0.62, tp, tp * 0.38); g.fillStyle = '#24323a'; g.fillRect(x, y + tp - 2, tp, 2); }
-      return;
-    }
-    this.atlas.drawRect(g, 't_' + name, x, y, tp + 0.5, tp + 0.5);
-    // borda de areia molhada ao lado da água
-    if (t !== T.water && t !== T.deepwater && (map.tile(i, j - 1) === T.water || map.tile(i, j - 1) === T.deepwater)) { g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x, y, tp, Math.max(2, tp * 0.06)); }
-  }
-
-  // ---------- quadro ----------
-  begin(map, cam) {
-    const ctx = this.ctx;
-    this.cam.x = cam.x; this.cam.y = cam.y;
-    this.ensureChunks(map);
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = TILE_BG.deepwater; ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-    // só os pedaços visíveis
-    const tp = this.tp, span = CH * tp, x0 = this.sx(0), y0 = this.sy(0), W = this.canvas.width, H = this.canvas.height;
-    for (const [k, c] of this.chunks) {
-      const px = x0 + (k % this.chunkNX) * span, py = y0 + Math.floor(k / this.chunkNX) * span;
-      if (px > W || py > H || px + span < 0 || py + span < 0) continue;
-      ctx.drawImage(c, px, py, span, span);
-    }
-  }
-  // está na tela (com margem, em tiles)?
-  visible(x, y, m = 3) {
-    const hw = this.canvas.width / 2 / this.tp + m, top = this.canvas.height * 0.55 / this.tp + m, bot = this.canvas.height * 0.45 / this.tp + m;
-    return x > this.cam.x - hw && x < this.cam.x + hw && y > this.cam.y - top && y < this.cam.y + bot;
-  }
-  shadow(x, y, rw) {
-    const ctx = this.ctx, tp = this.tp;
-    ctx.fillStyle = 'rgba(20,30,20,.22)';
-    ctx.beginPath(); ctx.ellipse(this.sx(x), this.sy(y), rw * tp, rw * tp * 0.38, 0, 0, Math.PI * 2); ctx.fill();
-  }
-  sprite(name, x, y, w, h, flip = false) { this.atlas.draw(this.ctx, name, this.sx(x), this.sy(y), w * this.tp, h * this.tp, flip); }
-  // círculo de aviso no chão (ataque em área do chefe)
-  ring(x, y, r, color, alpha, fill = 0) {
-    const ctx = this.ctx;
-    ctx.globalAlpha = alpha;
-    ctx.beginPath(); ctx.ellipse(this.sx(x), this.sy(y), r * this.tp, r * this.tp * 0.6, 0, 0, Math.PI * 2);
-    if (fill) { ctx.fillStyle = color; ctx.fill(); } else { ctx.strokeStyle = color; ctx.lineWidth = Math.max(2, this.tp * 0.06); ctx.stroke(); }
-    ctx.globalAlpha = 1;
-  }
+  // utilitário: projeta para uso externo
+  proj(x, y, z, o = tmp) { return this.cam.project(x, y, z, o) ? o : null; }
 }

@@ -1,0 +1,37 @@
+# Compila o APK de teste (debug) da Quimera a cada push que mexe em quimera/, ou manualmente
+# (aba Actions → Quimera APK → Run workflow). O APK fica em "Artifacts" no fim da execução.
+name: Quimera APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'quimera/**'
+      - '.github/workflows/quimera-apk.yml'
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: quimera
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx cap add android
+      - run: node build/android-setup.mjs
+      - run: npx cap sync android
+      - run: cd android && ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quimera-debug-apk
+          path: quimera/android/app/build/outputs/apk/debug/*.apk

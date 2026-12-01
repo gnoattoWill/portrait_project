@@ -1,5 +1,8 @@
 # Mundo Cilíndrico
 
+> **Quimera (novo):** a engine nova do jogo, em JavaScript puro (Canvas 2D) com esbuild e Capacitor para APK, está em [`quimera/`](quimera/README.md). O conteúdo abaixo é do protótipo antigo (Three.js).
+
+
 Engine 3D (Three.js) com mundo curvado estilo "rolling log", objetos 2D em SVG,
 cômodos, salvamento e multijogador na rede local.
 

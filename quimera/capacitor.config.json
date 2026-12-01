@@ -2,5 +2,5 @@
   "appId": "com.quimera.game",
   "appName": "Quimera",
   "webDir": "www",
-  "android": { "backgroundColor": "#a9d8e6" }
+  "android": { "backgroundColor": "#8fd3f4" }
 }
