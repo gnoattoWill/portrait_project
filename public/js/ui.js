@@ -7,7 +7,7 @@ import { STRUCT_SETS } from '/shared/terrain.js';
 import { hashStr } from './renderer.js';
 import { DEFAULT_TILESET } from '/shared/tileset.js';
 import { makeId, clone, normalizeWorld, sanitizeEntry, NPC_BEHAVIORS, ROOM_KINDS, NPC_AI } from '/shared/world.js';
-import { LOOK_OPTIONS, DEFAULT_LOOK, lookSvg, normalizeLook, randomLook, EXPRESSIONS, CLOTH_SLOTS, parseCloth, wearCloth, clothKey, clothOf, CLOTH_REMOVABLE } from './character.js';
+import { LOOK_OPTIONS, DEFAULT_LOOK, lookSvg, normalizeLook, randomLook, EXPRESSIONS, CLOTH_SLOTS, parseCloth, wearCloth, clothKey, clothOf, CLOTH_REMOVABLE, FACE_DIMS } from './character.js';
 import { ITEMS, WEAPON_IDS, ARMOR_IDS, weaponStats, armorStats, RECIPES, SLOTS, slotKey, GEAR_BY_BOSS, BASIC_WEAPONS, BASIC_ARMORS, ELEMENT_NAME } from './items.js';
 import { MISSIONS, MISSION_FOLDERS, STORY, folderUnlocked, MOB_TYPES } from '/shared/world.js';
 import { BirdScene, birdVisit } from './cutscene.js';
@@ -897,42 +897,81 @@ export class UI {
     const close = () => { panel.remove(); document.body.classList.remove('customizing'); hidden.forEach(a => a.setVisible(true)); };
     onSettings(() => { if (panel.isConnected) draw(); }); // mudou o corpo nas configurações: redesenha o modelo
     const label = (k) => { const o = LOOK_OPTIONS[k]; return o.type === 'color' ? '' : (o.options.find(x => x[0] === L[k])?.[1] || ''); };
+    // cores ficam dentro da grade da parte (cabelo → cor do cabelo...); o rosto é um grupo com as partes dele
+    const COLOR_OF = { hair: 'hairColor', shirt: 'shirtColor', pants: 'pantsColor', hat: 'hatColor' };
+    const FACE = ['head', 'hair', 'brows', 'eyes', 'nose', 'mouth'];
+    const HIDE_CREATE = new Set(['glasses', 'hat', 'tattoo', 'accessory']); // na criação: só o corpo (o resto vem depois)
+    const tile = ({ img: src, icon, sw, title, on, onClick }) => h('button', { class: 'ctile' + (on ? ' on' : ''), onclick: onClick },
+      src ? h('img', { src, alt: '' }) : sw ? h('i', { class: 'ctile-sw', style: `background:${sw}` }) : h('span', { class: 'ctile-ic' }, icon || '•'), h('small', {}, title));
+    const catBtn = (k) => { const o = LOOK_OPTIONS[k];
+      return this.wbtn({ icon: o.icon || '•', img: o.type === 'choice' && k !== 'voice' && k !== 'hand' ? thumb(k, L[k]) : null, title: o.label,
+        lines: [o.type === 'color' ? h('i', { class: 'cust-dot', style: `background:${L[k]}` }) : label(k)], onClick: () => { cat = k; draw(); } }); };
+    let gridScroll = 0;
     const draw = () => {
       img.src = svgToDataUrl(lookSvg(L, 0, showBack));
+      const oldGrid = side.querySelector('.cust-grid, .wlist'); if (oldGrid) gridScroll = oldGrid.scrollTop;
       if (!cat) {
+        const keys = Object.keys(LOOK_OPTIONS).filter(k => {
+          const o = LOOK_OPTIONS[k];
+          if (Object.values(COLOR_OF).includes(k)) return false; // cor vai dentro da grade
+          if (FACE.includes(k)) return false; // dentro de "Rosto"
+          if (opt.create && HIDE_CREATE.has(k)) return false;
+          return !(opt.wardrobe && o.cloth && o.type === 'color');
+        });
+        const faceBtn = this.wbtn({ icon: '🙂', img: svgToDataUrl(lookSvg(L).replace('viewBox="0 0 64 96"', 'viewBox="6 2 52 54"')), title: 'Rosto', lines: ['formato, cabelo, sobrancelhas, olhos, nariz e boca'], onClick: () => { cat = '@face'; draw(); } });
+        const list = keys.map(catBtn); list.splice(1, 0, faceBtn); // logo depois da pele
         side.replaceChildren(
           h('div', { class: 'who' }, 'Personalizar', h('small', {}, 'Escolha o que mudar')),
-          h('div', { class: 'wlist' }, Object.entries(LOOK_OPTIONS).filter(([k, o]) => !(opt.wardrobe && o.cloth && o.type === 'color')).map(([k, o]) => this.wbtn({ icon: o.icon || '•', img: o.type === 'choice' && k !== 'voice' && k !== 'hand' ? thumb(k, L[k]) : null, title: o.label,
-            lines: [o.type === 'color' ? h('i', { class: 'cust-dot', style: `background:${L[k]}` }) : label(k)], onClick: () => { cat = k; draw(); } }))),
+          h('div', { class: 'wlist' }, list),
           h('div', { class: 'cust-actions' },
-            h('button', { onclick: () => { const R = randomLook(); if (opt.wardrobe) for (const k of Object.keys(LOOK_OPTIONS)) if (LOOK_OPTIONS[k].cloth) R[k] = L[k]; L = normalizeLook({ ...R, voice: L.voice, hand: L.hand }); draw(); } }, h('span', {}, '🎲'), 'Aleatório'),
+            h('button', { onclick: () => { const R = randomLook(); if (opt.wardrobe) for (const k of Object.keys(LOOK_OPTIONS)) if (LOOK_OPTIONS[k].cloth) R[k] = L[k]; if (opt.create) for (const k of HIDE_CREATE) R[k] = L[k]; L = normalizeLook({ ...R, voice: L.voice, hand: L.hand }); draw(); } }, h('span', {}, '🎲'), 'Aleatório'),
             opt.create ? h('button', { onclick: async () => { const n = await this.prompt('Nome do personagem:', settings.playerName); if (n) { setSetting('playerName', n.slice(0, 20)); panel.querySelector('.cust-name').textContent = n.slice(0, 20); } } }, h('span', {}, '✏️'), 'Nome') : null,
             settings.custSettingsBtn ? h('button', { onclick: () => this.openSettings(Math.max(0, SETTINGS_CATS.indexOf('Animações'))) }, h('span', {}, '⚙️'), 'Configurações') : null,
             h('button', { onclick: close }, h('span', {}, '✕'), opt.create ? 'Voltar' : 'Cancelar'),
             h('button', { class: 'primary', onclick: () => { close(); onSave(L); } }, h('span', {}, '✔'), opt.create ? 'Começar!' : 'Salvar')));
         return;
       }
+      if (cat === '@face') {
+        side.replaceChildren(h('div', { class: 'who' }, '🙂 Rosto', h('small', {}, 'Escolha o que mudar')), h('div', { class: 'wlist' }, FACE.map(catBtn)),
+          h('button', { onclick: () => { cat = null; draw(); } }, h('span', {}, '←'), 'Voltar'));
+        return;
+      }
       const o = LOOK_OPTIONS[cat];
-      const back = h('button', { onclick: () => { cat = null; draw(); } }, h('span', {}, '←'), 'Voltar');
-      // grade de 2 colunas: miniatura grande + nome; ✓ no item escolhido
-      const tile = ({ img: src, icon, sw, title, on, onClick }) => h('button', { class: 'ctile' + (on ? ' on' : ''), onclick: onClick },
-        src ? h('img', { src, alt: '' }) : sw ? h('i', { class: 'ctile-sw', style: `background:${sw}` }) : h('span', { class: 'ctile-ic' }, icon || '•'), h('small', {}, title));
-      let body;
-      if (o.type === 'color') body = h('div', { class: 'cust-grid' },
-        ...o.swatches.map(c => tile({ sw: c, title: c, on: L[cat] === c, onClick: () => { L[cat] = c; draw(); } })),
-        h('label', { class: 'ctile' }, h('input', { type: 'color', value: L[cat], oninput: e => { L[cat] = e.target.value; img.src = svgToDataUrl(lookSvg(L, 0, showBack)); }, onchange: () => draw() }), h('small', {}, 'Outra cor')));
-      else if (opt.wardrobe && o.cloth) { // roupas do guarda-roupa (itens que você tem) + tirar a peça
+      const back = h('button', { onclick: () => { cat = FACE.includes(cat) ? '@face' : null; gridScroll = 0; draw(); } }, h('span', {}, '←'), 'Voltar');
+      const items = [];
+      // cores da parte (no topo da grade)
+      const colorKey = o.type === 'color' ? cat : COLOR_OF[cat] && !(opt.wardrobe && LOOK_OPTIONS[COLOR_OF[cat]].cloth) ? COLOR_OF[cat] : null;
+      if (colorKey) {
+        const co = LOOK_OPTIONS[colorKey];
+        if (colorKey !== cat) items.push(h('p', { class: 'cgrid-title span2' }, co.label));
+        items.push(h('div', { class: 'cust-swatches span2' }, ...co.swatches.map(c => h('button', { class: 'swatch' + (L[colorKey] === c ? ' on' : ''), style: `background:${c}`, title: c, onclick: () => { L[colorKey] = c; draw(); } })),
+          h('input', { type: 'color', value: L[colorKey], title: 'Outra cor', oninput: e => { L[colorKey] = e.target.value; img.src = svgToDataUrl(lookSvg(L, 0, showBack)); }, onchange: () => draw() })));
+      }
+      // posição e tamanho (sobrancelhas, olhos, nariz e boca)
+      if (FACE_DIMS[cat]) {
+        items.push(h('p', { class: 'cgrid-title span2' }, 'Posição e tamanho'));
+        for (const [k, [mn, mx, def, st, nm]] of Object.entries(FACE_DIMS[cat])) {
+          const val = h('b', {}, String(L[k]));
+          items.push(h('label', { class: 'cust-slider span2' }, h('span', {}, nm, ' ', val), h('input', { type: 'range', min: mn, max: mx, step: st, value: L[k],
+            oninput: e => { L[k] = +e.target.value; val.textContent = String(L[k]); img.src = svgToDataUrl(lookSvg(L, 0, showBack)); }, onchange: () => draw() })));
+        }
+        items.push(h('button', { class: 'span2 cust-reset', onclick: () => { for (const [k, d] of Object.entries(FACE_DIMS[cat])) L[k] = d[2]; draw(); } }, '↺ Posição e tamanho padrão'));
+      }
+      if (o.type === 'choice' && opt.wardrobe && o.cloth) { // roupas do guarda-roupa (itens que você tem) + tirar a peça
         const keys = [...new Set([clothOf(L, cat), ...opt.wardrobe])].map(parseCloth).filter(c => c && c.slot === cat);
         const cur = clothOf(L, cat);
-        body = h('div', { class: 'cust-grid' }, [
-          ...(CLOTH_REMOVABLE[cat] ? [tile({ icon: '🚫', title: CLOTH_REMOVABLE[cat], on: L[cat] === 'none', onClick: () => { L[cat] = 'none'; draw(); } })] : []),
-          ...keys.map(c => { const k = clothKey(c.slot, c.style, c.color), Lw = wearCloth(L, k);
-            return tile({ img: svgToDataUrl(HEAD.has(cat) ? lookSvg(Lw).replace('viewBox="0 0 64 96"', 'viewBox="6 2 52 54"') : lookSvg(Lw)), title: o.options.find(x => x[0] === c.style)[1], on: L[cat] !== 'none' && cur === k, onClick: () => { L = normalizeLook(Lw); draw(); } }); }),
-          h('p', { class: 'muted span2' }, 'Mais roupas na loja da costureira.')]);
+        if (CLOTH_REMOVABLE[cat]) items.push(tile({ icon: '🚫', title: CLOTH_REMOVABLE[cat], on: L[cat] === 'none', onClick: () => { L[cat] = 'none'; draw(); } }));
+        for (const c of keys) { const k = clothKey(c.slot, c.style, c.color), Lw = wearCloth(L, k);
+          items.push(tile({ img: svgToDataUrl(HEAD.has(cat) ? lookSvg(Lw).replace('viewBox="0 0 64 96"', 'viewBox="6 2 52 54"') : lookSvg(Lw)), title: o.options.find(x => x[0] === c.style)[1], on: L[cat] !== 'none' && cur === k, onClick: () => { L = normalizeLook(Lw); draw(); } })); }
+        items.push(h('p', { class: 'muted span2' }, 'Mais roupas na loja da costureira.'));
+      } else if (o.type === 'choice') {
+        if (FACE_DIMS[cat] || colorKey) items.push(h('p', { class: 'cgrid-title span2' }, 'Modelo'));
+        for (const [v, l] of o.options) items.push(tile({ icon: cat === 'voice' ? '🔊' : cat === 'hand' ? (v === 'left' ? '🫲' : '🫱') : '', img: cat === 'voice' || cat === 'hand' ? null : thumb(cat, v), title: l, on: L[cat] === v,
+          onClick: () => { L[cat] = v; if (cat === 'voice') sound.voice('Olá! Tudo bem por aqui?', v); draw(); } }));
       }
-      else body = h('div', { class: 'cust-grid' }, o.options.map(([v, l]) => tile({ icon: cat === 'voice' ? '🔊' : cat === 'hand' ? (v === 'left' ? '🫲' : '🫱') : '', img: cat === 'voice' || cat === 'hand' ? null : thumb(cat, v), title: l, on: L[cat] === v,
-        onClick: () => { L[cat] = v; if (cat === 'voice') sound.voice('Olá! Tudo bem por aqui?', v); draw(); } })));
-      side.replaceChildren(h('div', { class: 'who' }, (o.icon || '') + ' ' + o.label, h('small', {}, cat === 'voice' ? 'Toque para ouvir' : 'Toque para escolher')), body, back);
+      const grid = h('div', { class: 'cust-grid' }, items);
+      side.replaceChildren(h('div', { class: 'who' }, (o.icon || '') + ' ' + o.label, h('small', {}, cat === 'voice' ? 'Toque para ouvir' : 'Toque para escolher')), grid, back);
+      grid.scrollTop = gridScroll;
     };
     draw();
     document.body.append(panel);

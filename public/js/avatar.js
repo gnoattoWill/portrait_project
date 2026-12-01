@@ -74,6 +74,7 @@ function eyesSvg(svg, mode = 'blink') {
 
 const SPR_W = 0.95, SPR_H = 1.42;
 const _qz = new THREE.Quaternion(), _zAxis = new THREE.Vector3(0, 0, 1);
+const _eul = new THREE.Euler();
 const ARM_SEG = 28; // segmentos da curva do braço (suave como o desenho do corpo)
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Vector3(), _r = new THREE.Vector3(), _t = new THREE.Vector3(), _h = new THREE.Vector3(), _m = new THREE.Vector3(), _n = new THREE.Vector3(), _bs = new THREE.Vector3(), _bh = new THREE.Vector3();
 const HAND_Y = 0.66; // altura da mão que segura a arma
@@ -259,7 +260,7 @@ export class Avatar {
     // a mão é puxada para perto da câmera (para não entrar no chão) e a curvatura do mundo dobra mais o que
     // está perto da câmera: a ponta do braço é o ponto no plano do ombro que, depois de curvado, cai na
     // mesma linha de visão da mão curvada (senão a mão aparece solta, mais baixa que o braço)
-    const Bs = bendPoint(_t.copy(A.shoulderR).add(gp), _bs), nH = _v3.set(fwd.x, 0, fwd.z).normalize();
+    const Bs = bendPoint(_t.copy(A.shoulderR).add(gp), _bs), nH = _v3.copy(this.bodyN); // plano da folha do corpo
     const unpull = (hm, out) => {
       // plano em pé do corpo (a folha do personagem), passando pelo ombro: assim "atrás do tronco" fica atrás mesmo
       const Bh = bendPoint(_r.copy(hm.position).add(gp), _bh), ray = Bh.sub(c), den = ray.dot(nH);
@@ -303,7 +304,8 @@ export class Avatar {
     if (!show) return;
     const q = Avatar.camQuat;
     // tudo no plano em pé do corpo: fwd = direção horizontal da câmera (normal da folha); para cima no mundo
-    const fwd = _v1.set(0, 0, -1).applyQuaternion(q).setY(0).normalize(), up = _v3.set(0, 1, 0);
+    // no plano da folha do corpo: fwd = normal da folha (para longe da câmera); para cima ao longo da folha
+    const fwd = _v1.copy(this.bodyN), up = _v3.set(0, 1, 0).applyEuler(this.sprite.rotation);
     // ponto de controle: no meio, caído para baixo (parábola)
     const C = _m.copy(S).add(H).multiplyScalar(0.5).addScaledVector(up, arch ? settings.armArch : -settings.armSag);
     // distância até a câmera: de frente o braço fica na frente do corpo, de costas atrás dele.
@@ -313,7 +315,9 @@ export class Avatar {
     const P = this.look ? new THREE.Color(this.look.shirtColor) : null, K = new THREE.Color('#24323a'), Sk = new THREE.Color(this.look?.gloves || this.look?.skin || '#e0b48e');
     // contorno com a mesma grossura do traço do desenho do corpo (1,6 de 64 da largura do sprite)
     const stroke = 1.6 / 64 * (this.w || 0.95), sleeveL = sleeveOf(this.look?.shirt);
-    for (const [m, w, dz] of [[line, settings.armWidth + stroke * 2, base - 0.006], [fill, settings.armWidth, base + 0.006]]) {
+    // braço na frente com 'mesclar': o contorno fica atrás do tronco (só aparece fora dele) e o braço se funde ao corpo
+    const lineDz = layer > 0 && settings.armMerge ? -0.03 : base - 0.006;
+    for (const [m, w, dz] of [[line, settings.armWidth + stroke * 2, lineDz], [fill, settings.armWidth, base + 0.006]]) {
       const pos = m.geometry.attributes.position.array, col = m.geometry.attributes.color.array;
       for (let i = 0; i <= ARM_SEG; i++) {
         const u = i / ARM_SEG, a = (1 - u) * (1 - u), b2 = 2 * (1 - u) * u, d = u * u;
@@ -424,6 +428,13 @@ export class Avatar {
     });
   }
 
+  // põe a malha atrás da folha do corpo (pelo menos d para longe da câmera)
+  pushBehind(mesh, d) {
+    const n = this.bodyN; if (!n) return;
+    const p = mesh.position, depth = p.x * n.x + (p.y - (this.sprite.position.y || 0)) * n.y + p.z * n.z;
+    if (depth < d) p.addScaledVector(n, d - depth);
+  }
+
   // Arma apontando para baixo atravessaria o chão (sumia). Puxamos a malha em direção à câmera
   // pela linha de visão: na tela ela fica no mesmo lugar e tamanho, mas fica na frente do chão.
   pullToCamera(mesh, extra = 0) {
@@ -492,7 +503,12 @@ export class Avatar {
     this.walkT += dt * (1.4 + this.speed * 0.9) * settings.animFrameRate / 100 * (this.climbing ? 1.6 : 1);
     this.group.position.set(this.x, this.y, this.z);
     this.sprite.position.y = bob;
+    this.sprite.rotation.order = 'YXZ';
     this.sprite.rotation.y = camYaw;
+    // opção: folhas de frente para a câmera (inclinadas junto com ela) em vez de em pé
+    const tilt = settings.spritesFaceCam ? -THREE.MathUtils.degToRad(settings.camPitch) : 0;
+    this.sprite.rotation.x = tilt;
+    this.bodyN = (this.bodyN || new THREE.Vector3()).set(0, 0, -1).applyEuler(_eul.set(tilt, camYaw, 0, 'YXZ')); // normal da folha, para longe da câmera
     const dx = Math.sin(this.rot), dz = Math.cos(this.rot);
     const toCam = dx * Math.sin(camYaw) + dz * Math.cos(camYaw);
     const side = dx * Math.cos(camYaw) - dz * Math.sin(camYaw);
@@ -508,6 +524,10 @@ export class Avatar {
     const lefty = this.look?.hand === 'left', dd = this.climbing ? 4 : settings.animDirs ? this.dir8 : (this.facingBack ? 4 : 0);
     const hw = this.kind !== 'person' ? 1 : dd <= 1 ? (lefty ? 1 : -1) : dd >= 3 ? (lefty ? -1 : 1) : (side < 0 ? -1 : 1);
     this._side = side; this._dd = dd;
+    // lado de longe (virado para oeste: mão direita; para leste: a esquerda): mão, braço e item atrás do corpo
+    const farOn = settings.farSideBehind && this.kind === 'person' && dd >= 1 && dd <= 3, farRight = side < 0, weaponRight = this.look?.hand !== 'left';
+    const weaponFar = farOn && weaponRight === farRight, offFar = farOn && weaponRight !== farRight;
+    this._weaponFar = weaponFar; this._offFar = offFar;
     // mãos mais perto do tronco nas diagonais e mais ainda de lado (Animações → Mãos)
     const spread = dd === 2 ? settings.handSpreadSide : dd === 0 || dd === 4 ? settings.handSpreadFront : settings.handSpreadDiag;
     if (this.kind === 'creature') sx = side > 0.05 ? -1 : 1;
@@ -576,7 +596,8 @@ export class Avatar {
       this.faceCamera(this.weapon, Math.atan2(-wdx, -wdz * 0.5) + (this.weaponRanged ? Math.PI / 2 : 0), camYaw);
       const M = this.wMeta || {};
       this.weapon.scale.set(M.wid || 1, M.len || 1, 1);
-      if (!this.facingBack) this.pullToCamera(this.weapon, 0);
+      if (!this.facingBack && !weaponFar) this.pullToCamera(this.weapon, 0);
+      if (weaponFar) this.pushBehind(this.weapon, 0.09);
     }
     // mão de apoio: escudo ou segunda espada (escondidos ao morrer)
     const oh = this.offMesh;
@@ -597,7 +618,7 @@ export class Avatar {
           oh.position.set(back ? Math.sin(a2) * r2 : ox, back ? HAND_Y + bob : oy, (back ? Math.cos(a2) * r2 : 0.03) + (this.facingBack ? -0.06 : 0.01));
           this.faceCamera(oh, Math.atan2(-Math.sin(a2), -Math.cos(a2) * 0.5), camYaw);
           oh.scale.set(1, (this.wMeta?.len || 1), 1);
-          if (!this.facingBack) this.pullToCamera(oh, 0);
+          if (!this.facingBack && !offFar) this.pullToCamera(oh, 0);
         }
       }
     }
@@ -642,14 +663,17 @@ export class Avatar {
         if (M.twoHanded) h2.position.set(gx - wdx * 0.12 * (M.len || 1), gy - 0.05, (this.facingBack ? Math.min(gz, 0) - 0.04 : gz + 0.03) - wdz * 0.12); // as duas mãos no cabo
         else if (oh?.visible) h2.position.copy(oh.position).setZ(oh.position.z + (this.offKind === 'shield' ? (this.facingBack ? 0.02 : -0.02) : 0.02));
         else h2.position.set(-spread * hw, 0.5 + bob - swingArm - Math.sin(this.walkT * 2.2) * 0.015, 0.03);
-        h1.scale.setScalar(1); if (!this.facingBack) this.pullToCamera(h1, 0.04);
+        h1.scale.setScalar(1); if (!this.facingBack && !weaponFar) this.pullToCamera(h1, 0.04);
         if (M.twoHanded && !this.facingBack) { h2.scale.setScalar(1); this.pullToCamera(h2, 0.04); }
       } else {
         h1.scale.setScalar(1); h2.scale.setScalar(1);
         h1.position.set(spread * hw, 0.5 + bob + swingArm + Math.sin(this.walkT * 2.2) * 0.015, 0.03);
         h2.position.set(-spread * hw, 0.5 + bob - swingArm - Math.sin(this.walkT * 2.2) * 0.015, 0.03);
       }
-      h1.rotation.y = h2.rotation.y = camYaw;
+      h1.rotation.y = h2.rotation.y = camYaw; h1.rotation.order = h2.rotation.order = 'YXZ'; h1.rotation.x = h2.rotation.x = tilt;
+      // lado de longe atrás do corpo (mão da arma, ou a outra mão com o escudo/2ª espada)
+      if (weaponFar) { this.pushBehind(h1, 0.07); if (this.wMeta?.twoHanded) this.pushBehind(h2, 0.07); }
+      if (offFar) { this.pushBehind(h2, 0.07); if (oh?.visible) this.pushBehind(oh, 0.09); }
     }
     let sq = this.kind === 'creature' && moving ? 1 + Math.sin(this.walkT * Math.PI * 2) * 0.1 : 1 + bob * 0.6;
     // parado: respira; golpe: amassa e estica

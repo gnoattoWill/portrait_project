@@ -89,12 +89,22 @@ const valid = (k, v) => {
 
 // peças de armadura visíveis (cores; vazias = sem peça). Não aparecem na personalização.
 const GEAR_KEYS = ['helmet', 'gloves', 'boots'];
+// posição e tamanho das partes do rosto (por personagem): [mín, máx, padrão, passo, nome]
+export const FACE_DIMS = {
+  eyes: { eyeY: [-5, 5, 0, 0.5, 'Altura'], eyeGap: [-4, 5, 0, 0.5, 'Distância entre eles'], eyeSize: [0.5, 1.8, 1, 0.05, 'Tamanho'] },
+  brows: { browY: [-5, 4, 0, 0.5, 'Altura'], browGap: [-4, 5, 0, 0.5, 'Distância entre elas'], browSize: [0.5, 1.8, 1, 0.05, 'Tamanho'] },
+  nose: { noseY: [-4, 5, 0, 0.5, 'Altura'], noseSize: [0.5, 2.2, 1, 0.05, 'Tamanho'] },
+  mouth: { mouthY: [-4, 6, 0, 0.5, 'Altura'], mouthSize: [0.5, 2, 1, 0.05, 'Tamanho'] },
+};
+const NUM_LOOK = Object.assign({}, ...Object.values(FACE_DIMS));
 export function normalizeLook(l) {
   const out = { ...DEFAULT_LOOK };
   if (l && typeof l === 'object') {
     for (const k of Object.keys(DEFAULT_LOOK)) if (typeof l[k] === 'string' && valid(k, l[k])) out[k] = l[k];
     for (const k of GEAR_KEYS) if (typeof l[k] === 'string' && /^#[0-9a-f]{6}$/i.test(l[k])) out[k] = l[k];
+    for (const [k, [a, b]] of Object.entries(NUM_LOOK)) if (typeof l[k] === 'number' && isFinite(l[k])) out[k] = Math.max(a, Math.min(b, l[k]));
   }
+  for (const [k, d] of Object.entries(NUM_LOOK)) if (!(k in out)) out[k] = d[2];
   return out;
 }
 
@@ -229,8 +239,10 @@ export function lookSvg(look, frame = 0, back = false, mode = 'full', opt = {}) 
   if (P.eyes === 'wink') eyesK = ['round', 'happy'];
   if (X?.eyes) eyesK = Array.isArray(X.eyes) ? X.eyes : [X.eyes, X.eyes];
   if (opt.blink && !X?.keepEyes) eyesK = ['closed', 'closed'];
-  const eyes = eye(25.5, eyesK[0], -1) + eye(38.5, eyesK[1], 1);
-  const mouth = MOUTHS[opt.talk ? 'talk' : X?.mouth || P.mouth] || MOUTHS.smile;
+  // posição e tamanho escolhidos na criação (cada olho cresce em volta do próprio centro)
+  const ft2 = (svg, cx, cy, sc, dx, dy) => (sc === 1 && !dx && !dy) ? svg : `<g transform="translate(${+(cx + dx).toFixed(2)} ${+(cy + dy).toFixed(2)}) scale(${sc}) translate(${-cx} ${-cy})">${svg}</g>`;
+  const eyes = ft2(eye(25.5, eyesK[0], -1), 25.5, 35, P.eyeSize, -P.eyeGap, P.eyeY) + ft2(eye(38.5, eyesK[1], 1), 38.5, 35, P.eyeSize, P.eyeGap, P.eyeY);
+  const mouth = ft2(MOUTHS[opt.talk ? 'talk' : X?.mouth || P.mouth] || MOUTHS.smile, 32, 41.5, P.mouthSize, 0, P.mouthY);
   const blush = X?.blush ? `<ellipse cx="21" cy="40.3" rx="3.4" ry="1.9" fill="#e8607a" opacity=".55"/><ellipse cx="43" cy="40.3" rx="3.4" ry="1.9" fill="#e8607a" opacity=".55"/><path d="M19 39.6l1.4 -1.2M21 39.8l1.4 -1.2M41 39.8l1.4 -1.2M43 39.6l1.4 -1.2" stroke="#c8405a" stroke-width=".8"/>`
     : `<ellipse cx="21" cy="40.5" rx="2.6" ry="1.5" fill="#e8907a" opacity=".45"/><ellipse cx="43" cy="40.5" rx="2.6" ry="1.5" fill="#e8907a" opacity=".45"/>`;
   const extra = !X ? '' : (X.tears ? `<path d="M23.5 37.6q-1.6 4 0 6.4q1.6 -2.4 0 -6.4zM40.5 37.6q-1.6 4 0 6.4q1.6 -2.4 0 -6.4z" fill="#7ac0e8" stroke="#4a90c0" stroke-width=".8"/>` : '')
@@ -258,6 +270,7 @@ export function lookSvg(look, frame = 0, back = false, mode = 'full', opt = {}) 
     long: `<path d="M32 33.4q.4 4.4 1.6 5.6q-1 1 -2.6 .4" ${sw(1.2)}/>`,
     wide: `<path d="M29.4 38.4q1 1.4 2.6 .4q1.6 1 2.6 -.4" ${sw(1.2)}/>`,
   }[P.nose] || '';
+  const noseT = ft2(nose, 32, 38.4, P.noseSize, 0, P.noseY);
   const TC = '#2f4a6a';
   const tattoo = {
     star: `<path d="M20.5 41.4l.8 1.6l1.8 .2l-1.3 1.2l.3 1.8l-1.6 -.9l-1.6 .9l.3 -1.8l-1.3 -1.2l1.8 -.2z" fill="${TC}"/>`,
@@ -269,7 +282,14 @@ export function lookSvg(look, frame = 0, back = false, mode = 'full', opt = {}) 
     scar: `<path d="M40 30l-3.6 9M37 32l2 .8M38.4 35l2 .8" stroke="#b8705a" stroke-width="1.1" stroke-linecap="round"/>`,
     freckles: [[20, 40], [22, 41.4], [19.4, 42], [44, 40], [42, 41.4], [44.6, 42]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r=".55" fill="#9a5a3a"/>`).join(''),
   }[P.tattoo] || '';
-  const face0 = G(`${tattoo}${brows(X?.brows || P.brows)}${eyes}${nose}${blush}${beardSvg}${P.beard === 'beard' && !opt.talk ? '' : mouth}${glasses}${extra}`);
+  // sobrancelhas: as duas sobem/descem juntas, crescem e se afastam em volta de cada lado
+  const bsvg = brows(X?.brows || P.brows);
+  // afastar: metade esquerda vai para a esquerda e a direita para a direita (recortes em x = 32); monocelha não separa
+  const browsSplit = !bsvg ? '' : P.browGap && P.brows !== 'unibrow' && !X?.brows
+    ? `<defs><clipPath id="bl"><rect x="0" y="0" width="32" height="96"/></clipPath><clipPath id="br"><rect x="32" y="0" width="32" height="96"/></clipPath></defs><g clip-path="url(#bl)" transform="translate(${-P.browGap} 0)">${bsvg}</g><g clip-path="url(#br)" transform="translate(${P.browGap} 0)">${bsvg}</g>`
+    : bsvg;
+  const browsT = !bsvg ? '' : ft2(`<g>${browsSplit}</g>`, 32, 30, P.browSize, 0, P.browY);
+  const face0 = G(`${tattoo}${browsT}${eyes}${noseT}${blush}${beardSvg}${P.beard === 'beard' && !opt.talk ? '' : mouth}${glasses}${extra}`);
   const face = faceT ? `<g transform="${faceT}">${face0}</g>` : face0;
   // rosto de dor: olhos espremidos (> <), boquinha aberta tremida
   // rosto de morto: olhos em X e boquinha reta

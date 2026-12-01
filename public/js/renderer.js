@@ -358,7 +358,8 @@ export class WorldView {
 
   // atualiza a orientação dos billboards para encarar a câmera
   update(camYaw, dt = 0.016) {
-    for (const b of this.billboards) b.rotation.y = camYaw;
+    const tilt = settings.spritesFaceCam ? -THREE.MathUtils.degToRad(settings.camPitch) : 0; // opção: de frente para a câmera
+    for (const b of this.billboards) { b.rotation.order = 'YXZ'; b.rotation.y = camYaw; b.rotation.x = tilt; }
     for (const id of this.shaking) {
       const g = this.objMeshes.get(id);
       if (!g) { this.shaking.delete(id); continue; }

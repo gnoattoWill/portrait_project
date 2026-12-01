@@ -1,8 +1,16 @@
 // Versão da build e histórico de mudanças (aparece em Configurações → Versão).
 // A cada build nova: aumentar VERSION e acrescentar uma entrada no topo do CHANGELOG.
-export const VERSION = '0.52';
+export const VERSION = '0.53';
 
 export const CHANGELOG = [
+  { v: '0.53', date: '2026-12-01', items: [
+    'Braço se funde ao tronco: na frente do corpo, o contorno do braço fica atrás e não aparece por cima da roupa (Animações).',
+    'Virado para oeste, a mão direita, o braço e o item dela ficam atrás do corpo; para leste, os da mão esquerda (também nas diagonais).',
+    'Opção de deixar personagens e objetos de frente para a câmera, inclinados junto com ela (Tela).',
+    'Criação de personagem: "Rosto" reúne formato do rosto, cabelo, sobrancelhas, olhos, nariz e boca; óculos, chapéu, tatuagem e acessórios saíram da criação (continuam no guarda-roupa).',
+    'As cores ficam dentro das grades (cor do cabelo no cabelo, cor da roupa na roupa...).',
+    'Posição e tamanho de sobrancelhas, olhos, nariz e boca (altura, tamanho e distância entre olhos/sobrancelhas).',
+  ] },
   { v: '0.52', date: '2026-12-01', items: [
     'Menu inicial e criação de personagem com a mesma câmera da ilha inicial (distância, inclinação, campo de visão e zoom do jogo). Os ajustes separados da câmera do menu saíram.',
     'Menu: ao sair do jogo para o menu apareciam dois personagens. Corrigido. No menu o personagem fica com a arma guardada, como na vila.',
